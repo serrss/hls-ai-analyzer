@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.net.URI;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -57,7 +56,6 @@ class UrisTest {
    * differently (query-only and empty references drop the last path segment; dot-segments above the
    * root are kept). {@link Uris#resolve} documents RFC 3986 behaviour.
    */
-  @Disabled("TODO: failing - app bug, see test-author report (Uris.resolve is not RFC 3986 for these references)")
   @ParameterizedTest(name = "[{0}] -> {1}")
   @CsvSource(delimiter = '|', value = {
       "?y            | http://a/b/c/d;p?y",

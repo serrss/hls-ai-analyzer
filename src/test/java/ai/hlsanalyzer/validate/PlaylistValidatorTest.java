@@ -18,7 +18,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -219,7 +218,6 @@ class PlaylistValidatorTest {
      * APP BUG: RFC 8216 §4.3.4.2 says CLOSED-CAPTIONS is "either a quoted-string or an
      * enumerated-string with the value NONE". An unquoted group name is accepted silently.
      */
-    @Disabled("TODO: failing - app bug, see test-author report (unquoted CLOSED-CAPTIONS group accepted)")
     @Test
     void unquotedClosedCaptionsGroupIsRejected() {
       List<Finding> f = validate(master(
@@ -474,7 +472,7 @@ class PlaylistValidatorTest {
 
     @Test
     void duplicateEndlist() {
-      assertOne(validate(media("#EXTINF:10,", "a.ts", "#EXT-X-ENDLIST")), "ENDLIST_DUPLICATE", Severity.WARNING, 6);
+      assertOne(validate(media("#EXTINF:10,", "a.ts", "#EXT-X-ENDLIST")), "ENDLIST_DUPLICATE", Severity.WARNING, 7);
     }
 
     @Test
@@ -501,7 +499,6 @@ class PlaylistValidatorTest {
      * drops below 3 target durations. An EVENT playlist never removes segments, so a short one (the
      * event just started) is valid, yet it is warned about.
      */
-    @Disabled("TODO: failing - app bug, see test-author report (LIVE_WINDOW_TOO_SHORT on EVENT playlists)")
     @Test
     void shortEventPlaylistIsNotAShrunkLiveWindow() {
       assertNone(validate("#EXTM3U", "#EXT-X-TARGETDURATION:10", "#EXT-X-PLAYLIST-TYPE:EVENT", "#EXTINF:10,",
@@ -520,9 +517,10 @@ class PlaylistValidatorTest {
           "MEDIA_SEQUENCE_DUPLICATE", Severity.ERROR, 5);
     }
 
-    @Test
-    void invalidMediaSequence() {
-      assertOne(validate(media("#EXT-X-MEDIA-SEQUENCE:-1", "#EXTINF:10,", "a.ts")), "MEDIA_SEQUENCE_INVALID",
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "1.5", "x", "99999999999999999999"})
+    void invalidMediaSequence(String value) {
+      assertOne(validate(media("#EXT-X-MEDIA-SEQUENCE:" + value, "#EXTINF:10,", "a.ts")), "MEDIA_SEQUENCE_INVALID",
           Severity.ERROR, 4);
     }
 
@@ -668,6 +666,48 @@ class PlaylistValidatorTest {
     @Test
     void parseDateTimeOfNull() {
       assertNull(PlaylistValidator.parseDateTime(null));
+    }
+
+    @Test
+    void programDateTimeDriftFixtureHasExactlyOneJumpBeforeTheDiscontinuity() {
+      List<Finding> f = PlaylistValidator.validate(PlaylistParser.parse(Fixtures.text("playlists/pdt-drift.m3u8"),
+          Fixtures.uri("playlists/pdt-drift.m3u8")));
+      Finding d = single(f, "PROGRAM_DATE_TIME_DRIFT");
+      assertEquals(Severity.WARNING, d.severity());
+      assertNull(d.reference(), "heuristic, not an RFC rule");
+      assertEquals(13, d.line(), "points at the URI line of the segment whose date-time jumped (c.ts)");
+      assertTrue(d.message().contains("1 time(s)"), d.message());
+      assertTrue(d.message().contains(String.format("%.1fs", 8.0)), d.message());
+    }
+
+    @Test
+    void programDateTimeWithinOneSecondIsNotDrift() {
+      assertNone(validate(media("#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z", "#EXTINF:10,", "a.ts",
+          "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:10.900Z", "#EXTINF:10,", "b.ts")), "PROGRAM_DATE_TIME_DRIFT");
+    }
+
+    @Test
+    void programDateTimeJumpAcrossDiscontinuityIsNotDrift() {
+      assertNone(validate(media("#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z", "#EXTINF:10,", "a.ts",
+          "#EXT-X-DISCONTINUITY", "#EXT-X-PROGRAM-DATE-TIME:2026-06-01T00:00:00Z", "#EXTINF:10,", "b.ts")),
+          "PROGRAM_DATE_TIME_DRIFT");
+    }
+
+    @Test
+    void programDateTimeDriftSumsSegmentsWithoutTheirOwnDateTime() {
+      assertNone(validate(media("#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z", "#EXTINF:10,", "a.ts",
+          "#EXTINF:10,", "b.ts", "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:20Z", "#EXTINF:10,", "c.ts")),
+          "PROGRAM_DATE_TIME_DRIFT");
+      Finding back = single(validate(media("#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:30Z", "#EXTINF:10,", "a.ts",
+          "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z", "#EXTINF:10,", "b.ts")), "PROGRAM_DATE_TIME_DRIFT");
+      assertTrue(back.message().contains(String.format("%.1fs", 40.0)), "backwards jumps count too: " + back.message());
+    }
+
+    @Test
+    void hugeDateTimeGapDoesNotOverflow() {
+      Finding f = single(validate(media("#EXT-X-PROGRAM-DATE-TIME:0001-01-01T00:00:00Z", "#EXTINF:10,", "a.ts",
+          "#EXT-X-PROGRAM-DATE-TIME:9999-01-01T00:00:00Z", "#EXTINF:10,", "b.ts")), "PROGRAM_DATE_TIME_DRIFT");
+      assertEquals(Severity.WARNING, f.severity());
     }
 
     private static final String PDT = "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z";
