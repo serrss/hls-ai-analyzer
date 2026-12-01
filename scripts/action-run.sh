@@ -26,8 +26,8 @@ if [ -z "${OPENAI_API_KEY:-}" ]; then
   ai_flag=(--no-ai)
 fi
 
-# shellcheck disable=SC2206  # INPUT_ARGS is meant to be split into words
-extra=(${INPUT_ARGS:-})
+# Split INPUT_ARGS into words without glob expansion.
+read -r -a extra <<< "${INPUT_ARGS:-}"
 
 # ${arr[@]+"${arr[@]}"} keeps empty arrays from tripping `set -u` on older bash.
 java -jar "${ANALYZER_JAR:?}" ${ai_flag[@]+"${ai_flag[@]}"} -q \

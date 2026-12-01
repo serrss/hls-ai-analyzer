@@ -188,6 +188,19 @@ public final class SegmentChecker {
               + "the peak segment bitrate.", bitrateKbps, variant.bandwidth() / 1000), uri, null, "RFC 8216 §4.3.4.2"));
     }
 
+    if (s.encrypted() && s.byteRange() != null) {
+      // The CBC chain and padding usually span the whole resource, not each sub-range.
+      ctx.addOnce("encrypted-byterange", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "AES-128 segments addressed by "
+          + "EXT-X-BYTERANGE were not decrypted; media checks were skipped for them.", uri, null, null));
+      return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps,
+          true, null, "encrypted (AES-128 byte range); not decrypted");
+    }
+    if (s.map() != null && s.map().encrypted()) {
+      ctx.addOnce("encrypted-init", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "The EXT-X-MAP init section is "
+          + "encrypted; media checks were skipped for segments that use it.", uri, s.map().line(), null));
+      return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps,
+          s.encrypted(), null, "encrypted init section; not probed");
+    }
     if (s.encrypted()) {
       byte[] clear = decrypt(s, data, ctx);
       if (clear == null) {
@@ -302,7 +315,8 @@ public final class SegmentChecker {
       }
       if (r.body().length != 16) {
         ctx.findings.add(finding(Severity.ERROR, "KEY_WRONG_LENGTH", "An AES-128 key file must be exactly 16 bytes; "
-            + "this one is " + r.body().length + ".", src, null, "RFC 8216 §5.2"));
+            + "this one is " + (r.truncated() ? "more than " + r.body().length : String.valueOf(r.body().length))
+            + ".", src, null, "RFC 8216 §5.2"));
         return new byte[0];
       }
       return r.body();
@@ -342,7 +356,7 @@ public final class SegmentChecker {
   }
 
   static void checkWebVtt(byte[] data, String uri, List<Finding> findings) {
-    String text = new String(data, 0, Math.min(data.length, 4096), StandardCharsets.UTF_8);
+    String text = new String(data, 0, Math.min(data.length, 4096), StandardCharsets.UTF_8).replace("\r\n", "\n");
     if (text.startsWith("﻿")) {
       text = text.substring(1);
     }

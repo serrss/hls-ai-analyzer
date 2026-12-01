@@ -422,6 +422,7 @@ public final class PlaylistValidator {
     // durations of the segments in between.
     OffsetDateTime last = null;
     double elapsed = 0;
+    int segmentsBetween = 0;
     int jumps = 0;
     double worst = 0;
     Integer firstLine = null;
@@ -429,6 +430,7 @@ public final class PlaylistValidator {
       if (s.discontinuity()) {
         last = null;
         elapsed = 0;
+        segmentsBetween = 0;
       }
       OffsetDateTime pdt = parseDateTime(s.programDateTime());
       if (pdt != null) {
@@ -437,7 +439,8 @@ public final class PlaylistValidator {
           java.time.Duration gap = java.time.Duration.between(last, pdt);
           double actual = gap.getSeconds() + gap.getNano() / 1e9;
           double drift = Math.abs(actual - elapsed);
-          if (drift > 1.0) {
+          // Rounded EXTINF values accumulate error, so allow half a second per segment in between.
+          if (drift > Math.max(1.0, 0.5 * segmentsBetween)) {
             jumps++;
             if (drift > worst) {
               worst = drift;
@@ -449,10 +452,12 @@ public final class PlaylistValidator {
         }
         last = pdt;
         elapsed = 0;
+        segmentsBetween = 0;
       }
       if (s.duration() != null) {
         elapsed += s.duration();
       }
+      segmentsBetween++;
     }
     if (jumps > 0) {
       findings.add(new Finding(Severity.WARNING, "PROGRAM_DATE_TIME_DRIFT", String.format("EXT-X-PROGRAM-DATE-TIME "

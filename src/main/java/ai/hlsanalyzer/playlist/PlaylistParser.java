@@ -104,7 +104,7 @@ public final class PlaylistParser {
             }
             ByteRange br = a.get("BYTERANGE").flatMap(ByteRange::parse)
                 .map(r -> r.offset() == null ? r.withResolvedOffset(0L) : r).orElse(null);
-            currentMap = new InitSection(a, mapUri, resolved, br, lineNo);
+            currentMap = new InitSection(a, mapUri, resolved, br, lineNo, currentKey);
           }
           case "EXT-X-STREAM-INF" -> {
             if (pendingStreamInf != null) {

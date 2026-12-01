@@ -148,7 +148,7 @@ public final class Main implements Callable<Integer> {
     CommandLine cl = new CommandLine(main);
     cl.setCaseInsensitiveEnumValuesAllowed(true);
     cl.setExecutionExceptionHandler((ex, commandLine, parseResult) -> {
-      commandLine.getErr().println("hls-analyzer: unexpected error: " + ex);
+      commandLine.getErr().println("hls-analyzer: unexpected error: " + Sanitize.text(String.valueOf(ex)));
       return EXIT_ERROR;
     });
     return cl;
@@ -205,7 +205,8 @@ public final class Main implements Callable<Integer> {
     try {
       report = analyzer.analyze(uri);
     } catch (FetchException e) {
-      err.println("hls-analyzer: could not fetch " + e.uri() + ": " + e.getMessage());
+      err.println("hls-analyzer: could not fetch " + Sanitize.text(String.valueOf(e.uri())) + ": "
+          + Sanitize.text(e.getMessage()));
       return EXIT_FETCH;
     }
 
