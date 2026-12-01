@@ -97,6 +97,11 @@ public final class Main implements Callable<Integer> {
       description = "Segments to download and probe per media playlist; 0 disables (default: ${DEFAULT-VALUE}).")
   int segments;
 
+  @Option(names = "--sample", defaultValue = "first", paramLabel = "HOW",
+      description = "Which segments to probe: ${COMPLETION-CANDIDATES} (first N, or N spread from first to last; "
+          + "default: ${DEFAULT-VALUE}).")
+  SegmentChecker.Sample sample;
+
   @Option(names = "--watch", paramLabel = "DURATION",
       description = "Also watch a live playlist for DURATION (e.g. 90s, 5m) and check that it updates correctly.")
   String watch;
@@ -185,7 +190,7 @@ public final class Main implements Callable<Integer> {
     Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
     boolean probe = segments > 0 && ffprobe.available();
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(s));
-    Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null),
+    Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample),
         new AnalysisOptions(variants, segments), progress);
 
     AnalysisReport report;

@@ -4,25 +4,46 @@ import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.InitSection;
+import ai.hlsanalyzer.playlist.Key;
 import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
+import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.playlist.Variant;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Downloads the first N segments of a media playlist and checks them against what the playlists
- * declare: reachability, MPEG-TS structure, duration, codecs, resolution and peak bitrate.
+ * Downloads a sample of segments from a media playlist and checks them against what the playlists
+ * declare: reachability, MPEG-TS structure, WebVTT headers, AES-128 keys, duration, codecs,
+ * resolution and peak bitrate.
  */
 public final class SegmentChecker {
+
+  /** Which segments to check. */
+  public enum Sample {
+    /** The first N segments. */
+    FIRST,
+    /** N segments spread evenly from the first to the last. */
+    SPREAD
+  }
 
   /** Result for one media playlist. */
   public record Result(List<SegmentReport> segments, List<Finding> findings) {}
@@ -32,10 +53,16 @@ public final class SegmentChecker {
 
   private final Fetcher fetcher;
   private final Ffprobe ffprobe; // null when unavailable
+  private final Sample sample;
 
   public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe) {
+    this(fetcher, ffprobe, Sample.FIRST);
+  }
+
+  public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe, Sample sample) {
     this.fetcher = fetcher;
     this.ffprobe = ffprobe;
+    this.sample = sample;
   }
 
   public boolean canProbe() {
@@ -45,7 +72,7 @@ public final class SegmentChecker {
   /**
    * @param media   the media playlist
    * @param variant the master playlist variant that points at it, or null
-   * @param count   how many segments to check from the start of the playlist
+   * @param count   how many segments to check
    */
   public Result check(Playlist media, Variant variant, int count) {
     List<SegmentReport> reports = new ArrayList<>();
@@ -53,36 +80,65 @@ public final class SegmentChecker {
     if (count <= 0 || media.segments().isEmpty()) {
       return new Result(reports, findings);
     }
-    Map<String, byte[]> initCache = new HashMap<>();
-    boolean reportedEncrypted = false;
-    int checked = 0;
-    for (MediaSegment s : media.segments()) {
-      if (checked >= count) {
-        break;
-      }
-      if (s.gap() || s.resolvedUri() == null) {
-        continue;
-      }
-      checked++;
-      String uri = s.resolvedUri().toString();
-      if (s.encrypted()) {
-        reports.add(new SegmentReport(s.sequence(), uri, null, null, s.duration(), null, true, null,
-            "encrypted (" + s.key().method() + "); not downloaded"));
-        if (!reportedEncrypted) {
-          findings.add(finding(Severity.INFO, "SEGMENT_ENCRYPTED", "Segments are encrypted with "
-              + s.key().method() + "; media checks were skipped for them.", uri, null, null));
-          reportedEncrypted = true;
-        }
-        continue;
-      }
-      reports.add(checkOne(s, variant, initCache, findings));
+    Context ctx = new Context(media, variant, findings);
+    for (MediaSegment s : pick(media.segments(), count, sample)) {
+      reports.add(checkOne(s, ctx));
     }
     return new Result(reports, findings);
   }
 
-  private SegmentReport checkOne(MediaSegment s, Variant variant, Map<String, byte[]> initCache,
-                                 List<Finding> findings) {
+  /** Per-playlist state: caches for init sections and keys, and one-time findings. */
+  private static final class Context {
+    final Playlist media;
+    final Variant variant;
+    final List<Finding> findings;
+    final Map<String, byte[]> initCache = new HashMap<>();
+    final Map<String, byte[]> keyCache = new HashMap<>();
+    final Set<String> once = new HashSet<>();
+
+    Context(Playlist media, Variant variant, List<Finding> findings) {
+      this.media = media;
+      this.variant = variant;
+      this.findings = findings;
+    }
+
+    void addOnce(String key, Finding f) {
+      if (once.add(key)) {
+        findings.add(f);
+      }
+    }
+  }
+
+  /** Segments to check: skips gaps and unresolvable URIs, then takes the first N or N spread out. */
+  static List<MediaSegment> pick(List<MediaSegment> all, int count, Sample sample) {
+    List<MediaSegment> usable = all.stream().filter(s -> !s.gap() && s.resolvedUri() != null).toList();
+    if (usable.size() <= count) {
+      return usable;
+    }
+    if (sample == Sample.FIRST || count == 1) {
+      return usable.subList(0, count);
+    }
+    List<MediaSegment> out = new ArrayList<>();
+    Set<Integer> seen = new HashSet<>();
+    for (int i = 0; i < count; i++) {
+      int idx = (int) Math.round(i * (usable.size() - 1) / (double) (count - 1));
+      if (seen.add(idx)) {
+        out.add(usable.get(idx));
+      }
+    }
+    return out;
+  }
+
+  private SegmentReport checkOne(MediaSegment s, Context ctx) {
     String uri = s.resolvedUri().toString();
+    List<Finding> findings = ctx.findings;
+    if (s.encrypted() && !"AES-128".equals(s.key().method())) {
+      ctx.addOnce("encrypted", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "Segments are encrypted with "
+          + s.key().method() + "; media checks were skipped for them.", uri, null, null));
+      return new SegmentReport(s.sequence(), uri, null, null, s.duration(), null, true, null,
+          "encrypted (" + s.key().method() + "); not checked");
+    }
+
     String range = s.byteRange() == null ? null : s.byteRange().httpRange();
     Response resp;
     try {
@@ -90,25 +146,27 @@ public final class SegmentChecker {
     } catch (FetchException e) {
       findings.add(finding(Severity.ERROR, "SEGMENT_UNREACHABLE", "Could not download segment: " + e.getMessage()
           + ".", uri, null, null));
-      return new SegmentReport(s.sequence(), uri, null, null, s.duration(), null, false, null, e.getMessage());
+      return new SegmentReport(s.sequence(), uri, null, null, s.duration(), null, s.encrypted(), null, e.getMessage());
     }
     if (!resp.ok()) {
       findings.add(finding(Severity.ERROR, "SEGMENT_UNREACHABLE", "Segment returned HTTP " + resp.status() + ".",
           uri, null, null));
-      return new SegmentReport(s.sequence(), uri, resp.status(), null, s.duration(), null, false, null,
+      return new SegmentReport(s.sequence(), uri, resp.status(), null, s.duration(), null, s.encrypted(), null,
           "HTTP " + resp.status());
     }
     byte[] data = resp.body();
     if (data.length == 0) {
       findings.add(finding(Severity.ERROR, "SEGMENT_EMPTY", "Segment is empty (0 bytes).", uri, null, null));
-      return new SegmentReport(s.sequence(), uri, resp.status(), 0L, s.duration(), null, false, null, "empty");
+      return new SegmentReport(s.sequence(), uri, resp.status(), 0L, s.duration(), null, s.encrypted(), null, "empty");
     }
-    if (range != null && resp.status() == 200 && s.byteRange() != null && data.length > s.byteRange().length()) {
+    if (range != null && resp.status() == 200 && data.length > s.byteRange().length()) {
       findings.add(finding(Severity.WARNING, "BYTERANGE_IGNORED", "Server ignored the Range request (returned "
           + "the whole resource with HTTP 200); byte-range playlists need servers that honour Range.", uri, null,
           "RFC 8216 §4.3.2.2"));
     }
 
+    // Bitrate is about bytes on the wire, so measure before decrypting.
+    Variant variant = ctx.variant;
     Double bitrateKbps = s.duration() != null && s.duration() > 0 ? data.length * 8.0 / s.duration() / 1000.0 : null;
     if (variant != null && variant.bandwidth() != null && bitrateKbps != null && s.byteRange() == null
         && bitrateKbps * 1000 > variant.bandwidth() * BANDWIDTH_TOLERANCE) {
@@ -117,12 +175,27 @@ public final class SegmentChecker {
               + "the peak segment bitrate.", bitrateKbps, variant.bandwidth() / 1000), uri, null, "RFC 8216 §4.3.4.2"));
     }
 
+    if (s.encrypted()) {
+      byte[] clear = decrypt(s, data, ctx);
+      if (clear == null) {
+        return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps,
+            true, null, "encrypted (AES-128); could not decrypt");
+      }
+      data = clear;
+    }
+
+    if (isWebVtt(s, data)) {
+      checkWebVtt(data, uri, findings);
+      return new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(), bitrateKbps,
+          s.encrypted(), null, null);
+    }
+
     InitSection map = s.map();
     byte[] init = null;
     if (map != null && map.resolvedUri() != null) {
-      init = initCache.computeIfAbsent(map.resolvedUri() + "#" + (map.byteRange() == null ? "" : map.byteRange().raw()),
+      init = ctx.initCache.computeIfAbsent(map.resolvedUri() + "#" + (map.byteRange() == null ? "" : map.byteRange().raw()),
           k -> fetchInit(map, findings));
-    } else if (looksLikeTs(s)) {
+    } else if (looksLikeTs(s, data)) {
       checkTsStructure(data, uri, findings);
     }
 
@@ -134,7 +207,7 @@ public final class SegmentChecker {
         tmp = Files.createTempFile("hls-analyzer-segment", suffix(s));
         if (init != null) {
           Files.write(tmp, init);
-          Files.write(tmp, data, java.nio.file.StandardOpenOption.APPEND);
+          Files.write(tmp, data, StandardOpenOption.APPEND);
         } else {
           Files.write(tmp, data);
         }
@@ -156,9 +229,112 @@ public final class SegmentChecker {
         }
       }
     }
-    return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps, false,
-        probe, error);
+    return new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(), bitrateKbps,
+        s.encrypted(), probe, error);
   }
+
+  // ---------------------------------------------------------------- AES-128 (RFC 8216 §5.2)
+
+  /** Decrypts an AES-128 segment; returns null (after recording why) when it can't. */
+  private byte[] decrypt(MediaSegment s, byte[] data, Context ctx) {
+    Key key = s.key();
+    String uri = s.resolvedUri().toString();
+    URI keyUri = Uris.resolve(ctx.media.uri(), key.uri());
+    String scheme = keyUri == null || keyUri.getScheme() == null ? "" : keyUri.getScheme().toLowerCase(Locale.ROOT);
+    if (!scheme.equals("http") && !scheme.equals("https") && !scheme.equals("file")) {
+      ctx.addOnce("key-scheme", finding(Severity.INFO, "KEY_NOT_FETCHED", "AES-128 key URI uses the '" + scheme
+          + "' scheme; encrypted segments were not checked.", uri, key.line(), null));
+      return null;
+    }
+    byte[] k = ctx.keyCache.computeIfAbsent(keyUri.toString(), u -> fetchKey(keyUri, key, ctx));
+    if (k == null || k.length != 16) {
+      return null;
+    }
+    try {
+      Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+      cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, "AES"), new IvParameterSpec(iv(key, s.sequence())));
+      return cipher.doFinal(data);
+    } catch (GeneralSecurityException | IllegalArgumentException e) {
+      ctx.findings.add(finding(Severity.ERROR, "DECRYPTION_FAILED", "Could not decrypt the segment with its AES-128 key "
+          + "and IV (wrong key, wrong IV or bad padding).", uri, null, "RFC 8216 §5.2"));
+      return null;
+    }
+  }
+
+  private byte[] fetchKey(URI keyUri, Key key, Context ctx) {
+    String src = keyUri.toString();
+    try {
+      Response r = fetcher.get(keyUri, null, 4096);
+      if (r.status() == 401 || r.status() == 403) {
+        ctx.addOnce("key-auth", finding(Severity.WARNING, "KEY_NOT_AUTHORIZED", "The key server returned HTTP "
+            + r.status() + " (it probably needs credentials); encrypted segments were not checked.", src, null, null));
+        return new byte[0];
+      }
+      if (!r.ok()) {
+        ctx.findings.add(finding(Severity.ERROR, "KEY_UNREACHABLE", "AES-128 key returned HTTP " + r.status() + ".",
+            src, null, "RFC 8216 §5.2"));
+        return new byte[0];
+      }
+      if (r.body().length != 16) {
+        ctx.findings.add(finding(Severity.ERROR, "KEY_WRONG_LENGTH", "An AES-128 key file must be exactly 16 bytes; "
+            + "this one is " + r.body().length + ".", src, null, "RFC 8216 §5.2"));
+        return new byte[0];
+      }
+      return r.body();
+    } catch (FetchException e) {
+      ctx.findings.add(finding(Severity.ERROR, "KEY_UNREACHABLE", "Could not download the AES-128 key: "
+          + e.getMessage() + ".", src, null, "RFC 8216 §5.2"));
+      return new byte[0];
+    }
+  }
+
+  /** The IV attribute, or the media sequence number as a 16-byte big-endian value (RFC 8216 §5.2). */
+  static byte[] iv(Key key, long sequence) {
+    String hex = key.attributes().getOrNull("IV");
+    byte[] out = new byte[16];
+    if (hex != null && hex.length() == 34 && (hex.startsWith("0x") || hex.startsWith("0X"))) {
+      byte[] raw = new BigInteger(hex.substring(2), 16).toByteArray();
+      int copy = Math.min(raw.length, 16);
+      System.arraycopy(raw, raw.length - copy, out, 16 - copy, copy);
+      return out;
+    }
+    for (int i = 15; i >= 8; i--) {
+      out[i] = (byte) (sequence & 0xFF);
+      sequence >>>= 8;
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- WebVTT (RFC 8216 §3.5)
+
+  static boolean isWebVtt(MediaSegment s, byte[] data) {
+    String path = s.resolvedUri().getPath() == null ? "" : s.resolvedUri().getPath().toLowerCase(Locale.ROOT);
+    if (path.endsWith(".vtt") || path.endsWith(".webvtt")) {
+      return true;
+    }
+    String head = new String(data, 0, Math.min(data.length, 16), StandardCharsets.UTF_8);
+    return head.startsWith("WEBVTT") || head.startsWith("﻿WEBVTT");
+  }
+
+  static void checkWebVtt(byte[] data, String uri, List<Finding> findings) {
+    String text = new String(data, 0, Math.min(data.length, 4096), StandardCharsets.UTF_8);
+    if (text.startsWith("﻿")) {
+      text = text.substring(1);
+    }
+    if (!text.startsWith("WEBVTT")) {
+      findings.add(finding(Severity.ERROR, "WEBVTT_INVALID", "Subtitle segment does not start with 'WEBVTT'.", uri,
+          null, "RFC 8216 §3.5"));
+      return;
+    }
+    int headerEnd = text.indexOf("\n\n");
+    String header = headerEnd < 0 ? text : text.substring(0, headerEnd);
+    if (!header.contains("X-TIMESTAMP-MAP")) {
+      findings.add(finding(Severity.WARNING, "WEBVTT_NO_TIMESTAMP_MAP", "WebVTT segment has no X-TIMESTAMP-MAP "
+          + "header, so cue times can't be aligned with the audio and video timestamps.", uri, null, "RFC 8216 §3.5"));
+    }
+  }
+
+  // ---------------------------------------------------------------- media checks
 
   private byte[] fetchInit(InitSection map, List<Finding> findings) {
     URI u = map.resolvedUri();
@@ -273,9 +449,16 @@ public final class SegmentChecker {
     return d;
   }
 
-  private static boolean looksLikeTs(MediaSegment s) {
-    String path = s.resolvedUri().getPath();
-    return path != null && path.toLowerCase().endsWith(".ts");
+  /** MPEG-TS by extension, or by content when the URI has no telling extension. */
+  private static boolean looksLikeTs(MediaSegment s, byte[] data) {
+    String path = s.resolvedUri().getPath() == null ? "" : s.resolvedUri().getPath().toLowerCase(Locale.ROOT);
+    if (path.endsWith(".ts")) {
+      return true;
+    }
+    boolean otherKnown = path.endsWith(".mp4") || path.endsWith(".m4s") || path.endsWith(".aac")
+        || path.endsWith(".mp3") || path.endsWith(".ac3") || path.endsWith(".ec3") || path.endsWith(".m4a")
+        || path.endsWith(".cmfv") || path.endsWith(".cmfa");
+    return !otherKnown && data.length >= 376 && data[0] == 0x47 && data[188] == 0x47;
   }
 
   private static String suffix(MediaSegment s) {

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test (Java ${{ matrix.java }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: ['17', '21']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+
+      - name: Install FFmpeg (for ffprobe-based tests)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Build and test
+        run: mvn -B verify
+
+      - name: Smoke-test the jar on a local fixture
+        run: |
+          java -jar target/hls-analyzer.jar --version
+          java -jar target/hls-analyzer.jar --no-ai --fail-on warning src/test/resources/media/valid-master.m3u8
+
+      - name: Upload the jar
+        if: matrix.java == '17'
+        uses: actions/upload-artifact@v4
+        with:
+          name: hls-analyzer-jar
+          path: target/hls-analyzer.jar
+          if-no-files-found: error
