@@ -29,16 +29,16 @@ public final class TextRenderer implements ReportRenderer {
   public String render(AnalysisReport r) {
     StringBuilder out = new StringBuilder();
     String nl = System.lineSeparator();
-    out.append(c(BOLD, "hls-analyzer " + r.version())).append("  ").append(r.url()).append(nl);
+    out.append(c(BOLD, "hls-analyzer " + r.version())).append("  ").append(Sanitize.text(r.url())).append(nl);
     out.append(overview(r)).append(nl).append(nl);
 
     if (r.playlists().size() > 1 || hasSegments(r)) {
       out.append(c(BOLD, "Playlists")).append(nl);
       for (PlaylistReport p : r.playlists()) {
-        out.append(String.format("  %-9s %s%n", p.role(), ReportRenderer.shortSource(p.uri(), r.url())));
+        out.append(String.format("  %-9s %s%n", p.role(), Sanitize.text(ReportRenderer.shortSource(p.uri(), r.url()))));
         String details = details(p);
         if (!details.isEmpty()) {
-          out.append("            ").append(c(DIM, details)).append(nl);
+          out.append("            ").append(c(DIM, Sanitize.text(details))).append(nl);
         }
       }
       out.append(nl);
@@ -51,8 +51,8 @@ public final class TextRenderer implements ReportRenderer {
       for (Finding f : r.findings()) {
         String where = ReportRenderer.shortSource(f.source(), r.url()) + (f.line() == null ? "" : ":" + f.line());
         out.append("  ").append(severity(f.severity())).append(' ').append(c(BOLD, f.code()))
-            .append("  ").append(c(CYAN, where)).append(nl);
-        out.append("           ").append(f.message());
+            .append("  ").append(c(CYAN, Sanitize.text(where))).append(nl);
+        out.append("           ").append(Sanitize.text(f.message()));
         if (f.reference() != null) {
           out.append(' ').append(c(DIM, "(" + f.reference() + ")"));
         }
@@ -63,24 +63,24 @@ public final class TextRenderer implements ReportRenderer {
 
     AiSummary ai = r.ai();
     if (ai != null) {
-      out.append(nl).append(c(BOLD, "AI review")).append(c(DIM, " (" + ai.model() + ")")).append(": ")
-          .append(statusWord(ai.status())).append(nl);
+      out.append(nl).append(c(BOLD, "AI review")).append(c(DIM, " (" + Sanitize.text(ai.model()) + ")")).append(": ")
+          .append(statusWord(Sanitize.text(ai.status()))).append(nl);
       if (!ai.summary().isBlank()) {
-        out.append(wrap(ai.summary(), "  ")).append(nl);
+        out.append(wrap(Sanitize.text(ai.summary()), "  ")).append(nl);
       }
       int n = 1;
       for (AiSummary.Issue i : ai.issues()) {
-        out.append("  ").append(n++).append(". [").append(i.severity()).append("] ").append(c(BOLD, i.title())).append(nl);
-        out.append(wrap(i.explanation(), "     ")).append(nl);
+        out.append("  ").append(n++).append(". [").append(Sanitize.text(i.severity())).append("] ").append(c(BOLD, Sanitize.text(i.title()))).append(nl);
+        out.append(wrap(Sanitize.text(i.explanation()), "     ")).append(nl);
         if (!i.recommendation().isBlank()) {
-          out.append(wrap("Fix: " + i.recommendation(), "     ")).append(nl);
+          out.append(wrap("Fix: " + Sanitize.text(i.recommendation()), "     ")).append(nl);
         }
       }
     }
     if (r.notes() != null && !r.notes().isEmpty()) {
       out.append(nl);
       for (String note : r.notes()) {
-        out.append(c(DIM, "note: " + note)).append(nl);
+        out.append(c(DIM, "note: " + Sanitize.text(note))).append(nl);
       }
     }
     return out.toString();

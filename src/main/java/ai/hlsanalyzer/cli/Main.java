@@ -165,14 +165,19 @@ public final class Main implements Callable<Integer> {
 
     Settings settings;
     try {
-      settings = Settings.resolve(env, config, model, workingDir);
+      settings = Settings.resolve(env, config, model);
     } catch (IOException e) {
       err.println("hls-analyzer: cannot read config file " + config + ": " + e.getMessage());
+      return EXIT_USAGE;
+    } catch (Settings.InvalidSettingsException e) {
+      err.println("hls-analyzer: " + e.getMessage());
       return EXIT_USAGE;
     }
 
     Duration timeout = Duration.ofSeconds(timeoutSeconds);
-    HttpFetcher fetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get());
+    // file: URIs are only followed when the input itself is a local file.
+    boolean localInput = "file".equalsIgnoreCase(uri.getScheme());
+    HttpFetcher fetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), localInput);
     Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
     boolean probe = segments > 0 && ffprobe.available();
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + s);

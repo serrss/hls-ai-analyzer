@@ -19,10 +19,17 @@ public final class HttpFetcher implements Fetcher {
   private final HttpClient client;
   private final Duration timeout;
   private final String userAgent;
+  private final boolean allowFiles;
 
-  public HttpFetcher(Duration timeout, String userAgent) {
+  /**
+   * @param allowFiles whether {@code file:} URIs may be read. Pass true only when the input itself
+   *                   is a local file; otherwise a remote playlist could point variants or segments
+   *                   at local files.
+   */
+  public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles) {
     this.timeout = timeout;
     this.userAgent = userAgent;
+    this.allowFiles = allowFiles;
     this.client = HttpClient.newBuilder()
         .followRedirects(HttpClient.Redirect.NORMAL)
         .connectTimeout(timeout)
@@ -34,6 +41,9 @@ public final class HttpFetcher implements Fetcher {
     String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
     long start = System.nanoTime();
     if (scheme.equals("file")) {
+      if (!allowFiles) {
+        throw new FetchException(uri, "refusing to read a local file referenced by a remote playlist", null, null);
+      }
       return readFile(uri, range, maxBytes, start);
     }
     if (!scheme.equals("http") && !scheme.equals("https")) {
@@ -69,19 +79,28 @@ public final class HttpFetcher implements Fetcher {
   private Response readFile(URI uri, String range, long maxBytes, long start) throws FetchException {
     try {
       Path path = Path.of(uri);
-      byte[] all = Files.readAllBytes(path);
-      int from = 0;
-      int to = all.length;
+      if (!Files.exists(path)) {
+        return new Response(uri, uri, 404, new byte[0], null, elapsedMs(start), false);
+      }
+      if (!Files.isRegularFile(path)) {
+        throw new FetchException(uri, "not a regular file", null, null);
+      }
+      long size = Files.size(path);
+      long from = 0;
+      long to = size; // exclusive
       int status = 200;
       if (range != null && range.startsWith("bytes=")) {
         String[] parts = range.substring(6).split("-");
-        from = (int) Math.min(Long.parseLong(parts[0]), all.length);
-        to = (int) Math.min(Long.parseLong(parts[1]) + 1, all.length);
+        from = Math.min(Long.parseLong(parts[0]), size);
+        to = parts.length > 1 && !parts[1].isEmpty() ? Math.min(Long.parseLong(parts[1]) + 1, size) : size;
         status = 206;
       }
-      int len = (int) Math.min(to - from, maxBytes);
-      byte[] body = new byte[Math.max(len, 0)];
-      System.arraycopy(all, from, body, 0, body.length);
+      boolean[] truncated = new boolean[1];
+      byte[] body;
+      try (InputStream in = Files.newInputStream(path)) {
+        in.skipNBytes(from);
+        body = readUpTo(in, Math.min(Math.max(to - from, 0), maxBytes), truncated);
+      }
       String type = path.toString().endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : null;
       return new Response(uri, uri, status, body, type, elapsedMs(start), to - from > maxBytes);
     } catch (NoSuchFileException e) {

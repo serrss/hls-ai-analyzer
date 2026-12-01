@@ -12,7 +12,7 @@ public final class MarkdownRenderer implements ReportRenderer {
   public String render(AnalysisReport r) {
     StringBuilder md = new StringBuilder();
     md.append("# HLS analysis: ").append(r.status()).append("\n\n");
-    md.append("`").append(r.url()).append("`\n\n");
+    md.append("`").append(Sanitize.text(r.url())).append("`\n\n");
     var c = r.counts();
     md.append(TextRenderer.overview(r)).append(" **").append(c.errors()).append("** error(s), **")
         .append(c.warnings()).append("** warning(s), ").append(c.info()).append(" info.\n\n");
@@ -41,14 +41,14 @@ public final class MarkdownRenderer implements ReportRenderer {
 
     AiSummary ai = r.ai();
     if (ai != null) {
-      md.append("\n## AI review (").append(ai.model()).append("): ").append(ai.status()).append("\n\n");
-      md.append(ai.summary()).append("\n\n");
+      md.append("\n## AI review (").append(Sanitize.text(ai.model())).append("): ").append(Sanitize.text(ai.status())).append("\n\n");
+      md.append(Sanitize.text(ai.summary())).append("\n\n");
       int n = 1;
       for (AiSummary.Issue i : ai.issues()) {
-        md.append(n++).append(". **").append(i.title()).append("** _(").append(i.severity()).append(")_  \n   ")
-            .append(i.explanation());
+        md.append(n++).append(". **").append(Sanitize.text(i.title())).append("** _(").append(Sanitize.text(i.severity())).append(")_  \n   ")
+            .append(Sanitize.text(i.explanation()));
         if (!i.recommendation().isBlank()) {
-          md.append("  \n   Fix: ").append(i.recommendation());
+          md.append("  \n   Fix: ").append(Sanitize.text(i.recommendation()));
         }
         md.append('\n');
       }
@@ -56,13 +56,13 @@ public final class MarkdownRenderer implements ReportRenderer {
     if (r.notes() != null && !r.notes().isEmpty()) {
       md.append('\n');
       for (String note : r.notes()) {
-        md.append("> ").append(note).append('\n');
+        md.append("> ").append(Sanitize.text(note)).append('\n');
       }
     }
     return md.toString();
   }
 
   private static String cell(String s) {
-    return s.replace("|", "\\|").replace("\n", " ");
+    return Sanitize.text(s).replace("|", "\\|").replace("\n", " ");
   }
 }

@@ -64,7 +64,9 @@ public final class Analyzer {
     Playlist root = PlaylistParser.parse(top.text(), top.finalUri());
     findings.addAll(PlaylistValidator.validate(root));
     Map<String, String> excerpts = new LinkedHashMap<>();
-    excerpts.put(top.finalUri().toString(), excerpt(root, MASTER_EXCERPT_LINES));
+    if (root.startsWithExtM3u()) {
+      excerpts.put(top.finalUri().toString(), excerpt(root, MASTER_EXCERPT_LINES));
+    }
 
     if (root.isMaster()) {
       reports.add(summary("master", root, null, List.of(), null));
@@ -194,7 +196,9 @@ public final class Analyzer {
         segs = r.segments();
       }
       if (t.role().equals("variant") && media.isMedia()) {
-        if (fetchedVariants.isEmpty()) {
+        // Only real playlists go into the AI prompt: a variant URI pointing at some other HTTP
+        // resource (e.g. a cloud metadata endpoint) must not have its body sent to a third party.
+        if (fetchedVariants.isEmpty() && media.startsWithExtM3u()) {
           excerpts.put(resp.finalUri().toString(), excerpt(media, MEDIA_EXCERPT_LINES));
         }
         fetchedVariants.add(media);
