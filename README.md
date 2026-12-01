@@ -92,6 +92,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `URL` | Playlist URL (`http`, `https`, `file:`) or a local path. |
 | `-f, --format text\|json\|markdown` | Output format (default `text`). |
 | `-o, --output FILE` | Write the report to a file instead of stdout. |
+| `--json FILE` | Also write the full JSON report to a file, whatever `--format` is. |
 | `--no-ai` | Skip the AI review; deterministic checks only. |
 | `--model MODEL` | OpenAI model for the AI review (default `gpt-4.1-nano`). |
 | `--variants all\|first\|none` | Which media playlists of a master playlist to check (default `all`). |
@@ -117,15 +118,29 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 
 ### In CI
 
+As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and writes the report to the job summary):
+
 ```yaml
-- name: Check the HLS output
-  run: java -jar hls-analyzer.jar --no-ai --fail-on warning -f markdown -o hls-report.md out/master.m3u8
-- name: Publish the report
+- uses: serrss/hls-ai-analyzer@main
+  id: hls
+  with:
+    url: out/master.m3u8          # or an https:// URL
+    fail-on: warning
+    args: --sample spread --segments 3
+    # openai-api-key: ${{ secrets.OPENAI_API_KEY }}   # optional AI review
+- run: echo "HLS status ${{ steps.hls.outputs.status }}, report at ${{ steps.hls.outputs.report }}"
   if: always()
-  run: cat hls-report.md >> "$GITHUB_STEP_SUMMARY"
 ```
 
-`-f json` gives the full report (findings, playlists, probe results) for scripts.
+Or with the jar directly:
+
+```yaml
+- run: java -jar hls-analyzer.jar --no-ai --fail-on warning -f markdown -o hls-report.md --json hls-report.json out/master.m3u8
+- run: cat hls-report.md >> "$GITHUB_STEP_SUMMARY"
+  if: always()
+```
+
+`-f json` (or `--json FILE` next to any other format) gives the full report (findings, playlists, probe results) for scripts.
 
 ---
 
