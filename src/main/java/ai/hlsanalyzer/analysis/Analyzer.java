@@ -16,13 +16,16 @@ import ai.hlsanalyzer.validate.Severity;
 import java.net.URI;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.function.Consumer;
 
 /** Fetches a playlist (and, for a master playlist, its media playlists), validates them and probes segments. */
@@ -131,7 +134,6 @@ public final class Analyzer {
   private void analyzeMaster(Playlist master, List<Finding> findings, List<PlaylistReport> reports,
                              Map<String, String> excerpts) {
     // Collect the media playlists to visit, de-duplicated by URI, keeping the first role/label seen.
-    record Target(String role, String label, URI uri, Variant variant, Integer masterLine) {}
     Map<URI, Target> targets = new LinkedHashMap<>();
     List<Variant> variants = master.variants();
     if (options.variants() != AnalysisOptions.VariantMode.NONE) {
@@ -160,64 +162,109 @@ public final class Analyzer {
     }
 
     String masterSource = master.uri() == null ? "(input)" : master.uri().toString();
-    List<Playlist> fetchedVariants = new ArrayList<>();
-    int i = 0;
-    for (Target t : targets.values()) {
-      i++;
-      progress.accept("[" + i + "/" + targets.size() + "] " + t.role() + " " + t.uri());
-      Response resp;
+    List<Target> list = new ArrayList<>(targets.values());
+    List<TargetResult> results = new ArrayList<>();
+    int jobs = Math.max(1, Math.min(options.jobs(), list.size()));
+    if (jobs == 1) {
+      for (int i = 0; i < list.size(); i++) {
+        results.add(process(list.get(i), i + 1, list.size(), masterSource));
+      }
+    } else {
+      ExecutorService pool = Executors.newFixedThreadPool(jobs);
       try {
-        resp = fetcher.get(t.uri());
-      } catch (FetchException e) {
-        findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "Could not fetch " + t.role() + " playlist "
-            + t.uri() + ": " + e.getMessage() + ".", masterSource, t.masterLine(), null));
-        reports.add(errorSummary(t.role(), t.uri(), t.label(), e.getMessage()));
-        continue;
-      }
-      if (!resp.ok()) {
-        findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "The " + t.role() + " playlist "
-            + t.uri() + " returned HTTP " + resp.status() + ".", masterSource, t.masterLine(), null));
-        reports.add(errorSummary(t.role(), t.uri(), t.label(), "HTTP " + resp.status()));
-        continue;
-      }
-      Playlist media = PlaylistParser.parse(resp.text(), resp.finalUri());
-      if (!media.startsWithExtM3u()) {
-        // Something other than a playlist (an error page, or a URI aimed at some other service).
-        // Report that, and keep everything derived from its body out of the report and the AI prompt.
-        findings.add(new Finding(Severity.ERROR, "NOT_A_PLAYLIST_RESPONSE", "The " + t.role() + " URI " + t.uri()
-            + " did not return an HLS playlist (no #EXTM3U on the first line).", masterSource, t.masterLine(),
-            "RFC 8216 §4.3.1.1"));
-        reports.add(errorSummary(t.role(), t.uri(), t.label(), "not an HLS playlist (no #EXTM3U)"));
-        continue;
-      }
-      checkContentType(resp, findings);
-      findings.addAll(PlaylistValidator.validate(media));
-      if (!media.isMedia()) {
-        findings.add(new Finding(Severity.ERROR, "VARIANT_NOT_MEDIA_PLAYLIST", "The " + t.role() + " URI must point "
-            + "to a media playlist, but " + t.uri() + " is a " + media.type().name().toLowerCase(Locale.ROOT)
-            + " playlist.", masterSource, t.masterLine(), "RFC 8216 §4.3.4.2"));
-      }
-      if (t.role().equals("iframe") && media.isMedia() && !media.iFramesOnly()) {
-        findings.add(new Finding(Severity.ERROR, "IFRAME_PLAYLIST_NOT_IFRAMES_ONLY", "EXT-X-I-FRAME-STREAM-INF points "
-            + "to a playlist without EXT-X-I-FRAMES-ONLY.", masterSource, t.masterLine(), "RFC 8216 §4.3.4.3"));
-      }
-      List<ai.hlsanalyzer.probe.SegmentReport> segs = List.of();
-      if (media.isMedia() && !t.role().equals("iframe")) {
-        SegmentChecker.Result r = probe(media, t.variant());
-        findings.addAll(r.findings());
-        segs = r.segments();
-      }
-      if (t.role().equals("variant") && media.isMedia()) {
-        // Only real playlists go into the AI prompt: a variant URI pointing at some other HTTP
-        // resource (e.g. a cloud metadata endpoint) must not have its body sent to a third party.
-        if (fetchedVariants.isEmpty() && media.startsWithExtM3u()) {
-          excerpts.put(resp.finalUri().toString(), excerpt(media, MEDIA_EXCERPT_LINES));
+        List<Future<TargetResult>> futures = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+          Target t = list.get(i);
+          int n = i + 1;
+          futures.add(pool.submit(() -> process(t, n, list.size(), masterSource)));
         }
-        fetchedVariants.add(media);
+        for (Future<TargetResult> f : futures) {
+          results.add(f.get());
+        }
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("interrupted", e);
+      } catch (ExecutionException e) {
+        throw new IllegalStateException(e.getCause());
+      } finally {
+        pool.shutdownNow();
       }
-      reports.add(summary(t.role(), media, t.label(), segs, null));
+    }
+
+    // Merge in the original order so output doesn't depend on thread timing.
+    List<Playlist> fetchedVariants = new ArrayList<>();
+    for (TargetResult r : results) {
+      findings.addAll(r.findings());
+      reports.add(r.report());
+      if (r.variantPlaylist() != null) {
+        if (fetchedVariants.isEmpty() && r.excerptKey() != null) {
+          excerpts.put(r.excerptKey(), excerpt(r.variantPlaylist(), MEDIA_EXCERPT_LINES));
+        }
+        fetchedVariants.add(r.variantPlaylist());
+      }
     }
     crossCheckVariants(fetchedVariants, masterSource, findings);
+  }
+
+  /** A media playlist referenced by the master playlist. */
+  private record Target(String role, String label, URI uri, Variant variant, Integer masterLine) {}
+
+  /**
+   * What one target contributed.
+   *
+   * @param variantPlaylist the parsed playlist when it is a variant media playlist (for cross-checks), else null
+   * @param excerptKey      final URI to use for the AI excerpt, or null when it must not be excerpted
+   */
+  private record TargetResult(List<Finding> findings, PlaylistReport report, Playlist variantPlaylist,
+                              String excerptKey) {}
+
+  private TargetResult process(Target t, int n, int total, String masterSource) {
+    List<Finding> findings = new ArrayList<>();
+    progress.accept("[" + n + "/" + total + "] " + t.role() + " " + t.uri());
+    Response resp;
+    try {
+      resp = fetcher.get(t.uri());
+    } catch (FetchException e) {
+      findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "Could not fetch " + t.role() + " playlist "
+          + t.uri() + ": " + e.getMessage() + ".", masterSource, t.masterLine(), null));
+      return new TargetResult(findings, errorSummary(t.role(), t.uri(), t.label(), e.getMessage()), null, null);
+    }
+    if (!resp.ok()) {
+      findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "The " + t.role() + " playlist "
+          + t.uri() + " returned HTTP " + resp.status() + ".", masterSource, t.masterLine(), null));
+      return new TargetResult(findings, errorSummary(t.role(), t.uri(), t.label(), "HTTP " + resp.status()), null,
+          null);
+    }
+    Playlist media = PlaylistParser.parse(resp.text(), resp.finalUri());
+    if (!media.startsWithExtM3u()) {
+      // Something other than a playlist (an error page, or a URI aimed at some other service).
+      // Report that, and keep everything derived from its body out of the report and the AI prompt.
+      findings.add(new Finding(Severity.ERROR, "NOT_A_PLAYLIST_RESPONSE", "The " + t.role() + " URI " + t.uri()
+          + " did not return an HLS playlist (no #EXTM3U on the first line).", masterSource, t.masterLine(),
+          "RFC 8216 §4.3.1.1"));
+      return new TargetResult(findings, errorSummary(t.role(), t.uri(), t.label(),
+          "not an HLS playlist (no #EXTM3U)"), null, null);
+    }
+    checkContentType(resp, findings);
+    findings.addAll(PlaylistValidator.validate(media));
+    if (!media.isMedia()) {
+      findings.add(new Finding(Severity.ERROR, "VARIANT_NOT_MEDIA_PLAYLIST", "The " + t.role() + " URI must point "
+          + "to a media playlist, but " + t.uri() + " is a " + media.type().name().toLowerCase(Locale.ROOT)
+          + " playlist.", masterSource, t.masterLine(), "RFC 8216 §4.3.4.2"));
+    }
+    if (t.role().equals("iframe") && media.isMedia() && !media.iFramesOnly()) {
+      findings.add(new Finding(Severity.ERROR, "IFRAME_PLAYLIST_NOT_IFRAMES_ONLY", "EXT-X-I-FRAME-STREAM-INF points "
+          + "to a playlist without EXT-X-I-FRAMES-ONLY.", masterSource, t.masterLine(), "RFC 8216 §4.3.4.3"));
+    }
+    List<ai.hlsanalyzer.probe.SegmentReport> segs = List.of();
+    if (media.isMedia() && !t.role().equals("iframe")) {
+      SegmentChecker.Result r = probe(media, t.variant());
+      findings.addAll(r.findings());
+      segs = r.segments();
+    }
+    boolean variant = t.role().equals("variant") && media.isMedia();
+    return new TargetResult(findings, summary(t.role(), media, t.label(), segs, null), variant ? media : null,
+        variant ? resp.finalUri().toString() : null);
   }
 
   /** A fixed role name for a rendition; never echoes the playlist's own TYPE text. */

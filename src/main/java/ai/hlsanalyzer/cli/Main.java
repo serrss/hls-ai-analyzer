@@ -106,6 +106,10 @@ public final class Main implements Callable<Integer> {
       description = "Also watch a live playlist for DURATION (e.g. 90s, 5m) and check that it updates correctly.")
   String watch;
 
+  @Option(names = {"-j", "--jobs"}, defaultValue = "4", paramLabel = "N",
+      description = "Media playlists to check in parallel (default: ${DEFAULT-VALUE}).")
+  int jobs;
+
   @Option(names = "--fail-on", defaultValue = "error", paramLabel = "LEVEL",
       description = "Exit with code 1 when a finding is at least this severe: ${COMPLETION-CANDIDATES} "
           + "(default: ${DEFAULT-VALUE}).")
@@ -150,8 +154,8 @@ public final class Main implements Callable<Integer> {
   public Integer call() {
     PrintWriter err = spec.commandLine().getErr();
     PrintWriter out = spec.commandLine().getOut();
-    if (segments < 0 || timeoutSeconds <= 0) {
-      err.println("hls-analyzer: --segments must be >= 0 and --timeout > 0");
+    if (segments < 0 || timeoutSeconds <= 0 || jobs < 1 || jobs > 32) {
+      err.println("hls-analyzer: --segments must be >= 0, --timeout > 0 and --jobs between 1 and 32");
       return EXIT_USAGE;
     }
     Duration watchFor = null;
@@ -191,7 +195,7 @@ public final class Main implements Callable<Integer> {
     boolean probe = segments > 0 && ffprobe.available();
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(s));
     Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample),
-        new AnalysisOptions(variants, segments), progress);
+        new AnalysisOptions(variants, segments, jobs), progress);
 
     AnalysisReport report;
     try {
