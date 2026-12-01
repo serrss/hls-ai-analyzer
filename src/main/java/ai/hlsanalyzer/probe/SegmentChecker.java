@@ -50,6 +50,8 @@ public final class SegmentChecker {
 
   private static final long MAX_SEGMENT_BYTES = 64L * 1024 * 1024;
   private static final double BANDWIDTH_TOLERANCE = 1.10;
+  /** Cached marker for an init section that couldn't be downloaded. */
+  private static final byte[] NO_INIT = new byte[0];
 
   private final Fetcher fetcher;
   private final Ffprobe ffprobe; // null when unavailable
@@ -205,7 +207,13 @@ public final class SegmentChecker {
     byte[] init = null;
     if (map != null && map.resolvedUri() != null) {
       init = ctx.initCache.computeIfAbsent(map.resolvedUri() + "#" + (map.byteRange() == null ? "" : map.byteRange().raw()),
-          k -> fetchInit(map, findings));
+          k -> {
+            byte[] fetched = fetchInit(map, findings);
+            return fetched == null ? NO_INIT : fetched; // cache failures too, so they're reported once
+          });
+      if (init == NO_INIT) {
+        init = null;
+      }
     } else if (looksLikeTs(s, data)) {
       checkTsStructure(data, uri, findings);
     }

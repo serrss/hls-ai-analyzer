@@ -79,7 +79,12 @@ public final class HttpFetcher implements Fetcher {
           if (hop >= MAX_REDIRECTS) {
             throw new FetchException(uri, "too many redirects", status, null);
           }
-          URI next = current.resolve(location.strip());
+          URI next;
+          try {
+            next = current.resolve(location.strip());
+          } catch (IllegalArgumentException e) {
+            throw new FetchException(uri, "invalid redirect: " + e.getMessage(), status, e);
+          }
           String nextScheme = next.getScheme() == null ? "" : next.getScheme().toLowerCase();
           if (!nextScheme.equals("http") && !nextScheme.equals("https")) {
             throw new FetchException(uri, "redirect to unsupported scheme '" + nextScheme + "'", status, null);
@@ -96,7 +101,7 @@ public final class HttpFetcher implements Fetcher {
         return new Response(uri, current, status, body, contentType, elapsedMs(start), truncated[0]);
       }
     } catch (IllegalArgumentException e) {
-      throw new FetchException(uri, "invalid redirect: " + e.getMessage(), null, e);
+      throw new FetchException(uri, "invalid URI: " + e.getMessage(), null, e);
     } catch (HttpTimeoutException e) {
       throw new FetchException(uri, "timed out after " + timeout.toSeconds() + "s", null, e);
     } catch (IOException e) {

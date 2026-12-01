@@ -90,7 +90,7 @@ public final class OpenAiExplainer implements AiExplainer {
       body.putObject("response_format").put("type", "json_object");
     }
 
-    URI endpoint = settings.baseUrl().resolve("/v1/chat/completions");
+    URI endpoint = endpoint(settings.baseUrl());
     HttpRequest.Builder req = HttpRequest.newBuilder(endpoint)
         .timeout(timeout)
         .header("Authorization", "Bearer " + settings.apiKey())
@@ -135,6 +135,19 @@ public final class OpenAiExplainer implements AiExplainer {
     }
     Integer tokens = json.path("usage").has("total_tokens") ? json.path("usage").get("total_tokens").asInt() : null;
     return parseSummary(content, settings.model(), tokens);
+  }
+
+  /**
+   * The chat completions URL under {@code base}, keeping any path prefix (gateways and proxies are
+   * often mounted under one). A base that already ends in /v1, as in the OpenAI SDK convention,
+   * doesn't get a second /v1.
+   */
+  static URI endpoint(URI base) {
+    String b = base.toString();
+    while (b.endsWith("/")) {
+      b = b.substring(0, b.length() - 1);
+    }
+    return URI.create(b.endsWith("/v1") ? b + "/chat/completions" : b + "/v1/chat/completions");
   }
 
   static AiSummary parseSummary(String content, String model, Integer tokens) throws AiException {

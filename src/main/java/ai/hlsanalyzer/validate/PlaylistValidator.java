@@ -189,7 +189,8 @@ public final class PlaylistValidator {
         Integer line = versions.isEmpty() ? 1 : versions.get(0).line();
         add(Severity.ERROR, "VERSION_TOO_LOW",
             "Uses features that need EXT-X-VERSION " + required + " but declares "
-                + (p.version() == null ? "none (version 1)" : String.valueOf(declared)) + ": "
+                + (p.version() != null ? String.valueOf(declared)
+                    : versions.isEmpty() ? "none (version 1)" : "an invalid version (treated as 1)") + ": "
                 + String.join(", ", reasons) + ".",
             line, "§7");
       }
@@ -280,7 +281,7 @@ public final class PlaylistValidator {
     }
     if (p.segments().isEmpty()) {
       add(Severity.WARNING, "NO_SEGMENTS", "Media playlist contains no segments.", null, "§4.3.2");
-    } else if (p.isLive() && target != null && p.totalDuration() < 3.0 * target) {
+    } else if (p.isLive() && !"EVENT".equals(type) && target != null && p.totalDuration() < 3.0 * target) {
       add(Severity.WARNING, "LIVE_WINDOW_TOO_SHORT", String.format(
           "Live playlist holds %.1fs of media, less than 3 x target duration (%ds); servers must not shrink a live "
               + "playlist below that.", p.totalDuration(), 3 * target), null, "§6.2.2");
@@ -558,7 +559,7 @@ public final class PlaylistValidator {
       a.get("FRAME-RATE").filter(f -> !DECIMAL_FLOAT.matcher(f).matches()).ifPresent(f ->
           add(Severity.ERROR, "FRAME_RATE_INVALID", "FRAME-RATE must be a decimal number.", line, "§4.3.4.2"));
       a.get("HDCP-LEVEL").filter(h -> !Set.of("TYPE-0", "TYPE-1", "NONE").contains(h)).ifPresent(h ->
-          add(Severity.ERROR, "HDCP_LEVEL_INVALID", "HDCP-LEVEL must be TYPE-0 or NONE.", line, "§4.3.4.2"));
+          add(Severity.ERROR, "HDCP_LEVEL_INVALID", "HDCP-LEVEL must be TYPE-0 or NONE (TYPE-1 from RFC 8216bis is also accepted).", line, "§4.3.4.2"));
 
       for (String[] ref : new String[][] {
           {"AUDIO", "AUDIO"}, {"VIDEO", "VIDEO"}, {"SUBTITLES", "SUBTITLES"}, {"CLOSED-CAPTIONS", "CLOSED-CAPTIONS"}}) {
@@ -571,6 +572,8 @@ public final class PlaylistValidator {
             anyCcNone = true;
             continue;
           }
+          add(Severity.ERROR, "ATTRIBUTE_NOT_QUOTED", "EXT-X-STREAM-INF: CLOSED-CAPTIONS must be a quoted-string or "
+              + "the enumerated value NONE.", line, "§4.3.4.2");
         }
         String group = a.getOrNull(attr);
         if (!groups.getOrDefault(ref[1], Set.of()).contains(group)) {

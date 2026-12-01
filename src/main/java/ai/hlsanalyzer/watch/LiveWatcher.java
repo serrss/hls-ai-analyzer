@@ -83,6 +83,7 @@ public final class LiveWatcher {
     long lastNewSegment = start;
     List<Long> updateGaps = new ArrayList<>();
     boolean ended = false;
+    boolean notLive = false;
     boolean stallReported = false;
     Set<String> initialFindingKeys = null;
 
@@ -90,6 +91,7 @@ public final class LiveWatcher {
     while (true) {
       long now = clockMillis.getAsLong();
       Playlist cur = null;
+      boolean changedThisRound = false;
       try {
         Response resp = fetcher.get(uri);
         reloads++;
@@ -104,6 +106,13 @@ public final class LiveWatcher {
       }
 
       if (cur != null && cur.isMedia()) {
+        if (prev == null && cur.hasEndList()) {
+          notLive = true; // VOD from the first load: nothing to watch
+          prev = cur;
+          break;
+        }
+        // RFC 8216 §6.3.4: a first load, or a reload that changed, waits a full target duration.
+        changedThisRound = prev == null || !sameContent(prev, cur);
         if (firstSeq == null) {
           firstSeq = cur.mediaSequence();
         }
@@ -154,10 +163,10 @@ public final class LiveWatcher {
       if (remaining <= 0) {
         break;
       }
-      // RFC 8216 §6.3.4: reload after one target duration, or half of it when nothing changed.
+      // RFC 8216 §6.3.4: after a first load or a change, wait one target duration; when the
+      // playlist hasn't changed (or couldn't be loaded), retry after half of it.
       long td = prev != null && prev.targetDuration() != null ? prev.targetDuration() : 6;
-      boolean changed = !updateGaps.isEmpty() && lastChange == now;
-      long wait = Math.max(1000, changed ? td * 1000 : td * 500);
+      long wait = Math.max(1000, changedThisRound ? td * 1000 : td * 500);
       try {
         sleeper.sleep(Math.min(wait, remaining));
       } catch (InterruptedException e) {
@@ -170,7 +179,7 @@ public final class LiveWatcher {
       findings.add(new Finding(Severity.WARNING, "PLAYLIST_RELOAD_FAILED", failed + " of " + reloads
           + " reloads failed.", source, null, null));
     }
-    if (prev != null && !prev.isLive() && !ended) {
+    if (notLive) {
       findings.add(new Finding(Severity.INFO, "WATCH_NOT_LIVE", "The playlist has EXT-X-ENDLIST, so there was "
           + "nothing to watch.", source, null, null));
     }
@@ -221,14 +230,28 @@ public final class LiveWatcher {
             s.line(), "RFC 8216 §6.2.2"));
       }
     }
-    // Segments may only disappear from the start of the playlist.
-    Set<Long> present = new HashSet<>();
-    cur.segments().forEach(s -> present.add(s.sequence()));
-    for (long seq = curFirst; seq <= Math.min(prevLast, curLast); seq++) {
-      if (before.containsKey(seq) && !present.contains(seq)) {
+    // Segments may only disappear from the start. Sequence numbers are positional, so a removal from
+    // the middle is found by segment identity (URI + byte range): a segment of the previous snapshot
+    // that is gone while an earlier and a later one are both still there.
+    Set<String> curIds = new HashSet<>();
+    cur.segments().forEach(s -> curIds.add(identity(s)));
+    List<MediaSegment> ps = prev.segments();
+    int firstPresent = -1;
+    int lastPresent = -1;
+    for (int i = 0; i < ps.size(); i++) {
+      if (curIds.contains(identity(ps.get(i)))) {
+        if (firstPresent < 0) {
+          firstPresent = i;
+        }
+        lastPresent = i;
+      }
+    }
+    for (int i = firstPresent + 1; firstPresent >= 0 && i < lastPresent; i++) {
+      if (!curIds.contains(identity(ps.get(i)))) {
         once(findings, reported, "SEGMENT_REMOVED_OUT_OF_ORDER", new Finding(Severity.ERROR,
-            "SEGMENT_REMOVED_OUT_OF_ORDER", "Segment " + seq + " disappeared from the middle of the playlist; "
-            + "segments may only be removed from the start.", source, null, "RFC 8216 §6.2.2"));
+            "SEGMENT_REMOVED_OUT_OF_ORDER", "Segment " + ps.get(i).uri() + " (media sequence " + ps.get(i).sequence()
+            + ") disappeared from the middle of the playlist; segments may only be removed from the start.", source,
+            null, "RFC 8216 §6.2.2"));
         break;
       }
     }
@@ -257,6 +280,10 @@ public final class LiveWatcher {
       }
     }
     return (int) Math.min(Integer.MAX_VALUE, Math.max(0, curLast - prevLast));
+  }
+
+  private static String identity(MediaSegment s) {
+    return s.uri() + "|" + (s.byteRange() == null ? "" : s.byteRange().raw());
   }
 
   private static boolean sameContent(Playlist a, Playlist b) {
