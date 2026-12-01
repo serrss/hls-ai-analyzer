@@ -1,0 +1,286 @@
+package ai.hlsanalyzer.analysis;
+
+import ai.hlsanalyzer.Version;
+import ai.hlsanalyzer.fetch.FetchException;
+import ai.hlsanalyzer.fetch.Fetcher;
+import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.playlist.IFrameVariant;
+import ai.hlsanalyzer.playlist.Playlist;
+import ai.hlsanalyzer.playlist.PlaylistParser;
+import ai.hlsanalyzer.playlist.Rendition;
+import ai.hlsanalyzer.playlist.Variant;
+import ai.hlsanalyzer.probe.SegmentChecker;
+import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.PlaylistValidator;
+import ai.hlsanalyzer.validate.Severity;
+import java.net.URI;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/** Fetches a playlist (and, for a master playlist, its media playlists), validates them and probes segments. */
+public final class Analyzer {
+
+  private static final Set<String> PLAYLIST_CONTENT_TYPES = Set.of(
+      "application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl");
+
+  private final Fetcher fetcher;
+  private final SegmentChecker segments;
+  private final AnalysisOptions options;
+  private final Consumer<String> progress;
+
+  public Analyzer(Fetcher fetcher, SegmentChecker segments, AnalysisOptions options, Consumer<String> progress) {
+    this.fetcher = fetcher;
+    this.segments = segments;
+    this.options = options;
+    this.progress = progress == null ? s -> { } : progress;
+  }
+
+  /**
+   * Analyzes the playlist at {@code uri}.
+   *
+   * @throws FetchException when the top-level playlist cannot be fetched at all
+   */
+  public AnalysisReport analyze(URI uri) throws FetchException {
+    Instant started = Instant.now();
+    long t0 = System.nanoTime();
+    List<Finding> findings = new ArrayList<>();
+    List<PlaylistReport> reports = new ArrayList<>();
+    List<String> notes = new ArrayList<>();
+
+    progress.accept("Fetching " + uri);
+    Response top = fetcher.get(uri);
+    if (!top.ok()) {
+      throw new FetchException(uri, "HTTP " + top.status(), top.status(), null);
+    }
+    checkContentType(top, findings);
+    Playlist root = PlaylistParser.parse(top.text(), top.finalUri());
+    findings.addAll(PlaylistValidator.validate(root));
+    Map<String, String> excerpts = new LinkedHashMap<>();
+    excerpts.put(top.finalUri().toString(), excerpt(root, MASTER_EXCERPT_LINES));
+
+    if (root.isMaster()) {
+      reports.add(summary("master", root, null, List.of(), null));
+      analyzeMaster(root, findings, reports, excerpts);
+    } else {
+      SegmentChecker.Result seg = probe(root, null);
+      findings.addAll(seg.findings());
+      reports.add(summary("media", root, null, seg.segments(), null));
+    }
+
+    if (options.segmentsPerPlaylist() > 0 && !segments.canProbe()) {
+      notes.add("ffprobe was not found, so segments were downloaded but not probed (install FFmpeg to enable "
+          + "duration, codec and resolution checks).");
+    }
+
+    List<Finding> sorted = mergeRepeats(findings).stream().sorted(AnalysisReport.ORDER).toList();
+    AnalysisReport.Counts counts = AnalysisReport.Counts.of(sorted);
+    long durationMs = (System.nanoTime() - t0) / 1_000_000;
+    return new AnalysisReport("hls-analyzer", Version.get(), top.finalUri().toString(),
+        root.type().name().toLowerCase(Locale.ROOT), started, durationMs, AnalysisReport.statusOf(counts), counts,
+        List.copyOf(reports), sorted, null, null, List.copyOf(notes), Map.copyOf(excerpts));
+  }
+
+  /**
+   * Collapses findings that say exactly the same thing about different sources (typically the same
+   * segment problem in every variant) into one finding that notes how many places are affected.
+   * Line-specific findings are kept apart because each points somewhere different.
+   */
+  static List<Finding> mergeRepeats(List<Finding> findings) {
+    Map<String, List<Finding>> groups = new LinkedHashMap<>();
+    for (Finding f : findings) {
+      String key = f.line() != null ? "line|" + f.source() + "|" + f.line() + "|" + f.code() + "|" + f.message()
+          : f.severity() + "|" + f.code() + "|" + f.message();
+      groups.computeIfAbsent(key, k -> new ArrayList<>()).add(f);
+    }
+    List<Finding> out = new ArrayList<>();
+    for (List<Finding> group : groups.values()) {
+      Finding first = group.get(0);
+      long distinctSources = group.stream().map(Finding::source).distinct().count();
+      if (distinctSources <= 1) {
+        out.add(first);
+      } else {
+        out.add(new Finding(first.severity(), first.code(), first.message() + " Also seen in " + (distinctSources - 1)
+            + " other place(s).", first.source(), first.line(), first.reference()));
+      }
+    }
+    return out;
+  }
+
+  private static final int MASTER_EXCERPT_LINES = 80;
+  private static final int MEDIA_EXCERPT_LINES = 40;
+
+  private static String excerpt(Playlist p, int maxLines) {
+    List<String> lines = p.excerpt(maxLines);
+    String text = String.join("\n", lines);
+    return p.lines().size() > maxLines ? text + "\n# ... " + (p.lines().size() - maxLines) + " more lines" : text;
+  }
+
+  private void analyzeMaster(Playlist master, List<Finding> findings, List<PlaylistReport> reports,
+                             Map<String, String> excerpts) {
+    // Collect the media playlists to visit, de-duplicated by URI, keeping the first role/label seen.
+    record Target(String role, String label, URI uri, Variant variant, Integer masterLine) {}
+    Map<URI, Target> targets = new LinkedHashMap<>();
+    List<Variant> variants = master.variants();
+    if (options.variants() != AnalysisOptions.VariantMode.NONE) {
+      List<Variant> chosen = options.variants() == AnalysisOptions.VariantMode.FIRST && !variants.isEmpty()
+          ? List.of(variants.get(0)) : variants;
+      for (Variant v : chosen) {
+        if (v.resolvedUri() != null) {
+          targets.putIfAbsent(v.resolvedUri(), new Target("variant", v.label(), v.resolvedUri(), v, v.uriLine()));
+        }
+      }
+    }
+    if (options.variants() == AnalysisOptions.VariantMode.ALL) {
+      for (Rendition r : master.renditions()) {
+        if (r.resolvedUri() != null) {
+          String role = r.type() == null ? "rendition" : r.type().toLowerCase(Locale.ROOT);
+          String label = (r.name() == null ? "" : r.name()) + (r.groupId() == null ? "" : " (" + r.groupId() + ")");
+          targets.putIfAbsent(r.resolvedUri(), new Target(role, label.trim(), r.resolvedUri(), null, r.line()));
+        }
+      }
+      for (IFrameVariant iv : master.iFrameVariants()) {
+        if (iv.resolvedUri() != null) {
+          String label = iv.attributes().get("RESOLUTION").orElse("I-frames");
+          targets.putIfAbsent(iv.resolvedUri(), new Target("iframe", label, iv.resolvedUri(), null, iv.line()));
+        }
+      }
+    }
+
+    String masterSource = master.uri() == null ? "(input)" : master.uri().toString();
+    List<Playlist> fetchedVariants = new ArrayList<>();
+    int i = 0;
+    for (Target t : targets.values()) {
+      i++;
+      progress.accept("[" + i + "/" + targets.size() + "] " + t.role() + " " + t.uri());
+      Response resp;
+      try {
+        resp = fetcher.get(t.uri());
+      } catch (FetchException e) {
+        findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "Could not fetch " + t.role() + " playlist "
+            + t.uri() + ": " + e.getMessage() + ".", masterSource, t.masterLine(), null));
+        reports.add(errorSummary(t.role(), t.uri(), t.label(), e.getMessage()));
+        continue;
+      }
+      if (!resp.ok()) {
+        findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "The " + t.role() + " playlist "
+            + t.uri() + " returned HTTP " + resp.status() + ".", masterSource, t.masterLine(), null));
+        reports.add(errorSummary(t.role(), t.uri(), t.label(), "HTTP " + resp.status()));
+        continue;
+      }
+      checkContentType(resp, findings);
+      Playlist media = PlaylistParser.parse(resp.text(), resp.finalUri());
+      findings.addAll(PlaylistValidator.validate(media));
+      if (!media.isMedia()) {
+        findings.add(new Finding(Severity.ERROR, "VARIANT_NOT_MEDIA_PLAYLIST", "The " + t.role() + " URI must point "
+            + "to a media playlist, but " + t.uri() + " is a " + media.type().name().toLowerCase(Locale.ROOT)
+            + " playlist.", masterSource, t.masterLine(), "RFC 8216 §4.3.4.2"));
+      }
+      if (t.role().equals("iframe") && media.isMedia() && !media.iFramesOnly()) {
+        findings.add(new Finding(Severity.ERROR, "IFRAME_PLAYLIST_NOT_IFRAMES_ONLY", "EXT-X-I-FRAME-STREAM-INF points "
+            + "to a playlist without EXT-X-I-FRAMES-ONLY.", masterSource, t.masterLine(), "RFC 8216 §4.3.4.3"));
+      }
+      List<ai.hlsanalyzer.probe.SegmentReport> segs = List.of();
+      if (media.isMedia() && !t.role().equals("iframe")) {
+        SegmentChecker.Result r = probe(media, t.variant());
+        findings.addAll(r.findings());
+        segs = r.segments();
+      }
+      if (t.role().equals("variant") && media.isMedia()) {
+        if (fetchedVariants.isEmpty()) {
+          excerpts.put(resp.finalUri().toString(), excerpt(media, MEDIA_EXCERPT_LINES));
+        }
+        fetchedVariants.add(media);
+      }
+      reports.add(summary(t.role(), media, t.label(), segs, null));
+    }
+    crossCheckVariants(fetchedVariants, masterSource, findings);
+  }
+
+  /** Checks that need all variant playlists together. */
+  private static void crossCheckVariants(List<Playlist> variants, String masterSource, List<Finding> findings) {
+    if (variants.size() < 2) {
+      return;
+    }
+    long live = variants.stream().filter(Playlist::isLive).count();
+    if (live > 0 && live < variants.size()) {
+      findings.add(new Finding(Severity.WARNING, "VARIANTS_LIVE_MISMATCH", live + " of " + variants.size()
+          + " variant playlists are live (no EXT-X-ENDLIST) while the others are not.", masterSource, null,
+          "RFC 8216 §4.3.4.2"));
+    }
+    if (live == 0) {
+      double min = variants.stream().mapToDouble(Playlist::totalDuration).min().orElse(0);
+      double max = variants.stream().mapToDouble(Playlist::totalDuration).max().orElse(0);
+      long target = variants.stream().map(Playlist::targetDuration).filter(java.util.Objects::nonNull)
+          .mapToLong(Long::longValue).max().orElse(10);
+      if (max - min > Math.max(target, 1)) {
+        findings.add(new Finding(Severity.WARNING, "VARIANT_DURATION_MISMATCH", String.format(
+            "Variant durations differ by %.1fs (%.1fs to %.1fs); every variant must present the same content.",
+            max - min, min, max), masterSource, null, "RFC 8216 §4.3.4.2"));
+      }
+    }
+    Set<Long> targets = new LinkedHashSet<>();
+    variants.forEach(v -> {
+      if (v.targetDuration() != null) {
+        targets.add(v.targetDuration());
+      }
+    });
+    if (targets.size() > 1) {
+      findings.add(new Finding(Severity.INFO, "VARIANT_TARGET_DURATIONS_DIFFER", "Variant playlists use different "
+          + "target durations " + targets + "; matching segment boundaries make switching smoother.", masterSource,
+          null, null));
+    }
+  }
+
+  private SegmentChecker.Result probe(Playlist media, Variant variant) {
+    if (!media.isMedia()) {
+      return new SegmentChecker.Result(List.of(), List.of());
+    }
+    return segments.check(media, variant, options.segmentsPerPlaylist());
+  }
+
+  /** RFC 8216 §4: playlists are identified by a .m3u8/.m3u path or by Content-Type. */
+  private static void checkContentType(Response r, List<Finding> findings) {
+    String path = r.finalUri().getPath() == null ? "" : r.finalUri().getPath().toLowerCase(Locale.ROOT);
+    if (path.endsWith(".m3u8") || path.endsWith(".m3u")) {
+      return;
+    }
+    String type = r.contentType() == null ? "" : r.contentType().split(";")[0].trim().toLowerCase(Locale.ROOT);
+    if (!PLAYLIST_CONTENT_TYPES.contains(type)) {
+      findings.add(new Finding(Severity.WARNING, "PLAYLIST_CONTENT_TYPE", "Playlist URI does not end in .m3u8 and the "
+          + "Content-Type is '" + (type.isEmpty() ? "none" : type) + "'; use application/vnd.apple.mpegurl.",
+          r.finalUri().toString(), null, "RFC 8216 §4"));
+    }
+  }
+
+  private static PlaylistReport summary(String role, Playlist p, String label,
+                                        List<ai.hlsanalyzer.probe.SegmentReport> segs, String error) {
+    boolean media = p.isMedia();
+    return new PlaylistReport(role, p.uri() == null ? null : p.uri().toString(), label,
+        p.type().name().toLowerCase(Locale.ROOT), p.version(),
+        media ? p.targetDuration() : null,
+        media ? p.segments().size() : null,
+        media ? round(p.totalDuration()) : null,
+        media ? p.isLive() : null,
+        media ? p.playlistType() : null,
+        p.isMaster() ? p.variants().size() : null,
+        p.isMaster() ? p.renditions().size() : null,
+        segs.isEmpty() ? null : segs, error);
+  }
+
+  private static PlaylistReport errorSummary(String role, URI uri, String label, String error) {
+    return new PlaylistReport(role, uri.toString(), label, null, null, null, null, null, null, null, null, null, null,
+        error);
+  }
+
+  private static double round(double d) {
+    return Math.round(d * 1000.0) / 1000.0;
+  }
+}

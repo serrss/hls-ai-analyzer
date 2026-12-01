@@ -1,0 +1,8 @@
+# Copy to config.properties (next to where you run the tool) or pass --config <file>.
+# Environment variables take precedence: OPENAI_API_KEY, OPENAI_PROJECT_ID, OPENAI_MODEL, OPENAI_BASE_URL.
+# Never commit a file containing a real key.
+
+openai.api.key=
+openai.project.id=
+openai.model=gpt-4.1-nano
+openai.base.url=https://api.openai.com

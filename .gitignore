@@ -22,3 +22,16 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# Build output
+target/
+
+# Local settings with secrets (see config.properties.example)
+config.properties
+src/main/resources/config.properties
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store

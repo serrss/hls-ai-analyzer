@@ -1,0 +1,40 @@
+package ai.hlsanalyzer.report;
+
+import ai.hlsanalyzer.analysis.AnalysisReport;
+
+/** Renders a report in one output format. */
+public interface ReportRenderer {
+
+  String render(AnalysisReport report);
+
+  static ReportRenderer of(Format format, boolean color) {
+    return switch (format) {
+      case TEXT -> new TextRenderer(color);
+      case JSON -> new JsonRenderer();
+      case MARKDOWN -> new MarkdownRenderer();
+    };
+  }
+
+  enum Format { TEXT, JSON, MARKDOWN }
+
+  /** Shows {@code source} relative to the directory of {@code base} when it is under it. */
+  static String shortSource(String source, String base) {
+    if (source == null) {
+      return "";
+    }
+    // Path.toUri() writes file:///x while URI.resolve() yields file:/x; compare them the same way.
+    source = source.replace("file:///", "file:/");
+    if (base != null) {
+      base = base.replace("file:///", "file:/");
+      int slash = base.lastIndexOf('/');
+      String dir = slash >= 0 ? base.substring(0, slash + 1) : base;
+      if (source.equals(base)) {
+        return source.substring(dir.length());
+      }
+      if (source.startsWith(dir)) {
+        return source.substring(dir.length());
+      }
+    }
+    return source;
+  }
+}
