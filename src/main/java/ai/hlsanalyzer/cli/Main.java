@@ -11,9 +11,11 @@ import ai.hlsanalyzer.analysis.Analyzer;
 import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.HttpFetcher;
+import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.probe.Ffprobe;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
+import ai.hlsanalyzer.report.Sanitize;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.LiveWatcher;
 import java.io.IOException;
@@ -57,7 +59,7 @@ import picocli.CommandLine.Parameters;
         "4:Unexpected error"},
     footerHeading = "%nEnvironment:%n",
     footer = {
-        "  OPENAI_API_KEY     API key for the AI review (or openai.api.key in config.properties)",
+        "  OPENAI_API_KEY     API key for the AI review (or openai.api.key via --config)",
         "  OPENAI_PROJECT_ID  optional OpenAI project id",
         "  OPENAI_MODEL       model for the AI review (default " + Settings.DEFAULT_MODEL + ")",
         "  OPENAI_BASE_URL    API base URL (default " + Settings.DEFAULT_BASE_URL + ")",
@@ -175,12 +177,14 @@ public final class Main implements Callable<Integer> {
     }
 
     Duration timeout = Duration.ofSeconds(timeoutSeconds);
-    // file: URIs are only followed when the input itself is a local file.
+    // file: URIs are only followed when the input itself is a local file, and a public input can't
+    // send requests to private or loopback addresses.
     boolean localInput = "file".equalsIgnoreCase(uri.getScheme());
-    HttpFetcher fetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), localInput);
+    HttpFetcher fetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), localInput,
+        NetworkPolicy.forInput(uri));
     Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
     boolean probe = segments > 0 && ffprobe.available();
-    Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + s);
+    Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(s));
     Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null),
         new AnalysisOptions(variants, segments), progress);
 
@@ -221,7 +225,7 @@ public final class Main implements Callable<Integer> {
   private AnalysisReport addAiReview(AnalysisReport report, Settings settings, Duration timeout, PrintWriter err) {
     List<String> notes = new ArrayList<>(report.notes());
     if (!settings.hasApiKey()) {
-      notes.add("AI review skipped: set OPENAI_API_KEY (or openai.api.key in config.properties), or pass --no-ai.");
+      notes.add("AI review skipped: set OPENAI_API_KEY (or openai.api.key in a --config file), or pass --no-ai.");
       return report.withAi(null, List.copyOf(notes));
     }
     AiExplainer explainer = new OpenAiExplainer(settings, Duration.ofSeconds(Math.max(60, timeout.toSeconds())));

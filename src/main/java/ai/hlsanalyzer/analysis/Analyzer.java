@@ -68,7 +68,10 @@ public final class Analyzer {
       excerpts.put(top.finalUri().toString(), excerpt(root, MASTER_EXCERPT_LINES));
     }
 
-    if (root.isMaster()) {
+    if (!root.startsWithExtM3u()) {
+      // Not an HLS playlist: don't follow anything listed in it.
+      reports.add(errorSummary("input", top.finalUri(), null, "not an HLS playlist (no #EXTM3U)"));
+    } else if (root.isMaster()) {
       reports.add(summary("master", root, null, List.of(), null));
       analyzeMaster(root, findings, reports, excerpts);
     } else {
@@ -143,7 +146,7 @@ public final class Analyzer {
     if (options.variants() == AnalysisOptions.VariantMode.ALL) {
       for (Rendition r : master.renditions()) {
         if (r.resolvedUri() != null) {
-          String role = r.type() == null ? "rendition" : r.type().toLowerCase(Locale.ROOT);
+          String role = roleOf(r);
           String label = (r.name() == null ? "" : r.name()) + (r.groupId() == null ? "" : " (" + r.groupId() + ")");
           targets.putIfAbsent(r.resolvedUri(), new Target(role, label.trim(), r.resolvedUri(), null, r.line()));
         }
@@ -177,8 +180,17 @@ public final class Analyzer {
         reports.add(errorSummary(t.role(), t.uri(), t.label(), "HTTP " + resp.status()));
         continue;
       }
-      checkContentType(resp, findings);
       Playlist media = PlaylistParser.parse(resp.text(), resp.finalUri());
+      if (!media.startsWithExtM3u()) {
+        // Something other than a playlist (an error page, or a URI aimed at some other service).
+        // Report that, and keep everything derived from its body out of the report and the AI prompt.
+        findings.add(new Finding(Severity.ERROR, "NOT_A_PLAYLIST_RESPONSE", "The " + t.role() + " URI " + t.uri()
+            + " did not return an HLS playlist (no #EXTM3U on the first line).", masterSource, t.masterLine(),
+            "RFC 8216 §4.3.1.1"));
+        reports.add(errorSummary(t.role(), t.uri(), t.label(), "not an HLS playlist (no #EXTM3U)"));
+        continue;
+      }
+      checkContentType(resp, findings);
       findings.addAll(PlaylistValidator.validate(media));
       if (!media.isMedia()) {
         findings.add(new Finding(Severity.ERROR, "VARIANT_NOT_MEDIA_PLAYLIST", "The " + t.role() + " URI must point "
@@ -206,6 +218,21 @@ public final class Analyzer {
       reports.add(summary(t.role(), media, t.label(), segs, null));
     }
     crossCheckVariants(fetchedVariants, masterSource, findings);
+  }
+
+  /** A fixed role name for a rendition; never echoes the playlist's own TYPE text. */
+  private static String roleOf(Rendition r) {
+    String type = r.type();
+    if (type == null) {
+      return "rendition";
+    }
+    return switch (type) {
+      case "AUDIO" -> "audio";
+      case "VIDEO" -> "video";
+      case "SUBTITLES" -> "subtitles";
+      case "CLOSED-CAPTIONS" -> "captions";
+      default -> "rendition";
+    };
   }
 
   /** Checks that need all variant playlists together. */

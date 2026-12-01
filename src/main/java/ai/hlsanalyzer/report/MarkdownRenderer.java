@@ -20,7 +20,7 @@ public final class MarkdownRenderer implements ReportRenderer {
     if (r.playlists().size() > 1) {
       md.append("## Playlists\n\n| Role | Playlist | Details |\n|---|---|---|\n");
       for (PlaylistReport p : r.playlists()) {
-        md.append("| ").append(p.role()).append(" | `").append(cell(ReportRenderer.shortSource(p.uri(), r.url())))
+        md.append("| ").append(cell(p.role())).append(" | `").append(cell(ReportRenderer.shortSource(p.uri(), r.url())))
             .append("` | ").append(cell(TextRenderer.details(p))).append(" |\n");
       }
       md.append('\n');

@@ -16,22 +16,33 @@ import java.time.Duration;
 /** {@link Fetcher} over {@link HttpClient} (http/https) and the file system (file:). */
 public final class HttpFetcher implements Fetcher {
 
+  private static final int MAX_REDIRECTS = 5;
+
   private final HttpClient client;
   private final Duration timeout;
   private final String userAgent;
   private final boolean allowFiles;
+  private final NetworkPolicy policy;
+
+  /** Same as the four-argument constructor with a permissive network policy. */
+  public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles) {
+    this(timeout, userAgent, allowFiles, NetworkPolicy.permissive());
+  }
 
   /**
    * @param allowFiles whether {@code file:} URIs may be read. Pass true only when the input itself
    *                   is a local file; otherwise a remote playlist could point variants or segments
    *                   at local files.
+   * @param policy     which network destinations may be fetched; checked on every redirect hop
    */
-  public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles) {
+  public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles, NetworkPolicy policy) {
     this.timeout = timeout;
     this.userAgent = userAgent;
     this.allowFiles = allowFiles;
+    this.policy = policy;
+    // Redirects are followed by hand so the policy sees every hop.
     this.client = HttpClient.newBuilder()
-        .followRedirects(HttpClient.Redirect.NORMAL)
+        .followRedirects(HttpClient.Redirect.NEVER)
         .connectTimeout(timeout)
         .build();
   }
@@ -49,22 +60,43 @@ public final class HttpFetcher implements Fetcher {
     if (!scheme.equals("http") && !scheme.equals("https")) {
       throw new FetchException(uri, "unsupported URI scheme '" + scheme + "'", null, null);
     }
-    HttpRequest.Builder req = HttpRequest.newBuilder(uri)
-        .timeout(timeout)
-        .header("User-Agent", userAgent)
-        .GET();
-    if (range != null) {
-      req.header("Range", range);
-    }
     try {
-      HttpResponse<InputStream> resp = client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
-      boolean[] truncated = new boolean[1];
-      byte[] body;
-      try (InputStream in = resp.body()) {
-        body = readUpTo(in, maxBytes, truncated);
+      URI current = uri;
+      for (int hop = 0; ; hop++) {
+        policy.check(current);
+        HttpRequest.Builder req = HttpRequest.newBuilder(current)
+            .timeout(timeout)
+            .header("User-Agent", userAgent)
+            .GET();
+        if (range != null) {
+          req.header("Range", range);
+        }
+        HttpResponse<InputStream> resp = client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+        int status = resp.statusCode();
+        String location = resp.headers().firstValue("Location").orElse(null);
+        if (isRedirect(status) && location != null) {
+          resp.body().close();
+          if (hop >= MAX_REDIRECTS) {
+            throw new FetchException(uri, "too many redirects", status, null);
+          }
+          URI next = current.resolve(location.strip());
+          String nextScheme = next.getScheme() == null ? "" : next.getScheme().toLowerCase();
+          if (!nextScheme.equals("http") && !nextScheme.equals("https")) {
+            throw new FetchException(uri, "redirect to unsupported scheme '" + nextScheme + "'", status, null);
+          }
+          current = next;
+          continue;
+        }
+        boolean[] truncated = new boolean[1];
+        byte[] body;
+        try (InputStream in = resp.body()) {
+          body = readUpTo(in, maxBytes, truncated);
+        }
+        String contentType = resp.headers().firstValue("Content-Type").orElse(null);
+        return new Response(uri, current, status, body, contentType, elapsedMs(start), truncated[0]);
       }
-      String contentType = resp.headers().firstValue("Content-Type").orElse(null);
-      return new Response(uri, resp.uri(), resp.statusCode(), body, contentType, elapsedMs(start), truncated[0]);
+    } catch (IllegalArgumentException e) {
+      throw new FetchException(uri, "invalid redirect: " + e.getMessage(), null, e);
     } catch (HttpTimeoutException e) {
       throw new FetchException(uri, "timed out after " + timeout.toSeconds() + "s", null, e);
     } catch (IOException e) {
@@ -108,6 +140,10 @@ public final class HttpFetcher implements Fetcher {
     } catch (IOException | IllegalArgumentException e) {
       throw new FetchException(uri, "cannot read file: " + e.getMessage(), null, e);
     }
+  }
+
+  private static boolean isRedirect(int status) {
+    return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
   }
 
   private static byte[] readUpTo(InputStream in, long max, boolean[] truncated) throws IOException {

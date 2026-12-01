@@ -35,7 +35,7 @@ public final class TextRenderer implements ReportRenderer {
     if (r.playlists().size() > 1 || hasSegments(r)) {
       out.append(c(BOLD, "Playlists")).append(nl);
       for (PlaylistReport p : r.playlists()) {
-        out.append(String.format("  %-9s %s%n", p.role(), Sanitize.text(ReportRenderer.shortSource(p.uri(), r.url()))));
+        out.append(String.format("  %-9s %s%n", Sanitize.text(p.role()), Sanitize.text(ReportRenderer.shortSource(p.uri(), r.url()))));
         String details = details(p);
         if (!details.isEmpty()) {
           out.append("            ").append(c(DIM, Sanitize.text(details))).append(nl);
