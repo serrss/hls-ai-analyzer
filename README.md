@@ -18,7 +18,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 - **Playlist rules**: `#EXTM3U`, BOM and control characters, attribute-list syntax, quoted vs. enumerated values, protocol version requirements (§7), target duration vs. every `EXTINF`, sequence tags, `EXT-X-KEY`, `EXT-X-MAP`, `EXT-X-BYTERANGE`, `EXT-X-DATERANGE`, `EXT-X-START`, live window length (§6.2.2).
 - **Master playlists**: `BANDWIDTH`/`CODECS`/`RESOLUTION`/`FRAME-RATE` on every variant, `AUDIO`/`VIDEO`/`SUBTITLES`/`CLOSED-CAPTIONS` group references, `EXT-X-MEDIA` rendition rules (names, defaults, `INSTREAM-ID`), I-frame playlists, session data.
 - **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
-- **Segments** (first N per playlist): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`.
+- **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, WebVTT headers and `X-TIMESTAMP-MAP` (§3.5). **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
 - **Live streams** (`--watch`): segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls.
 
 Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the RFC section. See [docs/CHECKS.md](docs/CHECKS.md) for the full list.
@@ -46,6 +46,16 @@ mvn clean package
 ```
 
 This produces one runnable jar with all dependencies: `target/hls-analyzer.jar`.
+
+### Docker
+
+The image includes FFmpeg:
+
+```sh
+docker build -t hls-analyzer .
+docker run --rm hls-analyzer --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+docker run --rm -v "$PWD:/data:ro" hls-analyzer --no-ai /data/out/master.m3u8
+```
 
 ---
 
@@ -86,6 +96,8 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `--model MODEL` | OpenAI model for the AI review (default `gpt-4.1-nano`). |
 | `--variants all\|first\|none` | Which media playlists of a master playlist to check (default `all`). |
 | `--segments N` | Segments to download and probe per media playlist; `0` disables (default `1`). |
+| `--sample first\|spread` | Probe the first N segments, or N spread from first to last (default `first`). |
+| `-j, --jobs N` | Media playlists to check in parallel, 1–32 (default `4`). |
 | `--watch DURATION` | Also watch a live playlist for e.g. `90s` or `5m`. |
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
 | `--timeout SECONDS` | Network timeout per request (default `15`). |
@@ -141,7 +153,15 @@ cp config.properties.example my-openai.properties   # fill in, keep it out of gi
 java -jar target/hls-analyzer.jar --config my-openai.properties <url>
 ```
 
-For safety, a `config.properties` in the current directory is **not** loaded automatically, and the base URL must use `https` (plain `http` is accepted only for `localhost`). A remote playlist can't make the tool read local files: `file:` URIs are only followed when the input itself is a local file.
+### Safety with untrusted streams
+
+The analyzer is meant to be pointed at streams you don't control, so it treats playlists as hostile input:
+
+- `file:` URIs are only followed when the input itself is a local file, so a remote playlist can't make it read local files.
+- When the input is a public URL, it won't fetch private, loopback or link-local addresses (including cloud metadata endpoints), on any redirect hop.
+- A response that isn't an HLS playlist is reported, and nothing from its body is followed, printed or sent to the AI.
+- Control characters from playlists, servers or the model are escaped in text and Markdown output.
+- A `config.properties` in the current directory is **not** loaded automatically, and the OpenAI base URL must use `https` (plain `http` only for `localhost`), so a checkout can't redirect your API key.
 
 ---
 

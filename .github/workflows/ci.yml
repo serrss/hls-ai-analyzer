@@ -43,3 +43,17 @@ jobs:
           name: hls-analyzer-jar
           path: target/hls-analyzer.jar
           if-no-files-found: error
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t hls-analyzer:ci .
+
+      - name: Run the image on a fixture
+        run: >
+          docker run --rm -v "$PWD/src/test/resources:/data:ro" hls-analyzer:ci
+          --no-ai --fail-on warning /data/media/valid-master.m3u8
