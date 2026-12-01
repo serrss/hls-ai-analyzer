@@ -256,7 +256,7 @@ public final class LiveWatcher {
             "RFC 8216 §4.3.3.3"));
       }
     }
-    return (int) Math.max(0, curLast - prevLast);
+    return (int) Math.min(Integer.MAX_VALUE, Math.max(0, curLast - prevLast));
   }
 
   private static boolean sameContent(Playlist a, Playlist b) {

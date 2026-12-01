@@ -82,6 +82,10 @@ public final class Main implements Callable<Integer> {
   @Option(names = {"-o", "--output"}, paramLabel = "FILE", description = "Write the report to FILE instead of stdout.")
   Path output;
 
+  @Option(names = "--json", paramLabel = "FILE",
+      description = "Also write the full JSON report to FILE (whatever --format is).")
+  Path jsonOutput;
+
   @Option(names = "--no-ai", description = "Skip the AI review; run deterministic checks only.")
   boolean noAi;
 
@@ -213,6 +217,15 @@ public final class Main implements Callable<Integer> {
       report = addAiReview(report, settings, timeout, err);
     }
 
+    if (jsonOutput != null) {
+      try {
+        Files.writeString(jsonOutput, new ai.hlsanalyzer.report.JsonRenderer().render(report), StandardCharsets.UTF_8);
+      } catch (IOException e) {
+        err.println("hls-analyzer: cannot write " + jsonOutput + ": " + e.getMessage());
+        return EXIT_ERROR;
+      }
+    }
+
     String rendered = ReportRenderer.of(format, useColor()).render(report);
     if (output != null) {
       try {
@@ -266,7 +279,7 @@ public final class Main implements Callable<Integer> {
     return workingDir.resolve(input).toAbsolutePath().normalize().toUri();
   }
 
-  private static final Pattern DURATION = Pattern.compile("(\\d+)\\s*(ms|s|m|h)?");
+  private static final Pattern DURATION = Pattern.compile("(\\d{1,6})\\s*(ms|s|m|h)?");
 
   static Duration parseDuration(String text) {
     Matcher m = DURATION.matcher(text.trim().toLowerCase());

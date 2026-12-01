@@ -114,18 +114,27 @@ public final class Playlist {
   }
 
   public Long targetDuration() {
-    return first("EXT-X-TARGETDURATION").map(Tag::value).filter(AttributeList::isDecimalInteger)
-        .map(Long::parseLong).orElse(null);
+    return first("EXT-X-TARGETDURATION").map(Tag::value).map(Playlist::parseLong).orElse(null);
   }
 
   public long mediaSequence() {
-    return first("EXT-X-MEDIA-SEQUENCE").map(Tag::value).filter(AttributeList::isDecimalInteger)
-        .map(Long::parseLong).orElse(0L);
+    return first("EXT-X-MEDIA-SEQUENCE").map(Tag::value).map(Playlist::parseLong).orElse(0L);
   }
 
   public long discontinuitySequence() {
-    return first("EXT-X-DISCONTINUITY-SEQUENCE").map(Tag::value).filter(AttributeList::isDecimalInteger)
-        .map(Long::parseLong).orElse(0L);
+    return first("EXT-X-DISCONTINUITY-SEQUENCE").map(Tag::value).map(Playlist::parseLong).orElse(0L);
+  }
+
+  /** A decimal-integer value, or null when malformed or too large for a long (never throws). */
+  public static Long parseLong(String value) {
+    if (!AttributeList.isDecimalInteger(value)) {
+      return null;
+    }
+    try {
+      return Long.parseLong(value);
+    } catch (NumberFormatException e) {
+      return null;
+    }
   }
 
   public boolean hasEndList() {

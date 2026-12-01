@@ -327,7 +327,7 @@ public final class PlaylistValidator {
           seq.get(1).line(), "§4.3.3.2");
     }
     for (Tag t : seq) {
-      if (!AttributeList.isDecimalInteger(t.value())) {
+      if (Playlist.parseLong(t.value()) == null) {
         add(Severity.ERROR, "MEDIA_SEQUENCE_INVALID", "EXT-X-MEDIA-SEQUENCE must be a decimal integer.", t.line(),
             "§4.3.3.2");
       }
@@ -343,7 +343,7 @@ public final class PlaylistValidator {
           dseq.get(1).line(), "§4.3.3.3");
     }
     for (Tag t : dseq) {
-      if (!AttributeList.isDecimalInteger(t.value())) {
+      if (Playlist.parseLong(t.value()) == null) {
         add(Severity.ERROR, "DISCONTINUITY_SEQUENCE_INVALID", "EXT-X-DISCONTINUITY-SEQUENCE must be a decimal "
             + "integer.", t.line(), "§4.3.3.3");
       }
@@ -432,7 +432,9 @@ public final class PlaylistValidator {
       OffsetDateTime pdt = parseDateTime(s.programDateTime());
       if (pdt != null) {
         if (last != null) {
-          double actual = java.time.Duration.between(last, pdt).toNanos() / 1e9;
+          // Seconds + nanos, never toNanos(): that overflows for gaps of a few centuries.
+          java.time.Duration gap = java.time.Duration.between(last, pdt);
+          double actual = gap.getSeconds() + gap.getNano() / 1e9;
           double drift = Math.abs(actual - elapsed);
           if (drift > 1.0) {
             jumps++;
