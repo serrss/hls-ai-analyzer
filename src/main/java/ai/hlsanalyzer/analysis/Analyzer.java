@@ -5,6 +5,7 @@ import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.IFrameVariant;
+import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.playlist.Rendition;
@@ -38,6 +39,8 @@ public final class Analyzer {
   private final SegmentChecker segments;
   private final AnalysisOptions options;
   private final Consumer<String> progress;
+  /** Set once per run before media playlists are processed; read-only while workers run. */
+  private volatile boolean masterIndependent;
 
   public Analyzer(Fetcher fetcher, SegmentChecker segments, AnalysisOptions options, Consumer<String> progress) {
     this.fetcher = fetcher;
@@ -75,9 +78,11 @@ public final class Analyzer {
       // Not an HLS playlist: don't follow anything listed in it.
       reports.add(errorSummary("input", top.finalUri(), null, "not an HLS playlist (no #EXTM3U)"));
     } else if (root.isMaster()) {
+      masterIndependent = root.has("EXT-X-INDEPENDENT-SEGMENTS");
       reports.add(summary("master", root, null, List.of(), null));
       analyzeMaster(root, findings, reports, excerpts);
     } else {
+      masterIndependent = false;
       SegmentChecker.Result seg = probe(root, null);
       findings.addAll(seg.findings());
       reports.add(summary("media", root, null, seg.segments(), null));
@@ -304,6 +309,18 @@ public final class Analyzer {
             max - min, min, max), masterSource, null, "RFC 8216 §4.3.4.2"));
       }
     }
+    if (live == 0) {
+      Map<Long, Long> byCount = new LinkedHashMap<>();
+      for (Playlist v : variants) {
+        long n = v.discontinuitySequence() + v.segments().stream().filter(MediaSegment::discontinuity).count();
+        byCount.merge(n, 1L, Long::sum);
+      }
+      if (byCount.size() > 1) {
+        findings.add(new Finding(Severity.WARNING, "VARIANT_DISCONTINUITIES_DIFFER", "Variant playlists have different "
+            + "numbers of discontinuities " + byCount.keySet() + "; matching content in every variant must have "
+            + "matching discontinuity sequence numbers.", masterSource, null, "RFC 8216 §6.2.4"));
+      }
+    }
     Set<Long> targets = new LinkedHashSet<>();
     variants.forEach(v -> {
       if (v.targetDuration() != null) {
@@ -321,7 +338,7 @@ public final class Analyzer {
     if (!media.isMedia()) {
       return new SegmentChecker.Result(List.of(), List.of());
     }
-    return segments.check(media, variant, options.segmentsPerPlaylist());
+    return segments.check(media, variant, options.segmentsPerPlaylist(), masterIndependent);
   }
 
   /** RFC 8216 §4: playlists are identified by a .m3u8/.m3u path or by Content-Type. */

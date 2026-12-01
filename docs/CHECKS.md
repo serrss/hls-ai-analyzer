@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. This list is generated from the source; messages are abbreviated (`…` marks text filled in at run time).
 
-129 checks in total.
+132 checks in total.
 
 ## Playlist rules (every playlist)
 
@@ -75,6 +75,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `NO_VARIANTS` | WARNING | RFC 8216 §4.3.4.2 | Master playlist has no EXT-X-STREAM-INF variants. |
 | `PLAYLIST_TYPE_DUPLICATE` | ERROR | RFC 8216 §4.3.3.5 | EXT-X-PLAYLIST-TYPE appears more than once. |
 | `PLAYLIST_TYPE_INVALID` | ERROR | RFC 8216 §4.3.3.5 | EXT-X-PLAYLIST-TYPE must be EVENT or VOD, got ' … '. |
+| `PROGRAM_DATE_TIME_DRIFT` | WARNING |  | EXT-X-PROGRAM-DATE-TIME … jumps … time(s) by up to …s relative to the segment durations in between, without an … EXT-X-DISCONTINUITY (heuristic). |
 | `PROGRAM_DATE_TIME_INVALID` | WARNING | RFC 8216 §4.3.2.6 | EXT-X-PROGRAM-DATE-TIME ' … ' is not an ISO 8601 date-time with a time zone. |
 | `PROGRAM_ID_REMOVED` | WARNING | RFC 8216 §7 | PROGRAM-ID was removed in protocol version 6. |
 | `RESOLUTION_INVALID` | ERROR | RFC 8216 §4.3.4.2 | RESOLUTION must be <width>x<height>. |
@@ -108,6 +109,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `PLAYLIST_CONTENT_TYPE` | WARNING | RFC 8216 §4 | Playlist URI does not end in .m3u8 and the … Content-Type is ' … none |
 | `PLAYLIST_UNREACHABLE` | ERROR |  | Could not fetch … playlist … : |
 | `VARIANTS_LIVE_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | of … variant playlists are live (no EXT-X-ENDLIST) while the others are not. |
+| `VARIANT_DISCONTINUITIES_DIFFER` | WARNING | RFC 8216 §6.2.4 | Variant playlists have different … numbers of discontinuities … ; matching content in every variant must have |
 | `VARIANT_DURATION_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Variant durations differ by …s (…s to …s); every variant must present the same content. |
 | `VARIANT_NOT_MEDIA_PLAYLIST` | ERROR | RFC 8216 §4.3.4.2 | The … URI must point … to a media playlist, but |
 | `VARIANT_TARGET_DURATIONS_DIFFER` | INFO |  | Variant playlists use different … target durations … ; matching segment boundaries make switching smoother. |
@@ -120,6 +122,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `BYTERANGE_IGNORED` | WARNING | RFC 8216 §4.3.2.2 | Server ignored the Range request (returned … the whole resource with HTTP 200); byte-range playlists need servers that honour Range. |
 | `CODECS_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Segment contains … but the variant's CODECS ( … , |
 | `DECRYPTION_FAILED` | ERROR | RFC 8216 §5.2 | Could not decrypt the segment with its AES-128 key … and IV (wrong key, wrong IV or bad padding). |
+| `INDEPENDENT_SEGMENT_NO_KEYFRAME` | ERROR | RFC 8216 §4.3.5.1 | EXT-X-INDEPENDENT-SEGMENTS is … declared, but this segment does not start with a video key frame, so it can't be decoded on its own. |
 | `INIT_SEGMENT_UNREACHABLE` | ERROR | RFC 8216 §4.3.2.5 | EXT-X-MAP init section returned HTTP … with no data |
 | `KEY_NOT_AUTHORIZED` | WARNING |  | The key server returned HTTP … (it probably needs credentials); encrypted segments were not checked. |
 | `KEY_NOT_FETCHED` | INFO |  | AES-128 key URI uses the ' … ' scheme; encrypted segments were not checked. |

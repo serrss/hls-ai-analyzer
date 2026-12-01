@@ -81,6 +81,46 @@ public final class Ffprobe {
     }
   }
 
+  /**
+   * Whether the first video frame in {@code file} is a key frame. Returns false when no frame can
+   * be decoded from the file alone (e.g. it starts mid-GOP without SPS/PPS), and null when ffprobe
+   * fails outright. Call it only for files that contain a video stream.
+   */
+  public Boolean firstVideoFrameIsKey(Path file) throws ProbeException {
+    Path out = null;
+    Path err = null;
+    try {
+      out = Files.createTempFile("hls-analyzer-frames", ".json");
+      err = Files.createTempFile("hls-analyzer-frames", ".err");
+      Process p = new ProcessBuilder(executable, "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1",
+          "-show_entries", "frame=key_frame,pict_type", "-print_format", "json", file.toAbsolutePath().toString())
+          .redirectOutput(out.toFile())
+          .redirectError(err.toFile())
+          .start();
+      if (!p.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+        p.destroyForcibly();
+        throw new ProbeException("ffprobe timed out after " + timeout.toSeconds() + "s", null);
+      }
+      if (p.exitValue() != 0) {
+        return null;
+      }
+      JsonNode frames = JSON.readTree(Files.readString(out, StandardCharsets.UTF_8)).path("frames");
+      if (!frames.isArray() || frames.isEmpty()) {
+        return false; // the video stream exists but nothing decodes from this file on its own
+      }
+      JsonNode key = frames.get(0).get("key_frame");
+      return key == null ? null : key.asInt() == 1;
+    } catch (IOException e) {
+      throw new ProbeException("could not run ffprobe: " + e.getMessage(), e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ProbeException("interrupted", e);
+    } finally {
+      deleteQuietly(out);
+      deleteQuietly(err);
+    }
+  }
+
   static ProbeResult parse(String json) throws ProbeException {
     try {
       JsonNode root = JSON.readTree(json);

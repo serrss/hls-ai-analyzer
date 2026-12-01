@@ -417,6 +417,45 @@ public final class PlaylistValidator {
             + "' is not an ISO 8601 date-time with a time zone.", t.line(), "§4.3.2.6");
       }
     }
+    // Heuristic: between two date-times with no discontinuity, the clock should advance by the
+    // durations of the segments in between.
+    OffsetDateTime last = null;
+    double elapsed = 0;
+    int jumps = 0;
+    double worst = 0;
+    Integer firstLine = null;
+    for (MediaSegment s : p.segments()) {
+      if (s.discontinuity()) {
+        last = null;
+        elapsed = 0;
+      }
+      OffsetDateTime pdt = parseDateTime(s.programDateTime());
+      if (pdt != null) {
+        if (last != null) {
+          double actual = java.time.Duration.between(last, pdt).toNanos() / 1e9;
+          double drift = Math.abs(actual - elapsed);
+          if (drift > 1.0) {
+            jumps++;
+            if (drift > worst) {
+              worst = drift;
+            }
+            if (firstLine == null) {
+              firstLine = s.line();
+            }
+          }
+        }
+        last = pdt;
+        elapsed = 0;
+      }
+      if (s.duration() != null) {
+        elapsed += s.duration();
+      }
+    }
+    if (jumps > 0) {
+      findings.add(new Finding(Severity.WARNING, "PROGRAM_DATE_TIME_DRIFT", String.format("EXT-X-PROGRAM-DATE-TIME "
+          + "jumps %d time(s) by up to %.1fs relative to the segment durations in between, without an "
+          + "EXT-X-DISCONTINUITY (heuristic).", jumps, worst), source, firstLine, null));
+    }
   }
 
   private void checkDateRanges() {

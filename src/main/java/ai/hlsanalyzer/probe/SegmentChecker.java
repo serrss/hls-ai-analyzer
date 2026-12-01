@@ -75,12 +75,21 @@ public final class SegmentChecker {
    * @param count   how many segments to check
    */
   public Result check(Playlist media, Variant variant, int count) {
+    return check(media, variant, count, false);
+  }
+
+  /**
+   * @param masterIndependent true when the master playlist declares EXT-X-INDEPENDENT-SEGMENTS,
+   *                          which then applies to every media playlist (RFC 8216 §4.3.5.1)
+   */
+  public Result check(Playlist media, Variant variant, int count, boolean masterIndependent) {
     List<SegmentReport> reports = new ArrayList<>();
     List<Finding> findings = new ArrayList<>();
     if (count <= 0 || media.segments().isEmpty()) {
       return new Result(reports, findings);
     }
-    Context ctx = new Context(media, variant, findings);
+    Context ctx = new Context(media, variant, findings,
+        masterIndependent || media.has("EXT-X-INDEPENDENT-SEGMENTS"));
     for (MediaSegment s : pick(media.segments(), count, sample)) {
       reports.add(checkOne(s, ctx));
     }
@@ -95,11 +104,13 @@ public final class SegmentChecker {
     final Map<String, byte[]> initCache = new HashMap<>();
     final Map<String, byte[]> keyCache = new HashMap<>();
     final Set<String> once = new HashSet<>();
+    final boolean independent;
 
-    Context(Playlist media, Variant variant, List<Finding> findings) {
+    Context(Playlist media, Variant variant, List<Finding> findings, boolean independent) {
       this.media = media;
       this.variant = variant;
       this.findings = findings;
+      this.independent = independent;
     }
 
     void addOnce(String key, Finding f) {
@@ -213,6 +224,12 @@ public final class SegmentChecker {
         }
         probe = ffprobe.probe(tmp);
         compare(s, variant, probe, uri, findings);
+        if (ctx.independent && !probe.ofType("video").isEmpty()
+            && Boolean.FALSE.equals(ffprobe.firstVideoFrameIsKey(tmp))) {
+          findings.add(finding(Severity.ERROR, "INDEPENDENT_SEGMENT_NO_KEYFRAME", "EXT-X-INDEPENDENT-SEGMENTS is "
+              + "declared, but this segment does not start with a video key frame, so it can't be decoded on its own.",
+              uri, null, "RFC 8216 §4.3.5.1"));
+        }
       } catch (Ffprobe.ProbeException e) {
         error = e.getMessage();
         findings.add(finding(Severity.WARNING, "PROBE_FAILED", "ffprobe could not read the segment: " + e.getMessage()
@@ -423,7 +440,9 @@ public final class SegmentChecker {
     }
     int[] res = variant.resolution();
     if (res != null) {
-      probe.ofType("video").stream().filter(v -> v.width() != null && v.height() != null).findFirst().ifPresent(v -> {
+      probe.ofType("video").stream()
+          .filter(v -> v.width() != null && v.height() != null && v.width() > 0 && v.height() > 0)
+          .findFirst().ifPresent(v -> {
         if (v.width() != res[0] || v.height() != res[1]) {
           findings.add(finding(Severity.WARNING, "RESOLUTION_MISMATCH", "Variant declares RESOLUTION=" + res[0] + "x"
               + res[1] + " but the video is " + v.width() + "x" + v.height() + ".", uri, null, "RFC 8216 §4.3.4.2"));
