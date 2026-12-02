@@ -1,0 +1,74 @@
+name: HLS AI Analyzer
+description: Check an HLS stream against RFC 8216, with an optional AI review of the findings.
+branding:
+  icon: film
+  color: blue
+
+inputs:
+  url:
+    description: Playlist URL (http, https) or a path in the workspace.
+    required: true
+  fail-on:
+    description: Fail the step when a finding is at least this severe (error, warning or info).
+    default: error
+  segments:
+    description: Segments to download and probe per media playlist (0 disables).
+    default: '1'
+  args:
+    description: Extra command-line arguments, e.g. "--variants first --sample spread".
+    default: ''
+  openai-api-key:
+    description: Optional OpenAI API key for the AI review. Leave empty for deterministic checks only.
+    default: ''
+  summary:
+    description: Append the Markdown report to the job summary.
+    default: 'true'
+
+outputs:
+  status:
+    description: OK, WARN or FAIL.
+    value: ${{ steps.analyze.outputs.status }}
+  report:
+    description: Path of the JSON report.
+    value: ${{ steps.analyze.outputs.report }}
+  markdown:
+    description: Path of the Markdown report.
+    value: ${{ steps.analyze.outputs.markdown }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - name: Install FFmpeg
+      shell: bash
+      run: |
+        if ! command -v ffprobe >/dev/null 2>&1; then
+          if command -v apt-get >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          elif command -v brew >/dev/null 2>&1; then
+            brew install ffmpeg
+          else
+            echo "::warning::ffprobe not found; segment media checks will be skipped."
+          fi
+        fi
+
+    - name: Build the analyzer
+      shell: bash
+      run: mvn -B -q -DskipTests -f "$GITHUB_ACTION_PATH/pom.xml" package
+
+    - name: Analyze
+      id: analyze
+      shell: bash
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SEGMENTS: ${{ inputs.segments }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_SUMMARY: ${{ inputs.summary }}
+        OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+      run: |
+        ANALYZER_JAR="$GITHUB_ACTION_PATH/target/hls-analyzer.jar" bash "$GITHUB_ACTION_PATH/scripts/action-run.sh"

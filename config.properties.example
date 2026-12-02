@@ -1,0 +1,9 @@
+# Copy this file somewhere outside version control and pass it with --config <file>.
+# (A config.properties in the current directory is not loaded automatically.)
+# Environment variables take precedence: OPENAI_API_KEY, OPENAI_PROJECT_ID, OPENAI_MODEL, OPENAI_BASE_URL.
+# Never commit a file containing a real key.
+
+openai.api.key=
+openai.project.id=
+openai.model=gpt-4.1-nano
+openai.base.url=https://api.openai.com

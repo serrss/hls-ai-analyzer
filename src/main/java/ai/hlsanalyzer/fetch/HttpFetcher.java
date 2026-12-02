@@ -1,0 +1,174 @@
+package ai.hlsanalyzer.fetch;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.time.Duration;
+
+/** {@link Fetcher} over {@link HttpClient} (http/https) and the file system (file:). */
+public final class HttpFetcher implements Fetcher {
+
+  private static final int MAX_REDIRECTS = 5;
+
+  private final HttpClient client;
+  private final Duration timeout;
+  private final String userAgent;
+  private final boolean allowFiles;
+  private final NetworkPolicy policy;
+
+  /** Same as the four-argument constructor with a permissive network policy. */
+  public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles) {
+    this(timeout, userAgent, allowFiles, NetworkPolicy.permissive());
+  }
+
+  /**
+   * @param allowFiles whether {@code file:} URIs may be read. Pass true only when the input itself
+   *                   is a local file; otherwise a remote playlist could point variants or segments
+   *                   at local files.
+   * @param policy     which network destinations may be fetched; checked on every redirect hop
+   */
+  public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles, NetworkPolicy policy) {
+    this.timeout = timeout;
+    this.userAgent = userAgent;
+    this.allowFiles = allowFiles;
+    this.policy = policy;
+    // Redirects are followed by hand so the policy sees every hop.
+    this.client = HttpClient.newBuilder()
+        .followRedirects(HttpClient.Redirect.NEVER)
+        .connectTimeout(timeout)
+        .build();
+  }
+
+  @Override
+  public Response get(URI uri, String range, long maxBytes) throws FetchException {
+    String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+    long start = System.nanoTime();
+    if (scheme.equals("file")) {
+      if (!allowFiles) {
+        throw new FetchException(uri, "refusing to read a local file referenced by a remote playlist", null, null);
+      }
+      return readFile(uri, range, maxBytes, start);
+    }
+    if (!scheme.equals("http") && !scheme.equals("https")) {
+      throw new FetchException(uri, "unsupported URI scheme '" + scheme + "'", null, null);
+    }
+    try {
+      URI current = uri;
+      for (int hop = 0; ; hop++) {
+        policy.check(current);
+        HttpRequest.Builder req = HttpRequest.newBuilder(current)
+            .timeout(timeout)
+            .header("User-Agent", userAgent)
+            .GET();
+        if (range != null) {
+          req.header("Range", range);
+        }
+        HttpResponse<InputStream> resp = client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+        int status = resp.statusCode();
+        String location = resp.headers().firstValue("Location").orElse(null);
+        if (isRedirect(status) && location != null) {
+          resp.body().close();
+          if (hop >= MAX_REDIRECTS) {
+            throw new FetchException(uri, "too many redirects", status, null);
+          }
+          URI next;
+          try {
+            next = current.resolve(location.strip());
+          } catch (IllegalArgumentException e) {
+            throw new FetchException(uri, "invalid redirect: " + e.getMessage(), status, e);
+          }
+          String nextScheme = next.getScheme() == null ? "" : next.getScheme().toLowerCase();
+          if (!nextScheme.equals("http") && !nextScheme.equals("https")) {
+            throw new FetchException(uri, "redirect to unsupported scheme '" + nextScheme + "'", status, null);
+          }
+          current = next;
+          continue;
+        }
+        boolean[] truncated = new boolean[1];
+        byte[] body;
+        try (InputStream in = resp.body()) {
+          body = readUpTo(in, maxBytes, truncated);
+        }
+        String contentType = resp.headers().firstValue("Content-Type").orElse(null);
+        return new Response(uri, current, status, body, contentType, elapsedMs(start), truncated[0]);
+      }
+    } catch (IllegalArgumentException e) {
+      throw new FetchException(uri, "invalid URI: " + e.getMessage(), null, e);
+    } catch (HttpTimeoutException e) {
+      throw new FetchException(uri, "timed out after " + timeout.toSeconds() + "s", null, e);
+    } catch (IOException e) {
+      String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      throw new FetchException(uri, msg, null, e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new FetchException(uri, "interrupted", null, e);
+    }
+  }
+
+  private Response readFile(URI uri, String range, long maxBytes, long start) throws FetchException {
+    try {
+      Path path = Path.of(uri);
+      if (!Files.exists(path)) {
+        return new Response(uri, uri, 404, new byte[0], null, elapsedMs(start), false);
+      }
+      if (!Files.isRegularFile(path)) {
+        throw new FetchException(uri, "not a regular file", null, null);
+      }
+      long size = Files.size(path);
+      long from = 0;
+      long to = size; // exclusive
+      int status = 200;
+      if (range != null && range.startsWith("bytes=")) {
+        String[] parts = range.substring(6).split("-");
+        from = Math.min(Long.parseLong(parts[0]), size);
+        to = parts.length > 1 && !parts[1].isEmpty() ? Math.min(Long.parseLong(parts[1]) + 1, size) : size;
+        status = 206;
+      }
+      boolean[] truncated = new boolean[1];
+      byte[] body;
+      try (InputStream in = Files.newInputStream(path)) {
+        in.skipNBytes(from);
+        body = readUpTo(in, Math.min(Math.max(to - from, 0), maxBytes), truncated);
+      }
+      String type = path.toString().endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : null;
+      return new Response(uri, uri, status, body, type, elapsedMs(start), to - from > maxBytes);
+    } catch (NoSuchFileException e) {
+      return new Response(uri, uri, 404, new byte[0], null, elapsedMs(start), false);
+    } catch (IOException | IllegalArgumentException e) {
+      throw new FetchException(uri, "cannot read file: " + e.getMessage(), null, e);
+    }
+  }
+
+  private static boolean isRedirect(int status) {
+    return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+  }
+
+  private static byte[] readUpTo(InputStream in, long max, boolean[] truncated) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buf = new byte[64 * 1024];
+    long total = 0;
+    int n;
+    while ((n = in.read(buf)) != -1) {
+      if (total + n > max) {
+        out.write(buf, 0, (int) (max - total));
+        truncated[0] = true;
+        break;
+      }
+      out.write(buf, 0, n);
+      total += n;
+    }
+    return out.toByteArray();
+  }
+
+  private static long elapsedMs(long startNanos) {
+    return (System.nanoTime() - startNanos) / 1_000_000;
+  }
+}

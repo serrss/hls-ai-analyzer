@@ -1,0 +1,307 @@
+package ai.hlsanalyzer.cli;
+
+import ai.hlsanalyzer.Version;
+import ai.hlsanalyzer.ai.AiException;
+import ai.hlsanalyzer.ai.AiExplainer;
+import ai.hlsanalyzer.ai.AiSummary;
+import ai.hlsanalyzer.ai.OpenAiExplainer;
+import ai.hlsanalyzer.analysis.AnalysisOptions;
+import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.Analyzer;
+import ai.hlsanalyzer.config.Settings;
+import ai.hlsanalyzer.fetch.FetchException;
+import ai.hlsanalyzer.fetch.HttpFetcher;
+import ai.hlsanalyzer.fetch.NetworkPolicy;
+import ai.hlsanalyzer.probe.Ffprobe;
+import ai.hlsanalyzer.probe.SegmentChecker;
+import ai.hlsanalyzer.report.ReportRenderer;
+import ai.hlsanalyzer.report.Sanitize;
+import ai.hlsanalyzer.validate.Severity;
+import ai.hlsanalyzer.watch.LiveWatcher;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+
+@Command(
+    name = "hls-analyzer",
+    mixinStandardHelpOptions = true,
+    versionProvider = Main.VersionProvider.class,
+    sortOptions = false,
+    usageHelpAutoWidth = true,
+    description = {
+        "Checks an HLS stream against RFC 8216 and explains the problems in plain language.",
+        "",
+        "Validates the playlist and, for a master playlist, every variant, rendition and I-frame playlist; "
+            + "downloads and probes segments with ffprobe; then (optionally) asks an OpenAI model to "
+            + "prioritize and explain the findings.",
+        ""},
+    exitCodeListHeading = "%nExit codes:%n",
+    exitCodeList = {
+        "0:No findings at or above --fail-on",
+        "1:Findings at or above --fail-on",
+        "2:Invalid usage or configuration",
+        "3:The playlist could not be fetched",
+        "4:Unexpected error"},
+    footerHeading = "%nEnvironment:%n",
+    footer = {
+        "  OPENAI_API_KEY     API key for the AI review (or openai.api.key via --config)",
+        "  OPENAI_PROJECT_ID  optional OpenAI project id",
+        "  OPENAI_MODEL       model for the AI review (default " + Settings.DEFAULT_MODEL + ")",
+        "  OPENAI_BASE_URL    API base URL (default " + Settings.DEFAULT_BASE_URL + ")",
+        "  NO_COLOR           disable colored output"})
+public final class Main implements Callable<Integer> {
+
+  static final int EXIT_OK = 0;
+  static final int EXIT_FINDINGS = 1;
+  static final int EXIT_USAGE = 2;
+  static final int EXIT_FETCH = 3;
+  static final int EXIT_ERROR = 4;
+
+  @Parameters(index = "0", paramLabel = "URL", description = "Playlist URL (http, https or file:) or a local file path.")
+  String input;
+
+  @Option(names = {"-f", "--format"}, defaultValue = "text", paramLabel = "FORMAT",
+      description = "Output format: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
+  ReportRenderer.Format format;
+
+  @Option(names = {"-o", "--output"}, paramLabel = "FILE", description = "Write the report to FILE instead of stdout.")
+  Path output;
+
+  @Option(names = "--json", paramLabel = "FILE",
+      description = "Also write the full JSON report to FILE (whatever --format is).")
+  Path jsonOutput;
+
+  @Option(names = "--no-ai", description = "Skip the AI review; run deterministic checks only.")
+  boolean noAi;
+
+  @Option(names = "--model", paramLabel = "MODEL", description = "OpenAI model for the AI review.")
+  String model;
+
+  @Option(names = "--variants", defaultValue = "all", paramLabel = "MODE",
+      description = "Which media playlists of a master playlist to check: ${COMPLETION-CANDIDATES} "
+          + "(default: ${DEFAULT-VALUE}).")
+  AnalysisOptions.VariantMode variants;
+
+  @Option(names = "--segments", defaultValue = "1", paramLabel = "N",
+      description = "Segments to download and probe per media playlist; 0 disables (default: ${DEFAULT-VALUE}).")
+  int segments;
+
+  @Option(names = "--sample", defaultValue = "first", paramLabel = "HOW",
+      description = "Which segments to probe: ${COMPLETION-CANDIDATES} (first N, or N spread from first to last; "
+          + "default: ${DEFAULT-VALUE}).")
+  SegmentChecker.Sample sample;
+
+  @Option(names = "--watch", paramLabel = "DURATION",
+      description = "Also watch a live playlist for DURATION (e.g. 90s, 5m) and check that it updates correctly.")
+  String watch;
+
+  @Option(names = {"-j", "--jobs"}, defaultValue = "4", paramLabel = "N",
+      description = "Media playlists to check in parallel (default: ${DEFAULT-VALUE}).")
+  int jobs;
+
+  @Option(names = "--fail-on", defaultValue = "error", paramLabel = "LEVEL",
+      description = "Exit with code 1 when a finding is at least this severe: ${COMPLETION-CANDIDATES} "
+          + "(default: ${DEFAULT-VALUE}).")
+  Severity failOn;
+
+  @Option(names = "--timeout", defaultValue = "15", paramLabel = "SECONDS",
+      description = "Network timeout per request (default: ${DEFAULT-VALUE}).")
+  int timeoutSeconds;
+
+  @Option(names = "--config", paramLabel = "FILE", description = "Properties file with openai.* settings.")
+  Path config;
+
+  @Option(names = "--ffprobe", defaultValue = "ffprobe", paramLabel = "PATH",
+      description = "ffprobe executable (default: ${DEFAULT-VALUE}).")
+  String ffprobePath;
+
+  @Option(names = {"-q", "--quiet"}, description = "Don't print progress to stderr.")
+  boolean quiet;
+
+  @CommandLine.Spec
+  CommandLine.Model.CommandSpec spec;
+
+  /** Environment, injectable for tests. */
+  Map<String, String> env = System.getenv();
+  Path workingDir = Path.of("").toAbsolutePath();
+
+  public static void main(String[] args) {
+    System.exit(commandLine(new Main()).execute(args));
+  }
+
+  static CommandLine commandLine(Main main) {
+    CommandLine cl = new CommandLine(main);
+    cl.setCaseInsensitiveEnumValuesAllowed(true);
+    cl.setExecutionExceptionHandler((ex, commandLine, parseResult) -> {
+      commandLine.getErr().println("hls-analyzer: unexpected error: " + Sanitize.text(String.valueOf(ex)));
+      return EXIT_ERROR;
+    });
+    return cl;
+  }
+
+  @Override
+  public Integer call() {
+    PrintWriter err = spec.commandLine().getErr();
+    PrintWriter out = spec.commandLine().getOut();
+    if (segments < 0 || timeoutSeconds <= 0 || jobs < 1 || jobs > 32) {
+      err.println("hls-analyzer: --segments must be >= 0, --timeout > 0 and --jobs between 1 and 32");
+      return EXIT_USAGE;
+    }
+    Duration watchFor = null;
+    if (watch != null) {
+      watchFor = parseDuration(watch);
+      if (watchFor == null) {
+        err.println("hls-analyzer: --watch expects a duration such as 90s, 5m or 120");
+        return EXIT_USAGE;
+      }
+    }
+    URI uri;
+    try {
+      uri = toUri(input, workingDir);
+    } catch (IllegalArgumentException e) {
+      err.println("hls-analyzer: not a valid URL or path: " + input);
+      return EXIT_USAGE;
+    }
+
+    Settings settings;
+    try {
+      settings = Settings.resolve(env, config, model);
+    } catch (IOException e) {
+      err.println("hls-analyzer: cannot read config file " + config + ": " + e.getMessage());
+      return EXIT_USAGE;
+    } catch (Settings.InvalidSettingsException e) {
+      err.println("hls-analyzer: " + e.getMessage());
+      return EXIT_USAGE;
+    }
+
+    Duration timeout = Duration.ofSeconds(timeoutSeconds);
+    // file: URIs are only followed when the input itself is a local file, and a public input can't
+    // send requests to private or loopback addresses.
+    boolean localInput = "file".equalsIgnoreCase(uri.getScheme());
+    HttpFetcher fetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), localInput,
+        NetworkPolicy.forInput(uri));
+    Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
+    boolean probe = segments > 0 && ffprobe.available();
+    Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(s));
+    Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample),
+        new AnalysisOptions(variants, segments, jobs), progress);
+
+    AnalysisReport report;
+    try {
+      report = analyzer.analyze(uri);
+    } catch (FetchException e) {
+      err.println("hls-analyzer: could not fetch " + Sanitize.text(String.valueOf(e.uri())) + ": "
+          + Sanitize.text(e.getMessage()));
+      return EXIT_FETCH;
+    }
+
+    if (watchFor != null) {
+      report = new LiveWatcher(fetcher, progress).watch(report, watchFor);
+    }
+
+    if (!noAi) {
+      report = addAiReview(report, settings, timeout, err);
+    }
+
+    if (jsonOutput != null) {
+      try {
+        Files.writeString(jsonOutput, new ai.hlsanalyzer.report.JsonRenderer().render(report), StandardCharsets.UTF_8);
+      } catch (IOException e) {
+        err.println("hls-analyzer: cannot write " + jsonOutput + ": " + e.getMessage());
+        return EXIT_ERROR;
+      }
+    }
+
+    String rendered = ReportRenderer.of(format, useColor()).render(report);
+    if (output != null) {
+      try {
+        Files.writeString(output, rendered, StandardCharsets.UTF_8);
+        if (!quiet) {
+          err.println("· Report written to " + output);
+        }
+      } catch (IOException e) {
+        err.println("hls-analyzer: cannot write " + output + ": " + e.getMessage());
+        return EXIT_ERROR;
+      }
+    } else {
+      out.print(rendered);
+      out.flush();
+    }
+    return report.hasAtLeast(failOn) ? EXIT_FINDINGS : EXIT_OK;
+  }
+
+  private AnalysisReport addAiReview(AnalysisReport report, Settings settings, Duration timeout, PrintWriter err) {
+    List<String> notes = new ArrayList<>(report.notes());
+    if (!settings.hasApiKey()) {
+      notes.add("AI review skipped: set OPENAI_API_KEY (or openai.api.key in a --config file), or pass --no-ai.");
+      return report.withAi(null, List.copyOf(notes));
+    }
+    AiExplainer explainer = new OpenAiExplainer(settings, Duration.ofSeconds(Math.max(60, timeout.toSeconds())));
+    if (!quiet) {
+      err.println("· Asking " + explainer.model() + " to review the findings");
+    }
+    try {
+      AiSummary summary = explainer.explain(report);
+      return report.withAi(summary, List.copyOf(notes));
+    } catch (AiException e) {
+      notes.add("AI review failed: " + e.getMessage());
+      return report.withAi(null, List.copyOf(notes));
+    }
+  }
+
+  private boolean useColor() {
+    return format == ReportRenderer.Format.TEXT && output == null && System.console() != null
+        && env.get("NO_COLOR") == null;
+  }
+
+  static URI toUri(String input, Path workingDir) {
+    if (input.matches("^[a-zA-Z][a-zA-Z0-9+.-]*://.*") || input.startsWith("file:")) {
+      URI u = URI.create(input);
+      if (u.getScheme() == null) {
+        throw new IllegalArgumentException(input);
+      }
+      return u;
+    }
+    return workingDir.resolve(input).toAbsolutePath().normalize().toUri();
+  }
+
+  private static final Pattern DURATION = Pattern.compile("(\\d{1,6})\\s*(ms|s|m|h)?");
+
+  static Duration parseDuration(String text) {
+    Matcher m = DURATION.matcher(text.trim().toLowerCase());
+    if (!m.matches()) {
+      return null;
+    }
+    long n = Long.parseLong(m.group(1));
+    String unit = m.group(2) == null ? "s" : m.group(2);
+    Duration d = switch (unit) {
+      case "ms" -> Duration.ofMillis(n);
+      case "m" -> Duration.ofMinutes(n);
+      case "h" -> Duration.ofHours(n);
+      default -> Duration.ofSeconds(n);
+    };
+    return d.isZero() ? null : d;
+  }
+
+  static final class VersionProvider implements CommandLine.IVersionProvider {
+    @Override
+    public String[] getVersion() {
+      return new String[] {"hls-analyzer " + Version.get()};
+    }
+  }
+}

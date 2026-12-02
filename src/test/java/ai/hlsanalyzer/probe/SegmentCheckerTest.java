@@ -1,0 +1,725 @@
+package ai.hlsanalyzer.probe;
+
+import static ai.hlsanalyzer.testutil.FfprobeSupport.assumeFfprobe;
+import static ai.hlsanalyzer.testutil.Fixtures.codes;
+import static ai.hlsanalyzer.testutil.Fixtures.describe;
+import static ai.hlsanalyzer.testutil.Fixtures.parse;
+import static ai.hlsanalyzer.testutil.Fixtures.single;
+import static ai.hlsanalyzer.testutil.Fixtures.withCode;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import ai.hlsanalyzer.fetch.HttpFetcher;
+import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.playlist.AttributeList;
+import ai.hlsanalyzer.playlist.Key;
+import ai.hlsanalyzer.playlist.MediaSegment;
+import ai.hlsanalyzer.playlist.Playlist;
+import ai.hlsanalyzer.playlist.PlaylistParser;
+import ai.hlsanalyzer.playlist.Variant;
+import ai.hlsanalyzer.testutil.FfprobeSupport;
+import ai.hlsanalyzer.testutil.Fixtures;
+import ai.hlsanalyzer.testutil.MapFetcher;
+import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.Severity;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.IntStream;
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class SegmentCheckerTest {
+
+  private static final String DIR = "http://example.com/live/";
+  private static final byte[] SEG0 = Fixtures.bytes("media/seg0.ts");
+  private static final byte[] SDT_FIRST = Fixtures.bytes("media/sdt-first.ts");
+  private static final byte[] KEY = Fixtures.bytes("media/key.bin");
+
+  /** An ffprobe that cannot run: any attempt to probe yields PROBE_FAILED. */
+  private static final Ffprobe BROKEN_FFPROBE = new Ffprobe("/nonexistent/dir/ffprobe-missing", Duration.ofSeconds(5));
+
+  private static Variant variant(String attributes) {
+    return new Variant(AttributeList.parse(attributes), 2, "index.m3u8", URI.create(DIR + "index.m3u8"), 3, false);
+  }
+
+  private static byte[] fill(int n) {
+    byte[] b = new byte[n];
+    Arrays.fill(b, (byte) 0x11);
+    return b;
+  }
+
+  /** {@code n} TS packets with the given PIDs. */
+  static byte[] ts(int... pids) {
+    byte[] b = new byte[188 * pids.length];
+    for (int i = 0; i < pids.length; i++) {
+      b[i * 188] = 0x47;
+      b[i * 188 + 1] = (byte) ((pids[i] >> 8) & 0x1F);
+      b[i * 188 + 2] = (byte) (pids[i] & 0xFF);
+    }
+    return b;
+  }
+
+  static byte[] aes(byte[] key, byte[] iv, byte[] clear) throws Exception {
+    Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding");
+    c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new IvParameterSpec(iv));
+    return c.doFinal(clear);
+  }
+
+  private static SegmentChecker.Result check(MapFetcher f, Playlist p, Variant v, int count) {
+    return new SegmentChecker(f, null).check(p, v, count);
+  }
+
+  // ------------------------------------------------------------------ sampling
+
+  @Nested
+  class Sampling {
+
+    private List<MediaSegment> segments(int n) {
+      List<String> lines = new ArrayList<>(List.of("#EXTM3U", "#EXT-X-TARGETDURATION:2"));
+      for (int i = 0; i < n; i++) {
+        lines.add("#EXTINF:2,");
+        lines.add("s" + i + ".ts");
+      }
+      return parse(lines.toArray(String[]::new)).segments();
+    }
+
+    private List<Long> seqs(List<MediaSegment> s) {
+      return s.stream().map(MediaSegment::sequence).toList();
+    }
+
+    @Test
+    void firstTakesTheFirstN() {
+      assertEquals(List.of(0L, 1L, 2L), seqs(SegmentChecker.pick(segments(10), 3, SegmentChecker.Sample.FIRST)));
+    }
+
+    @Test
+    void spreadPicksEvenlySpacedFromFirstToLast() {
+      assertEquals(List.of(0L, 5L, 9L), seqs(SegmentChecker.pick(segments(10), 3, SegmentChecker.Sample.SPREAD)));
+      assertEquals(List.of(0L, 3L, 6L, 9L), seqs(SegmentChecker.pick(segments(10), 4, SegmentChecker.Sample.SPREAD)));
+      assertEquals(List.of(0L, 9L), seqs(SegmentChecker.pick(segments(10), 2, SegmentChecker.Sample.SPREAD)));
+      assertEquals(List.of(0L), seqs(SegmentChecker.pick(segments(10), 1, SegmentChecker.Sample.SPREAD)));
+    }
+
+    @Test
+    void countAboveAvailableReturnsAll() {
+      assertEquals(4, SegmentChecker.pick(segments(4), 10, SegmentChecker.Sample.SPREAD).size());
+      assertEquals(4, SegmentChecker.pick(segments(4), 4, SegmentChecker.Sample.FIRST).size());
+    }
+
+    @Test
+    void skipsGapsAndUnresolvableUris() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXT-X-GAP", "#EXTINF:2,", "gap.ts",
+          "#EXTINF:2,", "bad uri.ts", "#EXTINF:2,", "ok1.ts", "#EXTINF:2,", "ok2.ts");
+      List<MediaSegment> picked = SegmentChecker.pick(p.segments(), 1, SegmentChecker.Sample.FIRST);
+      assertEquals("ok1.ts", picked.get(0).uri());
+      assertEquals(List.of("ok1.ts", "ok2.ts"),
+          SegmentChecker.pick(p.segments(), 5, SegmentChecker.Sample.FIRST).stream().map(MediaSegment::uri).toList());
+    }
+
+    @Test
+    void checkDownloadsOnlyThePickedSegments() {
+      MapFetcher f = new MapFetcher();
+      IntStream.range(0, 10).forEach(i -> f.ok(DIR + "s" + i + ".ts", SEG0, "video/mp2t"));
+      List<String> lines = new ArrayList<>(List.of("#EXTM3U", "#EXT-X-TARGETDURATION:2"));
+      IntStream.range(0, 10).forEach(i -> {
+        lines.add("#EXTINF:2,");
+        lines.add("s" + i + ".ts");
+      });
+      Playlist p = parse(lines.toArray(String[]::new));
+      new SegmentChecker(f, null, SegmentChecker.Sample.SPREAD).check(p, null, 3);
+      assertEquals(List.of(DIR + "s0.ts", DIR + "s5.ts", DIR + "s9.ts"), f.calledUris());
+
+      MapFetcher g = new MapFetcher();
+      IntStream.range(0, 10).forEach(i -> g.ok(DIR + "s" + i + ".ts", SEG0, "video/mp2t"));
+      new SegmentChecker(g, null).check(p, null, 2);
+      assertEquals(List.of(DIR + "s0.ts", DIR + "s1.ts"), g.calledUris(), "the 2-arg constructor samples FIRST");
+    }
+
+    @Test
+    void zeroCountOrNoSegmentsDoesNothing() {
+      MapFetcher f = new MapFetcher();
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", "a.ts");
+      SegmentChecker.Result r = check(f, p, null, 0);
+      assertTrue(r.segments().isEmpty() && r.findings().isEmpty());
+      assertTrue(check(f, parse("#EXTM3U", "#EXT-X-TARGETDURATION:2"), null, 3).segments().isEmpty());
+      assertTrue(f.calls().isEmpty());
+    }
+  }
+
+  // ------------------------------------------------------------------ reachability and byte ranges
+
+  @Nested
+  class Download {
+
+    private final Playlist one = parse("#EXTM3U", "#EXT-X-TARGETDURATION:10", "#EXTINF:10,", "a.bin");
+
+    @Test
+    void fetchErrorIsSegmentUnreachable() {
+      MapFetcher f = new MapFetcher().fail(DIR + "a.bin", "connection reset");
+      SegmentChecker.Result r = check(f, one, null, 1);
+      Finding u = single(r.findings(), "SEGMENT_UNREACHABLE");
+      assertEquals(Severity.ERROR, u.severity());
+      assertEquals(DIR + "a.bin", u.source());
+      assertTrue(u.message().contains("connection reset"), u.message());
+      assertEquals("connection reset", r.segments().get(0).error());
+      assertNull(r.segments().get(0).httpStatus());
+    }
+
+    @Test
+    void httpErrorIsSegmentUnreachable() {
+      SegmentChecker.Result r = check(new MapFetcher().status(DIR + "a.bin", 403), one, null, 1);
+      assertTrue(single(r.findings(), "SEGMENT_UNREACHABLE").message().contains("HTTP 403"));
+      assertEquals(403, r.segments().get(0).httpStatus());
+      assertEquals("HTTP 403", r.segments().get(0).error());
+    }
+
+    @Test
+    void emptyBody() {
+      SegmentChecker.Result r = check(new MapFetcher().ok(DIR + "a.bin", new byte[0], null), one, null, 1);
+      assertEquals(Severity.ERROR, single(r.findings(), "SEGMENT_EMPTY").severity());
+      assertEquals(0L, r.segments().get(0).bytes());
+    }
+
+    @Test
+    void reportCarriesSizeDurationAndBitrate() {
+      SegmentChecker.Result r = check(new MapFetcher().ok(DIR + "a.bin", fill(125_000), null), one, null, 1);
+      SegmentReport s = r.segments().get(0);
+      assertEquals(0L, s.sequence());
+      assertEquals(DIR + "a.bin", s.uri());
+      assertEquals(200, s.httpStatus());
+      assertEquals(125_000L, s.bytes());
+      assertEquals(10.0, s.extinf());
+      assertEquals(100.0, s.bitrateKbps(), 1e-9);
+      assertFalse(s.encrypted());
+      assertNull(s.probe());
+      assertNull(s.error());
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+    }
+
+    @Test
+    void byteRangesAreRequestedWithContinuedOffsets() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-VERSION:4", "#EXT-X-TARGETDURATION:10",
+          "#EXT-X-BYTERANGE:1000@0", "#EXTINF:10,", "all.bin", "#EXT-X-BYTERANGE:1000", "#EXTINF:10,", "all.bin");
+      MapFetcher f = new MapFetcher().respond(DIR + "all.bin",
+          c -> new Response(c.uri(), c.uri(), 206, fill(1000), null, 1, false));
+      SegmentChecker.Result r = check(f, p, null, 2);
+      assertEquals(List.of("bytes=0-999", "bytes=1000-1999"), f.calls().stream().map(MapFetcher.Call::range).toList());
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+    }
+
+    @Test
+    void serverIgnoringRangeIsReported() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:10", "#EXT-X-BYTERANGE:1000@0", "#EXTINF:10,", "all.bin");
+      SegmentChecker.Result r = check(new MapFetcher().ok(DIR + "all.bin", fill(5000), null), p, null, 1);
+      Finding f = single(r.findings(), "BYTERANGE_IGNORED");
+      assertEquals(Severity.WARNING, f.severity());
+      assertEquals("RFC 8216 §4.3.2.2", f.reference());
+    }
+  }
+
+  // ------------------------------------------------------------------ peak bandwidth
+
+  @Nested
+  class Bandwidth {
+
+    private final Playlist one = parse("#EXTM3U", "#EXT-X-TARGETDURATION:10", "#EXTINF:10,", "a.bin");
+
+    @Test
+    void moreThanTenPercentOverPeakIsWarned() {
+      // 150 000 bytes over 10 s = 120 kbit/s, declared 100 kbit/s
+      SegmentChecker.Result r = check(new MapFetcher().ok(DIR + "a.bin", fill(150_000), null), one,
+          variant("BANDWIDTH=100000"), 1);
+      Finding f = single(r.findings(), "BANDWIDTH_EXCEEDED");
+      assertEquals(Severity.WARNING, f.severity());
+      assertEquals("RFC 8216 §4.3.4.2", f.reference());
+      assertTrue(f.message().contains("120 kbit/s") && f.message().contains("100 kbit/s"), f.message());
+    }
+
+    @Test
+    void exactlyTenPercentOverIsTolerated() {
+      // 137 500 bytes over 10 s = 110 kbit/s = 1.10 x 100 kbit/s
+      assertTrue(check(new MapFetcher().ok(DIR + "a.bin", fill(137_500), null), one, variant("BANDWIDTH=100000"), 1)
+          .findings().isEmpty());
+    }
+
+    @Test
+    void notCheckedWithoutVariantBandwidthOrForByteRanges() {
+      MapFetcher f = new MapFetcher().ok(DIR + "a.bin", fill(150_000), null);
+      assertTrue(check(f, one, null, 1).findings().isEmpty());
+      assertTrue(check(f, one, variant("CODECS=\"mp4a.40.2\""), 1).findings().isEmpty());
+      Playlist ranged = parse("#EXTM3U", "#EXT-X-TARGETDURATION:10", "#EXT-X-BYTERANGE:150000@0", "#EXTINF:10,",
+          "a.bin");
+      MapFetcher g = new MapFetcher().respond(DIR + "a.bin",
+          c -> new Response(c.uri(), c.uri(), 206, fill(150_000), null, 1, false));
+      assertTrue(check(g, ranged, variant("BANDWIDTH=100000"), 1).findings().isEmpty());
+    }
+  }
+
+  // ------------------------------------------------------------------ MPEG-TS structure (§3.2)
+
+  @Nested
+  class TsStructure {
+
+    private List<Finding> structure(byte[] data) {
+      List<Finding> out = new ArrayList<>();
+      SegmentChecker.checkTsStructure(data, "u", out);
+      return out;
+    }
+
+    @Test
+    void patFirstIsClean() {
+      assertTrue(structure(ts(0x0000, 0x1000, 0x0100)).isEmpty());
+      assertTrue(structure(SEG0).isEmpty());
+    }
+
+    @Test
+    void patNotFirstNamesTheFirstPid() {
+      Finding sdt = single(structure(SDT_FIRST), "TS_PAT_NOT_FIRST");
+      assertEquals(Severity.WARNING, sdt.severity());
+      assertTrue(sdt.message().contains("PID 0x0011 (SDT)"), sdt.message());
+      assertTrue(single(structure(ts(0x1FFF, 0x0000)), "TS_PAT_NOT_FIRST").message().contains("(null packet)"));
+      assertTrue(single(structure(ts(0x0001, 0x0000)), "TS_PAT_NOT_FIRST").message().contains("(CAT)"));
+      assertTrue(single(structure(ts(0x0012, 0x0000)), "TS_PAT_NOT_FIRST").message().contains("(EIT)"));
+      assertTrue(single(structure(ts(0x0100, 0x0000)), "TS_PAT_NOT_FIRST").message().contains("PID 0x0100,"));
+    }
+
+    @Test
+    void noPat() {
+      Finding f = single(structure(ts(0x0100, 0x0101)), "TS_NO_PAT");
+      assertEquals(Severity.ERROR, f.severity());
+      assertEquals("RFC 8216 §3.2", f.reference());
+    }
+
+    @Test
+    void syncLost() {
+      assertEquals(List.of("TS_SYNC_LOST"), codes(structure(new byte[100])));
+      byte[] bad = ts(0x0000, 0x0100);
+      bad[0] = 0x00;
+      assertEquals(List.of("TS_SYNC_LOST"), codes(structure(bad)));
+      byte[] secondBad = ts(0x0000, 0x0100);
+      secondBad[188] = 0x00;
+      assertEquals(List.of("TS_SYNC_LOST"), codes(structure(secondBad)));
+    }
+
+    @Test
+    void trailingPartialPacketIsTolerated() {
+      byte[] b = Arrays.copyOf(ts(0x0000), 300);
+      assertTrue(structure(b).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a.ts", "A.TS", "noext", "dir/segment"})
+    void checkedForTsExtensionOrTsLookingBodies(String name) {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", name);
+      SegmentChecker.Result r = check(new MapFetcher().ok(DIR + name, SDT_FIRST, null), p, null, 1);
+      assertEquals(List.of("TS_PAT_NOT_FIRST"), codes(r.findings()), name);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a.m4s", "a.mp4", "a.aac", "a.cmfv"})
+    void notCheckedForOtherKnownExtensions(String name) {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", name);
+      assertTrue(check(new MapFetcher().ok(DIR + name, SDT_FIRST, null), p, null, 1).findings().isEmpty(), name);
+    }
+
+    @Test
+    void extensionlessNonTsBodyIsNotChecked() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", "segment");
+      assertTrue(check(new MapFetcher().ok(DIR + "segment", fill(1000), null), p, null, 1).findings().isEmpty());
+    }
+
+    @Test
+    void garbageWithTsExtensionLosesSync() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", "a.ts");
+      assertEquals(List.of("TS_SYNC_LOST"),
+          codes(check(new MapFetcher().ok(DIR + "a.ts", fill(1000), null), p, null, 1).findings()));
+    }
+  }
+
+  // ------------------------------------------------------------------ EXT-X-MAP init sections
+
+  @Nested
+  class InitSections {
+
+    private final Playlist mapped = parse("#EXTM3U", "#EXT-X-VERSION:6", "#EXT-X-TARGETDURATION:2",
+        "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"720@0\"", "#EXTINF:2,", "a.ts", "#EXTINF:2,", "b.ts");
+
+    @Test
+    void initIsFetchedOnceAndTsChecksAreSkipped() {
+      MapFetcher f = new MapFetcher().ok(DIR + "init.mp4", fill(720), null)
+          .ok(DIR + "a.ts", fill(1000), null).ok(DIR + "b.ts", fill(1000), null);
+      SegmentChecker.Result r = check(f, mapped, null, 2);
+      assertTrue(r.findings().isEmpty(), "no TS_SYNC_LOST for fMP4 segments: " + describe(r.findings()));
+      assertEquals(1, f.callsTo(DIR + "init.mp4"));
+      assertEquals("bytes=0-719", f.calls().stream().filter(c -> c.uri().toString().endsWith("init.mp4"))
+          .findFirst().orElseThrow().range());
+    }
+
+    @Test
+    void unreachableInit() {
+      MapFetcher f = new MapFetcher().status(DIR + "init.mp4", 404).ok(DIR + "a.ts", fill(10), null)
+          .ok(DIR + "b.ts", fill(10), null);
+      Finding i = withCode(check(f, mapped, null, 1).findings(), "INIT_SEGMENT_UNREACHABLE").get(0);
+      assertEquals(Severity.ERROR, i.severity());
+      assertEquals(DIR + "init.mp4", i.source());
+      assertTrue(i.message().contains("HTTP 404"), i.message());
+
+      MapFetcher g = new MapFetcher().fail(DIR + "init.mp4", "refused").ok(DIR + "a.ts", fill(10), null);
+      assertTrue(withCode(check(g, mapped, null, 1).findings(), "INIT_SEGMENT_UNREACHABLE").get(0).message()
+          .contains("refused"));
+    }
+
+    @Test
+    void mediaDurationSubtractsStartTimeOnlyForMappedSegments() {
+      MediaSegment withMap = mapped.segments().get(0);
+      MediaSegment plain = parse("#EXTM3U", "#EXTINF:2,", "a.ts").segments().get(0);
+      ProbeResult fragment = new ProbeResult("mov,mp4", 4.03, 2.02, List.of());
+      assertEquals(2.01, SegmentChecker.mediaDuration(withMap, fragment), 1e-9);
+      assertEquals(4.03, SegmentChecker.mediaDuration(plain, fragment), 1e-9, "TS: ffprobe already reports the span");
+      assertEquals(2.0, SegmentChecker.mediaDuration(withMap, new ProbeResult("x", 2.0, 0.0, List.of())));
+      assertEquals(2.0, SegmentChecker.mediaDuration(withMap, new ProbeResult("x", 2.0, null, List.of())));
+      assertEquals(1.0, SegmentChecker.mediaDuration(withMap, new ProbeResult("x", 1.0, 3.0, List.of())),
+          "start beyond duration: keep the raw duration");
+      assertNull(SegmentChecker.mediaDuration(withMap, new ProbeResult("x", null, 1.0, List.of())));
+    }
+  }
+
+  // ------------------------------------------------------------------ encryption (§5.2)
+
+  @Nested
+  class Encryption {
+
+    private Playlist aesPlaylist(String keyAttrs, long mediaSequence, int segments) {
+      List<String> lines = new ArrayList<>(List.of("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2",
+          "#EXT-X-MEDIA-SEQUENCE:" + mediaSequence, "#EXT-X-KEY:METHOD=AES-128," + keyAttrs));
+      for (int i = 0; i < segments; i++) {
+        lines.add("#EXTINF:2.0,");
+        lines.add("e" + i + ".ts");
+      }
+      return parse(lines.toArray(String[]::new));
+    }
+
+    @Test
+    void sequenceNumberIvDecryptsToCleanTs() throws Exception {
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null)
+          .ok(DIR + "e0.ts", aes(KEY, SegmentChecker.iv(key(""), 7), SEG0), "video/mp2t")
+          .ok(DIR + "e1.ts", aes(KEY, SegmentChecker.iv(key(""), 8), SEG0), "video/mp2t");
+      SegmentChecker.Result r = check(f, aesPlaylist("URI=\"k.bin\"", 7, 2), null, 2);
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      assertEquals(1, f.callsTo(DIR + "k.bin"), "key is cached per playlist");
+      assertEquals(4096, f.calls().stream().filter(c -> c.uri().toString().endsWith("k.bin")).findFirst()
+          .orElseThrow().maxBytes());
+      SegmentReport s = r.segments().get(0);
+      assertTrue(s.encrypted());
+      assertNull(s.error());
+      assertEquals(aes(KEY, SegmentChecker.iv(key(""), 7), SEG0).length, s.bytes(), "bytes on the wire");
+    }
+
+    @Test
+    void explicitIvIsUsed() throws Exception {
+      String ivHex = "0x0123456789ABCDEF0123456789ABCDEF";
+      byte[] iv = SegmentChecker.iv(key("IV=" + ivHex), 0);
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "e0.ts", aes(KEY, iv, SEG0), null);
+      assertTrue(check(f, aesPlaylist("URI=\"k.bin\",IV=" + ivHex, 0, 1), null, 1).findings().isEmpty());
+    }
+
+    @Test
+    void wrongIvGarblesTheFirstBlock() throws Exception {
+      // Encrypted with an IV whose first byte differs from the sequence-number IV (all zero for
+      // sequence 0), so CBC decryption flips the TS sync byte of the first packet.
+      byte[] otherIv = SegmentChecker.iv(key("IV=0xFF000000000000000000000000000000"), 0);
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "e0.ts", aes(KEY, otherIv, SEG0), null);
+      assertEquals(List.of("TS_SYNC_LOST"), codes(check(f, aesPlaylist("URI=\"k.bin\"", 0, 1), null, 1).findings()));
+    }
+
+    @Test
+    void ivFromAttributeOrSequenceNumber() {
+      byte[] one = new byte[16];
+      one[15] = 1;
+      assertArrayEquals(one, SegmentChecker.iv(key("IV=0x00000000000000000000000000000001"), 99));
+      byte[] ff = new byte[16];
+      Arrays.fill(ff, (byte) 0xFF);
+      assertArrayEquals(ff, SegmentChecker.iv(key("IV=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"), 0));
+      byte[] seq = new byte[16];
+      seq[14] = 0x01;
+      seq[15] = 0x02;
+      assertArrayEquals(seq, SegmentChecker.iv(key(""), 258));
+      byte[] max = new byte[16];
+      max[8] = 0x7F;
+      Arrays.fill(max, 9, 16, (byte) 0xFF);
+      assertArrayEquals(max, SegmentChecker.iv(key(""), Long.MAX_VALUE));
+      assertArrayEquals(seq, SegmentChecker.iv(key("IV=0x1234"), 258), "malformed IV falls back to the sequence");
+    }
+
+    @Test
+    void keyOfWrongLength() {
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", Fixtures.bytes("media/key-short.bin"), null)
+          .ok(DIR + "e0.ts", fill(32), null).ok(DIR + "e1.ts", fill(32), null);
+      SegmentChecker.Result r = check(f, aesPlaylist("URI=\"k.bin\"", 0, 2), null, 2);
+      Finding k = single(r.findings(), "KEY_WRONG_LENGTH");
+      assertEquals(Severity.ERROR, k.severity());
+      assertEquals(DIR + "k.bin", k.source());
+      assertTrue(k.message().contains("15"), k.message());
+      assertEquals("encrypted (AES-128); could not decrypt", r.segments().get(0).error());
+    }
+
+    @Test
+    void wrongKeyFailsDecryption() throws Exception {
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", Fixtures.bytes("media/key-wrong.bin"), null)
+          .ok(DIR + "e0.ts", aes(KEY, new byte[16], SEG0), null);
+      Finding d = single(check(f, aesPlaylist("URI=\"k.bin\"", 0, 1), null, 1).findings(), "DECRYPTION_FAILED");
+      assertEquals(Severity.ERROR, d.severity());
+      assertEquals("RFC 8216 §5.2", d.reference());
+    }
+
+    @Test
+    void ciphertextNotAMultipleOfTheBlockSizeFailsDecryption() {
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "e0.ts", fill(33), null);
+      assertEquals(List.of("DECRYPTION_FAILED"),
+          codes(check(f, aesPlaylist("URI=\"k.bin\"", 0, 1), null, 1).findings()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {401, 403})
+    void keyServerNeedsCredentials(int status) {
+      MapFetcher f = new MapFetcher().status(DIR + "k.bin", status).ok(DIR + "e0.ts", fill(32), null)
+          .ok(DIR + "e1.ts", fill(32), null);
+      Finding k = single(check(f, aesPlaylist("URI=\"k.bin\"", 0, 2), null, 2).findings(), "KEY_NOT_AUTHORIZED");
+      assertEquals(Severity.WARNING, k.severity());
+      assertTrue(k.message().contains("HTTP " + status), k.message());
+      assertEquals(1, f.callsTo(DIR + "k.bin"));
+    }
+
+    @Test
+    void keyUnreachableIsReportedOncePerKey() {
+      MapFetcher f = new MapFetcher().status(DIR + "k.bin", 404).ok(DIR + "e0.ts", fill(32), null)
+          .ok(DIR + "e1.ts", fill(32), null);
+      Finding k = single(check(f, aesPlaylist("URI=\"k.bin\"", 0, 2), null, 2).findings(), "KEY_UNREACHABLE");
+      assertEquals(Severity.ERROR, k.severity());
+      assertTrue(k.message().contains("HTTP 404"), k.message());
+
+      MapFetcher g = new MapFetcher().fail(DIR + "k.bin", "connection refused").ok(DIR + "e0.ts", fill(32), null);
+      assertTrue(single(check(g, aesPlaylist("URI=\"k.bin\"", 0, 1), null, 1).findings(), "KEY_UNREACHABLE")
+          .message().contains("connection refused"));
+    }
+
+    @Test
+    void nonHttpKeySchemesAreNotFetched() {
+      MapFetcher f = new MapFetcher().ok(DIR + "e0.ts", fill(32), null).ok(DIR + "e1.ts", fill(32), null);
+      SegmentChecker.Result r = check(f, aesPlaylist("URI=\"skd://key-id-1\"", 0, 2), null, 2);
+      Finding k = single(r.findings(), "KEY_NOT_FETCHED");
+      assertEquals(Severity.INFO, k.severity());
+      assertEquals(5, k.line(), "points at the EXT-X-KEY line");
+      assertTrue(k.message().contains("'skd'"), k.message());
+      assertEquals(0, f.calls().stream().filter(c -> c.uri().getScheme().equals("skd")).count());
+    }
+
+    @Test
+    void sampleAesIsSkippedWithoutDownloading() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-VERSION:5", "#EXT-X-TARGETDURATION:2",
+          "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\",KEYFORMAT=\"com.example.keydelivery\"",
+          "#EXTINF:2,", "a.ts", "#EXTINF:2,", "b.ts");
+      MapFetcher f = new MapFetcher();
+      SegmentChecker.Result r = check(f, p, null, 2);
+      Finding e = single(r.findings(), "SEGMENT_ENCRYPTED");
+      assertEquals(Severity.INFO, e.severity());
+      assertTrue(f.calls().isEmpty());
+      assertEquals(2, r.segments().size());
+      assertTrue(r.segments().stream().allMatch(SegmentReport::encrypted));
+    }
+
+    @Test
+    void methodNoneIsDownloadedNormally() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXT-X-KEY:METHOD=NONE", "#EXTINF:2,", "a.ts");
+      MapFetcher f = new MapFetcher().ok(DIR + "a.ts", SEG0, null);
+      assertTrue(check(f, p, null, 1).findings().isEmpty());
+      assertEquals(1, f.calls().size());
+    }
+
+    @Test
+    void fixturesFromDisk() throws Exception {
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      SegmentChecker checker = new SegmentChecker(files, null);
+      assertTrue(checker.check(disk("media/aes-media.m3u8"), null, 1).findings().isEmpty());
+      assertEquals(List.of("KEY_WRONG_LENGTH"), codes(checker.check(disk("media/aes-short-key.m3u8"), null, 1)
+          .findings()));
+      assertEquals(List.of("DECRYPTION_FAILED"), codes(checker.check(disk("media/aes-wrong-key.m3u8"), null, 1)
+          .findings()));
+    }
+
+    private Key key(String extra) {
+      return new Key(AttributeList.parse("METHOD=AES-128,URI=\"k.bin\"" + (extra.isEmpty() ? "" : "," + extra)), 5);
+    }
+  }
+
+  // ------------------------------------------------------------------ WebVTT (§3.5)
+
+  @Nested
+  class WebVtt {
+
+    private MediaSegment seg(String name) {
+      return parse("#EXTM3U", "#EXTINF:2,", name).segments().get(0);
+    }
+
+    @Test
+    void detection() {
+      byte[] plain = "hello".getBytes(StandardCharsets.UTF_8);
+      assertTrue(SegmentChecker.isWebVtt(seg("a.vtt"), plain));
+      assertTrue(SegmentChecker.isWebVtt(seg("a.WebVTT"), plain));
+      assertTrue(SegmentChecker.isWebVtt(seg("a.txt"), "WEBVTT\n".getBytes(StandardCharsets.UTF_8)));
+      assertTrue(SegmentChecker.isWebVtt(seg("a"), "﻿WEBVTT\n".getBytes(StandardCharsets.UTF_8)));
+      assertFalse(SegmentChecker.isWebVtt(seg("a.ts"), SEG0));
+      assertFalse(SegmentChecker.isWebVtt(seg("a.ts"), new byte[0]));
+    }
+
+    private List<Finding> vtt(String text) {
+      List<Finding> out = new ArrayList<>();
+      SegmentChecker.checkWebVtt(text.getBytes(StandardCharsets.UTF_8), "u", out);
+      return out;
+    }
+
+    @Test
+    void headerChecks() {
+      assertTrue(vtt("WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:00.000\n\n00:00.000 --> 00:01.000\nhi\n")
+          .isEmpty());
+      assertTrue(vtt("﻿WEBVTT\nX-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000\n\n").isEmpty());
+      Finding none = single(vtt("WEBVTT\n\n00:00.000 --> 00:01.000\nX-TIMESTAMP-MAP in a cue\n"),
+          "WEBVTT_NO_TIMESTAMP_MAP");
+      assertEquals(Severity.WARNING, none.severity());
+      Finding bad = single(vtt("not webvtt"), "WEBVTT_INVALID");
+      assertEquals(Severity.ERROR, bad.severity());
+      assertEquals("RFC 8216 §3.5", bad.reference());
+    }
+
+    @Test
+    void subtitleFixturesAreNotProbed() throws Exception {
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      SegmentChecker.Result r = new SegmentChecker(files, BROKEN_FFPROBE).check(disk("media/subs.m3u8"), null, 3);
+      assertEquals(3, r.segments().size());
+      Finding noMap = single(r.findings(), "WEBVTT_NO_TIMESTAMP_MAP");
+      assertTrue(noMap.source().endsWith("sub1.vtt"), noMap.source());
+      Finding invalid = single(r.findings(), "WEBVTT_INVALID");
+      assertTrue(invalid.source().endsWith("sub2.vtt"), invalid.source());
+      assertEquals(2, r.findings().size(), "no PROBE_FAILED: ffprobe must not run on WebVTT " + describe(r.findings()));
+      assertTrue(r.segments().stream().allMatch(s -> s.probe() == null && s.error() == null));
+    }
+  }
+
+  // ------------------------------------------------------------------ probing
+
+  @Nested
+  class Probing {
+
+    @Test
+    void probeIsAttemptedForMediaAndFailureIsAWarning() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", "a.ts");
+      SegmentChecker checker = new SegmentChecker(new MapFetcher().ok(DIR + "a.ts", SEG0, null), BROKEN_FFPROBE);
+      assertTrue(checker.canProbe());
+      SegmentChecker.Result r = checker.check(p, null, 1);
+      Finding f = single(r.findings(), "PROBE_FAILED");
+      assertEquals(Severity.WARNING, f.severity());
+      assertNotNull(r.segments().get(0).error());
+      assertFalse(new SegmentChecker(new MapFetcher(), null).canProbe());
+    }
+
+    private SegmentChecker.Result realCheck(String playlist, Variant v) throws Exception {
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      return new SegmentChecker(files, FfprobeSupport.ffprobe()).check(disk(playlist), v, 1);
+    }
+
+    @Test
+    void matchingVariantIsClean() throws Exception {
+      assumeFfprobe();
+      SegmentChecker.Result r = realCheck("media/valid-media.m3u8",
+          variant("BANDWIDTH=200000,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=160x90"));
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      ProbeResult probe = r.segments().get(0).probe();
+      assertEquals("h264", probe.ofType("video").get(0).codec());
+    }
+
+    @Test
+    void mismatchedCodecsAndResolution() throws Exception {
+      assumeFfprobe();
+      SegmentChecker.Result r = realCheck("media/valid-media.m3u8",
+          variant("BANDWIDTH=200000,CODECS=\"hvc1.1.6.L93.B0,mp4a.40.2\",RESOLUTION=1280x720"));
+      Finding codecs = single(r.findings(), "CODECS_MISMATCH");
+      assertTrue(codecs.message().contains("h264 video"), codecs.message());
+      Finding res = single(r.findings(), "RESOLUTION_MISMATCH");
+      assertTrue(res.message().contains("1280x720") && res.message().contains("160x90"), res.message());
+      assertEquals(2, r.findings().size(), "aac is declared, so no audio mismatch: " + describe(r.findings()));
+    }
+
+    @Test
+    void durationMismatch(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+      assumeFfprobe();
+      java.nio.file.Files.copy(Fixtures.path("media/seg0.ts"), dir.resolve("seg0.ts"));
+      java.nio.file.Path list = java.nio.file.Files.writeString(dir.resolve("long.m3u8"), Fixtures.lines("#EXTM3U",
+          "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:6", "#EXTINF:6.0,", "seg0.ts", "#EXT-X-ENDLIST"));
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      Playlist p = PlaylistParser.parse(java.nio.file.Files.readString(list), list.toUri());
+      Finding f = single(new SegmentChecker(files, FfprobeSupport.ffprobe()).check(p, null, 1).findings(),
+          "SEGMENT_DURATION_MISMATCH");
+      assertEquals(Severity.WARNING, f.severity());
+    }
+
+    @Test
+    void fragmentedMp4UsesDurationMinusStartTime() throws Exception {
+      assumeFfprobe();
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      Playlist p = disk("fmp4/index.m3u8");
+      SegmentChecker.Result r = new SegmentChecker(files, FfprobeSupport.ffprobe(), SegmentChecker.Sample.FIRST)
+          .check(p, variant("BANDWIDTH=400000,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=160x90"), 2);
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      ProbeResult second = r.segments().get(1).probe();
+      assertTrue(second.startTime() > 1.5, "fragment 2 starts around 2s: " + second.startTime());
+      assertTrue(second.duration() > 3.5, "ffprobe reports the fragment end time: " + second.duration());
+      assertEquals(2.0, SegmentChecker.mediaDuration(p.segments().get(1), second), 0.1);
+    }
+
+    @Test
+    void independentSegmentWithoutKeyFrame() throws Exception {
+      assumeFfprobe();
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      SegmentChecker checker = new SegmentChecker(files, FfprobeSupport.ffprobe());
+      Playlist nokey = disk("media/nokey-media.m3u8");
+      Variant v = variant("BANDWIDTH=200000,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=160x90");
+
+      List<Finding> declaredByMaster = checker.check(nokey, v, 1, true).findings();
+      Finding f = single(declaredByMaster, "INDEPENDENT_SEGMENT_NO_KEYFRAME");
+      assertEquals(Severity.ERROR, f.severity());
+      assertEquals("RFC 8216 §4.3.5.1", f.reference());
+      assertTrue(withCode(declaredByMaster, "RESOLUTION_MISMATCH").isEmpty(),
+          "ffprobe reports 0x0 for this segment, which must not count as a mismatch: " + describe(declaredByMaster));
+
+      assertTrue(withCode(checker.check(nokey, v, 1).findings(), "INDEPENDENT_SEGMENT_NO_KEYFRAME").isEmpty(),
+          "not declared anywhere: not checked");
+
+      Playlist selfDeclared = PlaylistParser.parse(Fixtures.text("media/nokey-media.m3u8")
+          .replace("#EXT-X-VERSION:3", "#EXT-X-VERSION:3\n#EXT-X-INDEPENDENT-SEGMENTS"),
+          Fixtures.uri("media/nokey-media.m3u8"));
+      assertEquals(1, withCode(checker.check(selfDeclared, v, 1, false).findings(), "INDEPENDENT_SEGMENT_NO_KEYFRAME")
+          .size(), "declared by the media playlist itself");
+
+      assertTrue(checker.check(disk("media/valid-media.m3u8"), v, 1, true).findings().isEmpty(),
+          "a segment that starts with a key frame stays clean");
+    }
+
+  }
+
+  static Playlist disk(String resource) {
+    return PlaylistParser.parse(Fixtures.text(resource), Fixtures.uri(resource));
+  }
+}

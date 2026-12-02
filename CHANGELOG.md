@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.2.0 (unreleased)
+
+A rewrite. The analyzer used to send the playlist to ChatGPT and print the reply; it now checks the stream itself against RFC 8216 and uses the model only to explain and prioritize what it found.
+
+### Added
+- **Command line**: `java -jar target/hls-analyzer.jar <url-or-path>` with `--format text|json|markdown`, `-o`, `--json`, `--variants`, `--segments`, `--sample`, `--jobs`, `--watch`, `--fail-on`, `--no-ai`, `--model`, `--timeout`, `--config`, `--ffprobe`, `-q`. Documented exit codes (0 ok, 1 findings, 2 usage, 3 fetch, 4 unexpected).
+- **Deterministic validation**: 132 checks with stable codes, severities and RFC 8216 section references ([docs/CHECKS.md](docs/CHECKS.md)). Covers file format, attribute lists, version requirements, media and master playlist tags, rendition groups, keys, maps, byte ranges, date ranges and live window length.
+- **Whole-stream analysis**: every variant, rendition and I-frame playlist is fetched (in parallel) and validated, and the variants are cross-checked (live/VOD mix, duration and discontinuity alignment).
+- **Segment checks**: reachability, MPEG-TS sync and PAT/PMT, fMP4 init sections, WebVTT headers, AES-128 decryption, key frames when `EXT-X-INDEPENDENT-SEGMENTS` is declared, and duration, CODECS, RESOLUTION and peak BANDWIDTH compared with what ffprobe sees.
+- **Live monitoring** (`--watch`): checks playlist updates against RFC 8216 §6.2.2 and detects stalls.
+- **AI review**: OpenAI Chat Completions with a strict JSON schema (falls back to JSON mode); optional and skipped cleanly without a key.
+- **Reports**: text (colour when interactive), JSON and Markdown.
+- **CI and distribution**: GitHub Actions CI (Java 17 and 21, Docker image), a release workflow publishing the jar on `v*` tags, a composite GitHub Action (`action.yml`), and a Dockerfile with FFmpeg.
+
+### Changed
+- Configuration comes from `OPENAI_API_KEY` / `OPENAI_PROJECT_ID` / `OPENAI_MODEL` / `OPENAI_BASE_URL`, then a `--config` properties file (see `config.properties.example`). The default model is still `gpt-4.1-nano`.
+- Java 17 `HttpClient` replaces Apache HttpClient; all code lives in the `ai.hlsanalyzer` package.
+
+### Removed
+- Unused dependencies `azure-ai-openai` and `open-m3u8`, the Apache HttpClient dependency, the committed `src/main/resources/config.properties`, the `OpenAIModel` enum (non-chat models such as `davinci-002` could never work), and the network-dependent tests.
+
+### Security
+- Playlists are treated as untrusted input. `file:` URIs are only followed for local inputs; public inputs can't reach private, loopback or link-local addresses on any redirect hop; non-playlist responses are never followed or sent to the AI; control characters are escaped in output.
+- `./config.properties` is no longer loaded implicitly, and the OpenAI base URL must use https (http only for localhost).
