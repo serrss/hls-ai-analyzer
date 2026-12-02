@@ -124,6 +124,9 @@ public final class TextRenderer implements ReportRenderer {
       if (p.targetDuration() != null) {
         parts.add("target " + p.targetDuration() + "s");
       }
+      if (p.partTarget() != null) {
+        parts.add(String.format("LL-HLS part %.3fs", p.partTarget()));
+      }
     }
     if (p.segments() != null && !p.segments().isEmpty()) {
       var s = p.segments().get(0);

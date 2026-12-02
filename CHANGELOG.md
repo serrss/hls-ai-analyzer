@@ -6,10 +6,11 @@ A rewrite. The analyzer used to send the playlist to ChatGPT and print the reply
 
 ### Added
 - **Command line**: `java -jar target/hls-analyzer.jar <url-or-path>` with `--format text|json|markdown`, `-o`, `--json`, `--variants`, `--segments`, `--sample`, `--jobs`, `--watch`, `--fail-on`, `--no-ai`, `--model`, `--timeout`, `--config`, `--ffprobe`, `-q`. Documented exit codes (0 ok, 1 findings, 2 usage, 3 fetch, 4 unexpected).
-- **Deterministic validation**: 132 checks with stable codes, severities and RFC 8216 section references ([docs/CHECKS.md](docs/CHECKS.md)). Covers file format, attribute lists, version requirements, media and master playlist tags, rendition groups, keys, maps, byte ranges, date ranges and live window length.
+- **Deterministic validation**: 163 checks with stable codes, severities and RFC 8216 section references ([docs/CHECKS.md](docs/CHECKS.md)). Covers file format, attribute lists, version requirements, media and master playlist tags, rendition groups, keys, maps, byte ranges, date ranges and live window length.
 - **Whole-stream analysis**: every variant, rendition and I-frame playlist is fetched (in parallel) and validated, and the variants are cross-checked (live/VOD mix, duration and discontinuity alignment).
 - **Segment checks**: reachability, MPEG-TS sync and PAT/PMT, fMP4 init sections, WebVTT headers, AES-128 decryption, key frames when `EXT-X-INDEPENDENT-SEGMENTS` is declared, and duration, CODECS, RESOLUTION and peak BANDWIDTH compared with what ffprobe sees.
 - **Live monitoring** (`--watch`): checks playlist updates against RFC 8216 §6.2.2 and detects stalls.
+- **Low-Latency HLS validation** (RFC 8216bis draft): partial segments (`EXT-X-PART`) against `PART-TARGET` and their parent's EXTINF, `EXT-X-PART-INF`, `EXT-X-SERVER-CONTROL` minimums (`HOLD-BACK`, `PART-HOLD-BACK`, `CAN-SKIP-UNTIL`) and blocking reload, `EXT-X-PRELOAD-HINT`, `EXT-X-RENDITION-REPORT`, and `EXT-X-SKIP` delta updates, whose segments keep their real media sequence numbers. The report shows each LL-HLS playlist's part target. (`--watch` reloads normally; it doesn't exercise blocking reloads.)
 - **AI review**: OpenAI Chat Completions with a strict JSON schema (falls back to JSON mode); optional and skipped cleanly without a key.
 - **Reports**: text (colour when interactive), JSON and Markdown.
 - **CI and distribution**: GitHub Actions CI (Java 17 and 21, Docker image), a release workflow publishing the jar on `v*` tags, a composite GitHub Action (`action.yml`), and a Dockerfile with FFmpeg.

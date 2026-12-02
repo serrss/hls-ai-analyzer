@@ -48,6 +48,8 @@ public final class Playlist {
   final List<IFrameVariant> iFrameVariants = new ArrayList<>();
   final List<Rendition> renditions = new ArrayList<>();
   final List<Key> sessionKeys = new ArrayList<>();
+  final List<Part> parts = new ArrayList<>();
+  long skippedSegments;
   Integer firstSegmentLine;
 
   Playlist(URI uri, List<String> lines) {
@@ -78,6 +80,10 @@ public final class Playlist {
   public List<IFrameVariant> iFrameVariants() { return Collections.unmodifiableList(iFrameVariants); }
   public List<Rendition> renditions() { return Collections.unmodifiableList(renditions); }
   public List<Key> sessionKeys() { return Collections.unmodifiableList(sessionKeys); }
+  /** Low-Latency HLS partial segments, in playlist order. */
+  public List<Part> parts() { return Collections.unmodifiableList(parts); }
+  /** SKIPPED-SEGMENTS of an EXT-X-SKIP tag (a playlist delta update), or 0. */
+  public long skippedSegments() { return skippedSegments; }
   public Optional<Integer> firstSegmentLine() { return Optional.ofNullable(firstSegmentLine); }
 
   public List<Tag> tags(String name) {
@@ -135,6 +141,16 @@ public final class Playlist {
     } catch (NumberFormatException e) {
       return null;
     }
+  }
+
+  /** PART-TARGET of EXT-X-PART-INF, or null when absent or malformed. */
+  public Double partTarget() {
+    return first("EXT-X-PART-INF").flatMap(t -> t.attributes().decimal("PART-TARGET")).orElse(null);
+  }
+
+  /** True when the playlist uses Low-Latency HLS (partial segments or EXT-X-PART-INF). */
+  public boolean isLowLatency() {
+    return !parts.isEmpty() || has("EXT-X-PART-INF");
   }
 
   public boolean hasEndList() {

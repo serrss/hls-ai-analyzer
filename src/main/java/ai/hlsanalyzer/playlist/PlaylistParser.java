@@ -42,6 +42,8 @@ public final class PlaylistParser {
     // Byte-range continuation.
     String prevSegmentUri = null;
     Long prevRangeEnd = null;
+    // Low-Latency HLS partial segments waiting for their parent segment's URI.
+    List<Part> pendingParts = new ArrayList<>();
     // Master state.
     Tag pendingStreamInf = null;
     boolean tagsSinceStreamInf = false;
@@ -130,6 +132,32 @@ public final class PlaylistParser {
             p.renditions.add(new Rendition(a, lineNo, resolved));
           }
           case "EXT-X-SESSION-KEY" -> p.sessionKeys.add(new Key(tag.attributes(), lineNo));
+          case "EXT-X-PART" -> {
+            AttributeList a = tag.attributes();
+            String partUri = a.getOrNull("URI");
+            URI resolved = Uris.resolve(uri, partUri);
+            if (partUri != null && resolved == null) {
+              p.invalidUriLines.add(lineNo);
+            }
+            Double duration = a.get("DURATION").map(PlaylistParser::parseDuration).orElse(null);
+            pendingParts.add(new Part(a, lineNo, partUri, resolved, duration, "YES".equals(a.getOrNull("INDEPENDENT")),
+                "YES".equals(a.getOrNull("GAP")), null));
+          }
+          case "EXT-X-PRELOAD-HINT", "EXT-X-RENDITION-REPORT" -> {
+            String hintUri = tag.attributes().getOrNull("URI");
+            if (hintUri != null && Uris.resolve(uri, hintUri) == null) {
+              p.invalidUriLines.add(lineNo);
+            }
+          }
+          case "EXT-X-SKIP" -> {
+            // A delta update replaces the oldest segments with EXT-X-SKIP; the segments that follow
+            // keep their real media sequence numbers.
+            Long skipped = Playlist.parseLong(tag.attributes().getOrNull("SKIPPED-SEGMENTS"));
+            if (skipped != null && skipped >= 0) {
+              p.skippedSegments += skipped;
+              index += skipped;
+            }
+          }
           default -> {
             // other tags are only recorded
           }
@@ -181,6 +209,11 @@ public final class PlaylistParser {
       if (p.firstSegmentLine == null) {
         p.firstSegmentLine = lineNo;
       }
+      int segmentIndex = p.segments.size();
+      for (Part part : pendingParts) {
+        p.parts.add(part.withParent(segmentIndex));
+      }
+      pendingParts.clear();
       p.segments.add(new MediaSegment(mediaSequence + index++, lineNo, line, resolved, duration, durationText,
           extinfLine, title, byteRange, pendingDiscontinuity, pendingGap, currentKey, currentMap,
           pendingProgramDateTime));
@@ -194,6 +227,7 @@ public final class PlaylistParser {
     if (pendingExtinf != null) {
       p.danglingExtinfLines.add(pendingExtinf.line());
     }
+    p.parts.addAll(pendingParts); // parts of the segment still being produced
     if (pendingStreamInf != null) {
       p.danglingStreamInfLines.add(pendingStreamInf.line());
     }
@@ -204,6 +238,7 @@ public final class PlaylistParser {
       // URI lines not owned by an EXT-X-STREAM-INF are stray in a master playlist.
       p.segments.forEach(s -> p.strayUriLines.add(s.line()));
       p.segments.clear();
+      p.parts.clear();
       p.firstSegmentLine = null;
     } else if (sawMediaTag || !p.segments.isEmpty()) {
       p.type = Playlist.Type.MEDIA;
