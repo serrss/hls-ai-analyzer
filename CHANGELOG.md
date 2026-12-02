@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-12-01)
 
 A rewrite. The analyzer used to send the playlist to ChatGPT and print the reply; it now checks the stream itself against RFC 8216 and uses the model only to explain and prioritize what it found.
 
