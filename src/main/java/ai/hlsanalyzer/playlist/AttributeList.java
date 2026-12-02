@@ -20,6 +20,7 @@ public final class AttributeList {
   private static final Pattern DECIMAL_INTEGER = Pattern.compile("\\d{1,20}");
   private static final Pattern RESOLUTION = Pattern.compile("(\\d+)x(\\d+)");
   private static final Pattern HEX = Pattern.compile("0[xX][0-9a-fA-F]+");
+  private static final Pattern DECIMAL_FLOAT = Pattern.compile("\\d{1,20}(\\.\\d{1,20})?");
 
   /** A single attribute value and whether it was written as a quoted-string. */
   public record Value(String raw, boolean quoted) {}
@@ -136,8 +137,13 @@ public final class AttributeList {
     });
   }
 
+  /**
+   * Parses a decimal-floating-point attribute (RFC 8216 §4.2: digits with an optional fraction).
+   * Empty when absent or malformed; Java-only syntax such as NaN, Infinity, -1, 1e3 or 1.0f is
+   * rejected rather than silently accepted.
+   */
   public Optional<Double> decimal(String name) {
-    return get(name).flatMap(s -> {
+    return get(name).filter(s -> DECIMAL_FLOAT.matcher(s).matches()).flatMap(s -> {
       try {
         return Optional.of(Double.parseDouble(s));
       } catch (NumberFormatException e) {

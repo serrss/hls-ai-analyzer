@@ -383,7 +383,7 @@ public final class PlaylistValidator {
       if (parent.duration() != null && group.stream().allMatch(x -> x.duration() != null)) {
         double sum = group.stream().mapToDouble(Part::duration).sum();
         double diff = sum - parent.duration();
-        if (mayBeTrimmed ? diff > 0.1 : Math.abs(diff) > 0.1) {
+        if (mayBeTrimmed ? diff > 0.1 + EPSILON : Math.abs(diff) > 0.1 + EPSILON) {
           addBis(Severity.WARNING, "LL_PARTS_DURATION_MISMATCH", String.format("The partial segments of %s add up "
               + "to %.3fs, but its EXTINF is %.3fs.", parent.uri(), sum, parent.duration()), parent.line(),
               "EXT-X-PART");
@@ -970,8 +970,14 @@ public final class PlaylistValidator {
         + " more" : "");
   }
 
+  /** A number for messages: at most 3 decimals, no trailing zeros, no float noise like 0.30000000000000004. */
   private static String trim(double d) {
-    return d == Math.rint(d) ? String.valueOf((long) d) : String.valueOf(d);
+    if (Double.isNaN(d) || Double.isInfinite(d)) {
+      return String.valueOf(d);
+    }
+    java.math.BigDecimal b = java.math.BigDecimal.valueOf(d).setScale(3, java.math.RoundingMode.HALF_UP)
+        .stripTrailingZeros();
+    return b.scale() <= 0 ? b.toBigInteger().toString() : b.toPlainString();
   }
 
   private void add(Severity severity, String code, String message, Integer line, String section) {
