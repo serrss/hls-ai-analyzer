@@ -2,9 +2,9 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. This list is generated from the source; messages are abbreviated (`…` marks text filled in at run time).
 
-132 checks in total.
+163 checks in total.
 
-## Playlist rules (every playlist)
+## Playlist rules (every playlist, including Low-Latency HLS)
 
 | Code | Severity | Reference | Message |
 |---|---|---|---|
@@ -37,7 +37,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `EXTINF_WITHOUT_URI` | ERROR | RFC 8216 §4.3.2.1 | EXTINF is not followed by a segment URI. |
 | `FRAME_RATE_INVALID` | ERROR | RFC 8216 §4.3.4.2 | FRAME-RATE must be a decimal number. |
 | `GROUP_NOT_FOUND` | ERROR | RFC 8216 §4.3.4.2 | AUDIO/VIDEO/SUBTITLES/CLOSED-CAPTIONS refers to a GROUP-ID no EXT-X-MEDIA of that TYPE has. |
-| `HDCP_LEVEL_INVALID` | ERROR | RFC 8216 §4.3.4.2 | HDCP-LEVEL must be TYPE-0 or NONE. |
+| `HDCP_LEVEL_INVALID` | ERROR | RFC 8216 §4.3.4.2 | HDCP-LEVEL must be TYPE-0 or NONE (TYPE-1 from RFC 8216bis is also accepted). |
 | `IFRAME_BANDWIDTH_MISSING` | ERROR | RFC 8216 §4.3.4.3 | EXT-X-I-FRAME-STREAM-INF requires BANDWIDTH. |
 | `IFRAME_URI_MISSING` | ERROR | RFC 8216 §4.3.4.3 | EXT-X-I-FRAME-STREAM-INF requires URI. |
 | `INVALID_URI` | ERROR | RFC 8216 §4.1 | Not a valid URI (characters such as spaces must be percent-encoded). |
@@ -47,6 +47,37 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `KEY_MISSING_URI` | ERROR | RFC 8216 §4.3.2.4 | EXT-X-KEY with METHOD AES-128 or SAMPLE-AES requires URI. |
 | `KEY_NONE_WITH_ATTRIBUTES` | ERROR | RFC 8216 §4.3.2.4 | When METHOD is NONE, no other attributes may be present. |
 | `LIVE_WINDOW_TOO_SHORT` | WARNING | RFC 8216 §6.2.2 | Live playlist holds …s of media, less than 3 x target duration (…s); servers must not shrink a live … playlist below that. |
+| `LL_BLOCKING_RELOAD_MISSING` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | Low-Latency HLS playlist without … CAN-BLOCK-RELOAD=YES; clients can't use blocking playlist reloads. |
+| `LL_CAN_SKIP_DATERANGES_WITHOUT_SKIP` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | CAN-SKIP-DATERANGES is only meaningful … together with CAN-SKIP-UNTIL. |
+| `LL_CAN_SKIP_UNTIL_TOO_SMALL` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | CAN-SKIP-UNTIL ( … s) must be at … least 6 x the target duration ( |
+| `LL_HOLD_BACK_TOO_SMALL` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | HOLD-BACK ( … s) must be at least 3 x … the target duration ( |
+| `LL_PARTS_DURATION_MISMATCH` | WARNING | RFC 8216bis, EXT-X-PART | The partial segments of … add up … to …s, but its EXTINF is …s. |
+| `LL_PART_EXCEEDS_TARGET` | ERROR | RFC 8216bis, EXT-X-PART | … partial segment(s) are longer than … PART-TARGET …s (first at line …, longest …s); each part's DURATION must be at most the part target. |
+| `LL_PART_HOLD_BACK_LOW` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | PART-HOLD-BACK ( … s) should be … at least 3 x PART-TARGET ( |
+| `LL_PART_HOLD_BACK_MISSING` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | EXT-X-SERVER-CONTROL must include PART-HOLD-BACK when … the playlist has EXT-X-PART-INF. |
+| `LL_PART_HOLD_BACK_TOO_SMALL` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | PART-HOLD-BACK ( … s) must be … at least 2 x PART-TARGET ( |
+| `LL_PART_INF_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-PART-INF | EXT-X-PART-INF appears more than once. |
+| `LL_PART_INF_MISSING` | ERROR | RFC 8216bis, EXT-X-PART-INF | The playlist has EXT-X-PART tags but no EXT-X-PART-INF; … it must declare PART-TARGET. |
+| `LL_PART_INVALID_ATTRIBUTE` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART … may only be YES, got ' … '. |
+| `LL_PART_INVALID_BYTERANGE` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART BYTERANGE must be <n>[@<o>]. |
+| `LL_PART_INVALID_DURATION` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART requires DURATION, a decimal number of … seconds. |
+| `LL_PART_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART requires URI. |
+| `LL_PART_TARGET_INVALID` | ERROR | RFC 8216bis, EXT-X-PART-INF | EXT-X-PART-INF requires PART-TARGET, a decimal number of … seconds. |
+| `LL_PART_TARGET_TOO_LARGE` | WARNING | RFC 8216bis, EXT-X-PART-INF | PART-TARGET ( … s) is not shorter … than EXT-X-TARGETDURATION ( |
+| `LL_PART_TOO_SHORT` | WARNING | RFC 8216bis, EXT-X-PART | … partial segment(s) other than the last of … their parent are shorter than 85% of PART-TARGET …s (first at line …). |
+| `LL_PRELOAD_HINT_DUPLICATE` | WARNING | RFC 8216bis, EXT-X-PRELOAD-HINT | More than one EXT-X-PRELOAD-HINT with TYPE= |
+| `LL_PRELOAD_HINT_INVALID_BYTERANGE` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | EXT-X-PRELOAD-HINT … must be a decimal integer. |
+| `LL_PRELOAD_HINT_INVALID_TYPE` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | EXT-X-PRELOAD-HINT TYPE must be PART or MAP … , got ' … '. |
+| `LL_PRELOAD_HINT_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | EXT-X-PRELOAD-HINT requires URI. |
+| `LL_RENDITION_REPORT_INVALID` | ERROR | RFC 8216bis, EXT-X-RENDITION-REPORT | EXT-X-RENDITION-REPORT … must be a decimal integer. |
+| `LL_RENDITION_REPORT_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-RENDITION-REPORT | EXT-X-RENDITION-REPORT requires URI. |
+| `LL_SERVER_CONTROL_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | EXT-X-SERVER-CONTROL appears more than once. |
+| `LL_SERVER_CONTROL_INVALID` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | may only be YES, got ' … '. |
+| `LL_SERVER_CONTROL_MISSING` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | Low-Latency HLS playlist without … EXT-X-SERVER-CONTROL; clients need CAN-BLOCK-RELOAD=YES and PART-HOLD-BACK to play it at low latency. |
+| `LL_SKIP_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP appears more than once. |
+| `LL_SKIP_INVALID` | ERROR | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP requires SKIPPED-SEGMENTS, a decimal integer. |
+| `LL_SKIP_MISPLACED` | WARNING | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP should come before the first segment, in place of … the segments it skips. |
+| `LL_SKIP_WITHOUT_CAN_SKIP` | WARNING | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP is used, but EXT-X-SERVER-CONTROL doesn't … advertise CAN-SKIP-UNTIL. |
 | `MAP_INVALID_BYTERANGE` | ERROR | RFC 8216 §4.3.2.5 | EXT-X-MAP BYTERANGE must be <n>[@<o>]. |
 | `MAP_MISSING_URI` | ERROR | RFC 8216 §4.3.2.5 | EXT-X-MAP requires URI. |
 | `MEDIA_CLOSED_CAPTIONS_WITH_URI` | ERROR | RFC 8216 §4.3.4.1 | CLOSED-CAPTIONS renditions must not have a URI. |
@@ -127,7 +158,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `KEY_NOT_AUTHORIZED` | WARNING |  | The key server returned HTTP … (it probably needs credentials); encrypted segments were not checked. |
 | `KEY_NOT_FETCHED` | INFO |  | AES-128 key URI uses the ' … ' scheme; encrypted segments were not checked. |
 | `KEY_UNREACHABLE` | ERROR | RFC 8216 §5.2 | AES-128 key returned HTTP |
-| `KEY_WRONG_LENGTH` | ERROR | RFC 8216 §5.2 | An AES-128 key file must be exactly 16 bytes; … this one is |
+| `KEY_WRONG_LENGTH` | ERROR | RFC 8216 §5.2 | An AES-128 key file must be exactly 16 bytes; … this one is … more than |
 | `PROBE_FAILED` | WARNING |  | ffprobe could not read the segment: |
 | `RESOLUTION_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Variant declares RESOLUTION= … x … but the video is |
 | `SEGMENT_DURATION_MISMATCH` | WARNING | RFC 8216 §4.3.2.1 | EXTINF says …s but the media lasts …s. |
@@ -150,7 +181,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `PLAYLIST_RELOAD_FAILED` | WARNING |  | of … reloads failed. |
 | `SEGMENTS_REMOVED_FROM_END` | ERROR | RFC 8216 §6.2.2 | The playlist got shorter at the end (last sequence … -> … ). |
 | `SEGMENT_CHANGED` | ERROR | RFC 8216 §6.2.2 | Segment with media … sequence … changed between reloads ( |
-| `SEGMENT_REMOVED_OUT_OF_ORDER` | ERROR | RFC 8216 §6.2.2 | Segment … disappeared from the middle of the playlist; … segments may only be removed from the start. |
+| `SEGMENT_REMOVED_OUT_OF_ORDER` | ERROR | RFC 8216 §6.2.2 | Segment … (media sequence … ) disappeared from the middle of the playlist; segments may only be removed from the start. |
 | `STREAM_ENDED` | INFO | RFC 8216 §4.3.3.4 | EXT-X-ENDLIST appeared while watching; the stream … ended. |
 | `STREAM_STALLED` | WARNING |  | No new segment for …s … (more than … x the …s target duration). |
 | `TARGETDURATION_CHANGED` | ERROR | RFC 8216 §6.2.2 | EXT-X-TARGETDURATION changed from … to … in a live playlist. |

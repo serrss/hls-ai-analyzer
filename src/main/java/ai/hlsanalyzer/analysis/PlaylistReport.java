@@ -10,9 +10,19 @@ import java.util.List;
  * @param role  master, media, variant, audio, video, subtitles or iframe
  * @param label short description, e.g. "1280x720 2.50 Mbps" or "English"
  * @param error why the playlist could not be fetched, or null
+ * @param partTarget Low-Latency HLS PART-TARGET in seconds, or null when the playlist isn't LL-HLS
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record PlaylistReport(String role, String uri, String label, String type, Integer version,
                              Long targetDuration, Integer segmentCount, Double totalDuration, Boolean live,
                              String playlistType, Integer variantCount, Integer renditionCount,
-                             List<SegmentReport> segments, String error) {}
+                             List<SegmentReport> segments, String error, Double partTarget) {
+
+  /** A report for a playlist that isn't Low-Latency HLS. */
+  public PlaylistReport(String role, String uri, String label, String type, Integer version, Long targetDuration,
+                        Integer segmentCount, Double totalDuration, Boolean live, String playlistType,
+                        Integer variantCount, Integer renditionCount, List<SegmentReport> segments, String error) {
+    this(role, uri, label, type, version, targetDuration, segmentCount, totalDuration, live, playlistType,
+        variantCount, renditionCount, segments, error, null);
+  }
+}

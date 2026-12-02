@@ -367,7 +367,8 @@ public final class Analyzer {
         media ? p.playlistType() : null,
         p.isMaster() ? p.variants().size() : null,
         p.isMaster() ? p.renditions().size() : null,
-        segs.isEmpty() ? null : segs, error);
+        segs.isEmpty() ? null : segs, error,
+        media && p.isLowLatency() ? p.partTarget() : null);
   }
 
   private static PlaylistReport errorSummary(String role, URI uri, String label, String error) {

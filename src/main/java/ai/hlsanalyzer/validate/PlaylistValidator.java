@@ -5,6 +5,7 @@ import ai.hlsanalyzer.playlist.ByteRange;
 import ai.hlsanalyzer.playlist.IFrameVariant;
 import ai.hlsanalyzer.playlist.Key;
 import ai.hlsanalyzer.playlist.MediaSegment;
+import ai.hlsanalyzer.playlist.Part;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.Rendition;
 import ai.hlsanalyzer.playlist.Tag;
@@ -33,7 +34,9 @@ public final class PlaylistValidator {
   private static final String RFC = "RFC 8216 ";
   private static final Set<String> ATTRIBUTE_LIST_TAGS = Set.of(
       "EXT-X-KEY", "EXT-X-MAP", "EXT-X-DATERANGE", "EXT-X-MEDIA", "EXT-X-STREAM-INF",
-      "EXT-X-I-FRAME-STREAM-INF", "EXT-X-SESSION-DATA", "EXT-X-SESSION-KEY", "EXT-X-START");
+      "EXT-X-I-FRAME-STREAM-INF", "EXT-X-SESSION-DATA", "EXT-X-SESSION-KEY", "EXT-X-START",
+      "EXT-X-PART", "EXT-X-PART-INF", "EXT-X-SERVER-CONTROL", "EXT-X-PRELOAD-HINT", "EXT-X-RENDITION-REPORT",
+      "EXT-X-SKIP");
   private static final Set<String> DEPRECATED_TAGS = Set.of("EXT-X-ALLOW-CACHE");
   private static final Set<String> KEY_METHODS = Set.of("NONE", "AES-128", "SAMPLE-AES");
   private static final Set<String> MEDIA_TYPES = Set.of("AUDIO", "VIDEO", "SUBTITLES", "CLOSED-CAPTIONS");
@@ -131,7 +134,7 @@ public final class PlaylistValidator {
         }
       }
       for (String name : List.of("METHOD", "TYPE", "DEFAULT", "AUTOSELECT", "FORCED", "HDCP-LEVEL",
-          "END-ON-NEXT", "PRECISE")) {
+          "END-ON-NEXT", "PRECISE", "INDEPENDENT", "GAP", "CAN-BLOCK-RELOAD", "CAN-SKIP-DATERANGES")) {
         if (a.isQuoted(name)) {
           add(Severity.ERROR, "ATTRIBUTE_QUOTED", t.name() + ": " + name
               + " is an enumerated-string and must not be quoted.", t.line(), "§4.2");
@@ -281,7 +284,8 @@ public final class PlaylistValidator {
     }
     if (p.segments().isEmpty()) {
       add(Severity.WARNING, "NO_SEGMENTS", "Media playlist contains no segments.", null, "§4.3.2");
-    } else if (p.isLive() && !"EVENT".equals(type) && target != null && p.totalDuration() < 3.0 * target) {
+    } else if (p.isLive() && !"EVENT".equals(type) && p.skippedSegments() == 0 && target != null
+        && p.totalDuration() < 3.0 * target) {
       add(Severity.WARNING, "LIVE_WINDOW_TOO_SHORT", String.format(
           "Live playlist holds %.1fs of media, less than 3 x target duration (%ds); servers must not shrink a live "
               + "playlist below that.", p.totalDuration(), 3 * target), null, "§6.2.2");
@@ -292,6 +296,248 @@ public final class PlaylistValidator {
     checkByteRanges();
     checkProgramDateTimes();
     checkDateRanges();
+    checkLowLatency(target);
+  }
+
+  // ---------------------------------------------------------------- Low-Latency HLS (RFC 8216bis)
+
+  private static final double EPSILON = 0.001;
+
+  private void checkLowLatency(Long target) {
+    List<Tag> partInfs = p.tags("EXT-X-PART-INF");
+    List<Tag> controls = p.tags("EXT-X-SERVER-CONTROL");
+    List<Part> parts = p.parts();
+    Double partTarget = p.partTarget();
+
+    if (!parts.isEmpty() && partInfs.isEmpty()) {
+      addBis(Severity.ERROR, "LL_PART_INF_MISSING", "The playlist has EXT-X-PART tags but no EXT-X-PART-INF; "
+          + "it must declare PART-TARGET.", parts.get(0).line(), "EXT-X-PART-INF");
+    }
+    if (partInfs.size() > 1) {
+      addBis(Severity.ERROR, "LL_PART_INF_DUPLICATE", "EXT-X-PART-INF appears more than once.",
+          partInfs.get(1).line(), "EXT-X-PART-INF");
+    }
+    if (!partInfs.isEmpty() && partTarget == null) {
+      addBis(Severity.ERROR, "LL_PART_TARGET_INVALID", "EXT-X-PART-INF requires PART-TARGET, a decimal number of "
+          + "seconds.", partInfs.get(0).line(), "EXT-X-PART-INF");
+    }
+    if (partTarget != null && target != null && partTarget >= target) {
+      addBis(Severity.WARNING, "LL_PART_TARGET_TOO_LARGE", "PART-TARGET (" + trim(partTarget) + "s) is not shorter "
+          + "than EXT-X-TARGETDURATION (" + target + "s); partial segments should be a fraction of a segment.",
+          partInfs.get(0).line(), "EXT-X-PART-INF");
+    }
+
+    checkParts(parts, partTarget);
+    checkServerControl(controls, partInfs, parts, target, partTarget);
+    checkSkip(controls);
+    checkPreloadHints();
+    checkRenditionReports();
+  }
+
+  private void checkParts(List<Part> parts, Double partTarget) {
+    List<Part> overTarget = new ArrayList<>();
+    for (Part part : parts) {
+      AttributeList a = part.attributes();
+      if (part.uri() == null) {
+        addBis(Severity.ERROR, "LL_PART_MISSING_URI", "EXT-X-PART requires URI.", part.line(), "EXT-X-PART");
+      }
+      if (part.duration() == null) {
+        addBis(Severity.ERROR, "LL_PART_INVALID_DURATION", "EXT-X-PART requires DURATION, a decimal number of "
+            + "seconds.", part.line(), "EXT-X-PART");
+      } else if (partTarget != null && part.duration() > partTarget + EPSILON) {
+        overTarget.add(part);
+      }
+      for (String flag : List.of("INDEPENDENT", "GAP")) {
+        a.get(flag).filter(v -> !v.equals("YES")).ifPresent(v ->
+            addBis(Severity.ERROR, "LL_PART_INVALID_ATTRIBUTE", "EXT-X-PART " + flag + " may only be YES, got '" + v
+                + "'.", part.line(), "EXT-X-PART"));
+      }
+      a.get("BYTERANGE").filter(br -> ByteRange.parse(br).isEmpty()).ifPresent(br ->
+          addBis(Severity.ERROR, "LL_PART_INVALID_BYTERANGE", "EXT-X-PART BYTERANGE must be <n>[@<o>].", part.line(),
+              "EXT-X-PART"));
+    }
+    if (!overTarget.isEmpty()) {
+      Part first = overTarget.get(0);
+      double max = overTarget.stream().mapToDouble(Part::duration).max().orElse(0);
+      addBis(Severity.ERROR, "LL_PART_EXCEEDS_TARGET", String.format("%d partial segment(s) are longer than "
+          + "PART-TARGET %ss (first at line %d, longest %ss); each part's DURATION must be at most the part target.",
+          overTarget.size(), trim(partTarget), first.line(), trim(max)), first.line(), "EXT-X-PART");
+    }
+
+    // Group the parts of each completed parent segment.
+    Map<Integer, List<Part>> byParent = new java.util.TreeMap<>();
+    for (Part part : parts) {
+      if (part.parentIndex() != null) {
+        byParent.computeIfAbsent(part.parentIndex(), k -> new ArrayList<>()).add(part);
+      }
+    }
+    List<Part> tooShort = new ArrayList<>();
+    boolean oldestGroup = true;
+    for (Map.Entry<Integer, List<Part>> e : byParent.entrySet()) {
+      List<Part> group = e.getValue();
+      MediaSegment parent = p.segments().get(e.getKey());
+      // Servers drop old parts as they age, so the oldest parent may list only its newest parts:
+      // there, only a sum that is too long is a real mismatch.
+      boolean mayBeTrimmed = oldestGroup;
+      oldestGroup = false;
+      if (parent.duration() != null && group.stream().allMatch(x -> x.duration() != null)) {
+        double sum = group.stream().mapToDouble(Part::duration).sum();
+        double diff = sum - parent.duration();
+        if (mayBeTrimmed ? diff > 0.1 + EPSILON : Math.abs(diff) > 0.1 + EPSILON) {
+          addBis(Severity.WARNING, "LL_PARTS_DURATION_MISMATCH", String.format("The partial segments of %s add up "
+              + "to %.3fs, but its EXTINF is %.3fs.", parent.uri(), sum, parent.duration()), parent.line(),
+              "EXT-X-PART");
+        }
+      }
+      if (partTarget != null) {
+        // Every part except the last of its parent should be at least 85% of the part target.
+        for (int i = 0; i < group.size() - 1; i++) {
+          Part part = group.get(i);
+          if (part.duration() != null && part.duration() < 0.85 * partTarget - EPSILON) {
+            tooShort.add(part);
+          }
+        }
+      }
+    }
+    if (!tooShort.isEmpty()) {
+      addBis(Severity.WARNING, "LL_PART_TOO_SHORT", String.format("%d partial segment(s) other than the last of "
+          + "their parent are shorter than 85%% of PART-TARGET %ss (first at line %d).", tooShort.size(),
+          trim(partTarget), tooShort.get(0).line()), tooShort.get(0).line(), "EXT-X-PART");
+    }
+  }
+
+  private void checkServerControl(List<Tag> controls, List<Tag> partInfs, List<Part> parts, Long target,
+                                  Double partTarget) {
+    if (controls.size() > 1) {
+      addBis(Severity.ERROR, "LL_SERVER_CONTROL_DUPLICATE", "EXT-X-SERVER-CONTROL appears more than once.",
+          controls.get(1).line(), "EXT-X-SERVER-CONTROL");
+    }
+    Tag control = controls.isEmpty() ? null : controls.get(0);
+    AttributeList sc = control == null ? AttributeList.empty() : control.attributes();
+    boolean lowLatency = !parts.isEmpty() || !partInfs.isEmpty();
+    Integer anchor = control != null ? Integer.valueOf(control.line())
+        : !partInfs.isEmpty() ? Integer.valueOf(partInfs.get(0).line()) : null;
+
+    if (lowLatency && control == null) {
+      addBis(Severity.WARNING, "LL_SERVER_CONTROL_MISSING", "Low-Latency HLS playlist without "
+          + "EXT-X-SERVER-CONTROL; clients need CAN-BLOCK-RELOAD=YES and PART-HOLD-BACK to play it at low latency.",
+          anchor, "EXT-X-SERVER-CONTROL");
+    } else if (lowLatency && !"YES".equals(sc.getOrNull("CAN-BLOCK-RELOAD"))) {
+      addBis(Severity.WARNING, "LL_BLOCKING_RELOAD_MISSING", "Low-Latency HLS playlist without "
+          + "CAN-BLOCK-RELOAD=YES; clients can't use blocking playlist reloads.", anchor, "EXT-X-SERVER-CONTROL");
+    }
+    if (!partInfs.isEmpty() && !sc.has("PART-HOLD-BACK")) {
+      addBis(Severity.ERROR, "LL_PART_HOLD_BACK_MISSING", "EXT-X-SERVER-CONTROL must include PART-HOLD-BACK when "
+          + "the playlist has EXT-X-PART-INF.", anchor, "EXT-X-SERVER-CONTROL");
+    }
+    for (String yes : List.of("CAN-BLOCK-RELOAD", "CAN-SKIP-DATERANGES")) {
+      sc.get(yes).filter(v -> !v.equals("YES")).ifPresent(v ->
+          addBis(Severity.ERROR, "LL_SERVER_CONTROL_INVALID", yes + " may only be YES, got '" + v + "'.", anchor,
+              "EXT-X-SERVER-CONTROL"));
+    }
+    for (String num : List.of("HOLD-BACK", "PART-HOLD-BACK", "CAN-SKIP-UNTIL")) {
+      if (sc.has(num) && sc.decimal(num).filter(d -> d >= 0).isEmpty()) {
+        addBis(Severity.ERROR, "LL_SERVER_CONTROL_INVALID", num + " must be a non-negative decimal number of "
+            + "seconds.", anchor, "EXT-X-SERVER-CONTROL");
+      }
+    }
+    Double holdBack = sc.decimal("HOLD-BACK").orElse(null);
+    if (holdBack != null && target != null && holdBack < 3.0 * target - EPSILON) {
+      addBis(Severity.ERROR, "LL_HOLD_BACK_TOO_SMALL", "HOLD-BACK (" + trim(holdBack) + "s) must be at least 3 x "
+          + "the target duration (" + 3 * target + "s).", anchor, "EXT-X-SERVER-CONTROL");
+    }
+    Double partHoldBack = sc.decimal("PART-HOLD-BACK").orElse(null);
+    if (partHoldBack != null && partTarget != null) {
+      if (partHoldBack < 2.0 * partTarget - EPSILON) {
+        addBis(Severity.ERROR, "LL_PART_HOLD_BACK_TOO_SMALL", "PART-HOLD-BACK (" + trim(partHoldBack) + "s) must be "
+            + "at least 2 x PART-TARGET (" + trim(2 * partTarget) + "s).", anchor, "EXT-X-SERVER-CONTROL");
+      } else if (partHoldBack < 3.0 * partTarget - EPSILON) {
+        addBis(Severity.WARNING, "LL_PART_HOLD_BACK_LOW", "PART-HOLD-BACK (" + trim(partHoldBack) + "s) should be "
+            + "at least 3 x PART-TARGET (" + trim(3 * partTarget) + "s) to avoid stalls.", anchor,
+            "EXT-X-SERVER-CONTROL");
+      }
+    }
+    Double skipUntil = sc.decimal("CAN-SKIP-UNTIL").orElse(null);
+    if (skipUntil != null && target != null && skipUntil < 6.0 * target - EPSILON) {
+      addBis(Severity.ERROR, "LL_CAN_SKIP_UNTIL_TOO_SMALL", "CAN-SKIP-UNTIL (" + trim(skipUntil) + "s) must be at "
+          + "least 6 x the target duration (" + 6 * target + "s).", anchor, "EXT-X-SERVER-CONTROL");
+    }
+    if (sc.has("CAN-SKIP-DATERANGES") && !sc.has("CAN-SKIP-UNTIL")) {
+      addBis(Severity.WARNING, "LL_CAN_SKIP_DATERANGES_WITHOUT_SKIP", "CAN-SKIP-DATERANGES is only meaningful "
+          + "together with CAN-SKIP-UNTIL.", anchor, "EXT-X-SERVER-CONTROL");
+    }
+  }
+
+  private void checkSkip(List<Tag> controls) {
+    List<Tag> skips = p.tags("EXT-X-SKIP");
+    if (skips.isEmpty()) {
+      return;
+    }
+    if (skips.size() > 1) {
+      addBis(Severity.ERROR, "LL_SKIP_DUPLICATE", "EXT-X-SKIP appears more than once.", skips.get(1).line(),
+          "EXT-X-SKIP");
+    }
+    Tag skip = skips.get(0);
+    if (Playlist.parseLong(skip.attributes().getOrNull("SKIPPED-SEGMENTS")) == null) {
+      addBis(Severity.ERROR, "LL_SKIP_INVALID", "EXT-X-SKIP requires SKIPPED-SEGMENTS, a decimal integer.",
+          skip.line(), "EXT-X-SKIP");
+    }
+    Integer firstSegment = p.firstSegmentLine().orElse(null);
+    if (firstSegment != null && skip.line() > firstSegment) {
+      addBis(Severity.WARNING, "LL_SKIP_MISPLACED", "EXT-X-SKIP should come before the first segment, in place of "
+          + "the segments it skips.", skip.line(), "EXT-X-SKIP");
+    }
+    boolean canSkip = !controls.isEmpty() && controls.get(0).attributes().has("CAN-SKIP-UNTIL");
+    if (!canSkip) {
+      addBis(Severity.WARNING, "LL_SKIP_WITHOUT_CAN_SKIP", "EXT-X-SKIP is used, but EXT-X-SERVER-CONTROL doesn't "
+          + "advertise CAN-SKIP-UNTIL.", skip.line(), "EXT-X-SKIP");
+    }
+  }
+
+  private void checkPreloadHints() {
+    Map<String, Integer> seen = new HashMap<>();
+    for (Tag t : p.tags("EXT-X-PRELOAD-HINT")) {
+      AttributeList a = t.attributes();
+      String type = a.getOrNull("TYPE");
+      if (type == null || !(type.equals("PART") || type.equals("MAP"))) {
+        addBis(Severity.ERROR, "LL_PRELOAD_HINT_INVALID_TYPE", "EXT-X-PRELOAD-HINT TYPE must be PART or MAP"
+            + (type == null ? "." : ", got '" + type + "'."), t.line(), "EXT-X-PRELOAD-HINT");
+      } else if (seen.put(type, t.line()) != null) {
+        addBis(Severity.WARNING, "LL_PRELOAD_HINT_DUPLICATE", "More than one EXT-X-PRELOAD-HINT with TYPE=" + type
+            + ".", t.line(), "EXT-X-PRELOAD-HINT");
+      }
+      if (!a.has("URI")) {
+        addBis(Severity.ERROR, "LL_PRELOAD_HINT_MISSING_URI", "EXT-X-PRELOAD-HINT requires URI.", t.line(),
+            "EXT-X-PRELOAD-HINT");
+      }
+      for (String num : List.of("BYTERANGE-START", "BYTERANGE-LENGTH")) {
+        if (a.has(num) && Playlist.parseLong(a.getOrNull(num)) == null) {
+          addBis(Severity.ERROR, "LL_PRELOAD_HINT_INVALID_BYTERANGE", "EXT-X-PRELOAD-HINT " + num
+              + " must be a decimal integer.", t.line(), "EXT-X-PRELOAD-HINT");
+        }
+      }
+    }
+  }
+
+  private void checkRenditionReports() {
+    for (Tag t : p.tags("EXT-X-RENDITION-REPORT")) {
+      AttributeList a = t.attributes();
+      if (!a.has("URI")) {
+        addBis(Severity.ERROR, "LL_RENDITION_REPORT_MISSING_URI", "EXT-X-RENDITION-REPORT requires URI.", t.line(),
+            "EXT-X-RENDITION-REPORT");
+      }
+      for (String num : List.of("LAST-MSN", "LAST-PART")) {
+        if (a.has(num) && Playlist.parseLong(a.getOrNull(num)) == null) {
+          addBis(Severity.ERROR, "LL_RENDITION_REPORT_INVALID", "EXT-X-RENDITION-REPORT " + num
+              + " must be a decimal integer.", t.line(), "EXT-X-RENDITION-REPORT");
+        }
+      }
+    }
+  }
+
+  /** Low-Latency HLS rules come from the RFC 8216bis draft; cite the tag, since draft sections move. */
+  private void addBis(Severity severity, String code, String message, Integer line, String tag) {
+    findings.add(new Finding(severity, code, message, source, line, "RFC 8216bis, " + tag));
   }
 
   private void checkSegments(Long target) {
@@ -724,8 +970,14 @@ public final class PlaylistValidator {
         + " more" : "");
   }
 
+  /** A number for messages: at most 3 decimals, no trailing zeros, no float noise like 0.30000000000000004. */
   private static String trim(double d) {
-    return d == Math.rint(d) ? String.valueOf((long) d) : String.valueOf(d);
+    if (Double.isNaN(d) || Double.isInfinite(d)) {
+      return String.valueOf(d);
+    }
+    java.math.BigDecimal b = java.math.BigDecimal.valueOf(d).setScale(3, java.math.RoundingMode.HALF_UP)
+        .stripTrailingZeros();
+    return b.scale() <= 0 ? b.toBigInteger().toString() : b.toPlainString();
   }
 
   private void add(Severity severity, String code, String message, Integer line, String section) {
