@@ -607,6 +607,81 @@ class PlaylistValidatorTest {
           "KEY_MISSING_URI", Severity.ERROR, 3);
       assertTrue(uri.message().startsWith("EXT-X-SESSION-KEY"), uri.message());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SAMPLE-AES-CTR", "AES-256-GCM"})
+    void rfc8216bisMethodsAreAccepted(String method) {
+      List<Finding> key = validate(media("#EXT-X-KEY:METHOD=" + method + ",URI=\"k\"", "#EXTINF:10,", "a.ts"));
+      assertTrue(key.isEmpty(), describe(key));
+      List<Finding> withKeyFormat = validate(media("#EXT-X-KEY:METHOD=" + method + ",URI=\"skd://k\","
+          + "KEYFORMAT=\"com.example.drm\",KEYFORMATVERSIONS=\"1\"", "#EXTINF:10,", "a.ts"));
+      assertTrue(withKeyFormat.isEmpty(), describe(withKeyFormat));
+      List<Finding> session = validate(master("#EXT-X-SESSION-KEY:METHOD=" + method + ",URI=\"k\"", VARIANT,
+          "v.m3u8"));
+      assertTrue(session.isEmpty(), describe(session));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SAMPLE-AES-CTR", "AES-256-GCM"})
+    void rfc8216bisMethodsStillNeedUri(String method) {
+      List<Finding> f = validate(media("#EXT-X-KEY:METHOD=" + method, "#EXTINF:10,", "a.ts"));
+      assertEquals(List.of("KEY_MISSING_URI"), codes(f), describe(f));
+      assertOne(f, "KEY_MISSING_URI", Severity.ERROR, 4);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SAMPLE-AES-CTR", "AES-256-GCM"})
+    void rfc8216bisMethodsMustNotHaveAnIv(String method) {
+      List<Finding> key = validate(media("#EXT-X-KEY:METHOD=" + method + ",URI=\"k\","
+          + "IV=0x0123456789ABCDEF0123456789ABCDEF", "#EXTINF:10,", "a.ts"));
+      assertEquals(List.of("KEY_IV_NOT_ALLOWED"), codes(key), describe(key));
+      Finding k = key.get(0);
+      assertEquals(Severity.ERROR, k.severity());
+      assertEquals(4, k.line());
+      assertEquals("RFC 8216bis, EXT-X-KEY", k.reference());
+      assertEquals(SRC, k.source());
+      assertEquals("EXT-X-KEY with METHOD " + method + " must not have an IV attribute.", k.message());
+
+      List<Finding> session = validate(master("#EXT-X-SESSION-KEY:METHOD=" + method + ",URI=\"k\","
+          + "IV=0x0123456789ABCDEF0123456789ABCDEF", VARIANT, "v.m3u8"));
+      assertEquals(List.of("KEY_IV_NOT_ALLOWED"), codes(session), describe(session));
+      Finding s = session.get(0);
+      assertEquals(Severity.ERROR, s.severity());
+      assertEquals(3, s.line());
+      assertEquals("RFC 8216bis, EXT-X-KEY", s.reference());
+      assertEquals("EXT-X-SESSION-KEY with METHOD " + method + " must not have an IV attribute.", s.message());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"AES-128", "SAMPLE-AES"})
+    void ivIsStillAllowedForRfc8216Methods(String method) {
+      List<Finding> f = validate(media("#EXT-X-KEY:METHOD=" + method + ",URI=\"k\","
+          + "IV=0x0123456789ABCDEF0123456789ABCDEF", "#EXTINF:10,", "a.ts"));
+      assertTrue(f.isEmpty(), describe(f));
+    }
+
+    @Test
+    void invalidMethodMessageMentionsTheRfc8216bisMethods() {
+      Finding key = assertOne(validate(media("#EXT-X-KEY:METHOD=AES-256,URI=\"k\"", "#EXTINF:10,", "a.ts")),
+          "KEY_INVALID_METHOD", Severity.ERROR, 4);
+      assertEquals("EXT-X-KEY METHOD must be NONE, AES-128 or SAMPLE-AES (or SAMPLE-AES-CTR or AES-256-GCM from "
+          + "RFC 8216bis), got 'AES-256'.", key.message());
+      assertEquals("RFC 8216 §4.3.2.4", key.reference());
+
+      Finding session = assertOne(validate(master("#EXT-X-SESSION-KEY:METHOD=AES-256-CBC,URI=\"k\"", VARIANT,
+          "v.m3u8")), "KEY_INVALID_METHOD", Severity.ERROR, 3);
+      assertEquals("EXT-X-SESSION-KEY METHOD must be NONE, AES-128 or SAMPLE-AES (or SAMPLE-AES-CTR or AES-256-GCM "
+          + "from RFC 8216bis), got 'AES-256-CBC'.", session.message());
+      assertEquals("RFC 8216 §4.3.4.5", session.reference());
+    }
+
+    @Test
+    void rfc8216bisMethodNamesAreCaseSensitive() {
+      List<Finding> f = validate(media("#EXT-X-KEY:METHOD=sample-aes-ctr,URI=\"k\",IV=0x0123456789ABCDEF0123456789ABCDEF",
+          "#EXTINF:10,", "a.ts"));
+      assertTrue(single(f, "KEY_INVALID_METHOD").message().contains("'sample-aes-ctr'"));
+      assertNone(f, "KEY_IV_NOT_ALLOWED");
+    }
   }
 
   // ------------------------------------------------------------------ EXT-X-MAP, EXT-X-BYTERANGE

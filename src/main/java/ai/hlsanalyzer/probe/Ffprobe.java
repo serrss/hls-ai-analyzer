@@ -8,7 +8,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /** Runs ffprobe on a local file and parses its JSON output. */
@@ -23,12 +27,26 @@ public final class Ffprobe {
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
+  /**
+   * Packets read per segment for timing. Real segments have a few thousand; a crafted one made of
+   * tiny packets could have millions, and ffprobe would print a line for each.
+   */
+  static final int MAX_PACKETS = 50_000;
+  /** ffprobe output above this size is not parsed (about 10x what MAX_PACKETS produces). */
+  static final long MAX_OUTPUT_BYTES = 64L * 1024 * 1024;
+
   private final String executable;
   private final Duration timeout;
+  private final long maxOutputBytes;
 
   public Ffprobe(String executable, Duration timeout) {
+    this(executable, timeout, MAX_OUTPUT_BYTES);
+  }
+
+  Ffprobe(String executable, Duration timeout, long maxOutputBytes) {
     this.executable = executable;
     this.timeout = timeout;
+    this.maxOutputBytes = maxOutputBytes;
   }
 
   /** True when {@code executable -version} runs successfully. */
@@ -55,7 +73,11 @@ public final class Ffprobe {
     try {
       out = Files.createTempFile("hls-analyzer-ffprobe", ".json");
       err = Files.createTempFile("hls-analyzer-ffprobe", ".err");
+      // Packet timing gives the real media duration: the container duration is a bitrate estimate
+      // for raw audio and, in MPEG-TS, also spans data streams such as timed ID3.
       Process p = new ProcessBuilder(executable, "-v", "error", "-show_format", "-show_streams",
+          "-read_intervals", "%+#" + MAX_PACKETS,
+          "-show_entries", "packet=stream_index,pts_time,dts_time,duration_time",
           "-print_format", "json", file.toAbsolutePath().toString())
           .redirectOutput(out.toFile())
           .redirectError(err.toFile())
@@ -68,6 +90,9 @@ public final class Ffprobe {
       if (p.exitValue() != 0) {
         throw new ProbeException("ffprobe exited with " + p.exitValue()
             + (stderr.isEmpty() ? "" : ": " + firstLine(stderr)), null);
+      }
+      if (Files.size(out) > maxOutputBytes) {
+        throw new ProbeException("ffprobe output is larger than " + maxOutputBytes / (1024 * 1024) + " MB", null);
       }
       return parse(Files.readString(out, StandardCharsets.UTF_8));
     } catch (IOException e) {
@@ -122,21 +147,119 @@ public final class Ffprobe {
   }
 
   static ProbeResult parse(String json) throws ProbeException {
+    return parse(json, MAX_PACKETS);
+  }
+
+  /**
+   * @param maxPackets the packet cap ffprobe was run with; reaching it means the packets stop
+   *                   part-way through the segment, so they can't give its duration
+   */
+  static ProbeResult parse(String json, int maxPackets) throws ProbeException {
     try {
       JsonNode root = JSON.readTree(json);
       JsonNode format = root.path("format");
       List<ProbeResult.StreamInfo> streams = new ArrayList<>();
+      Map<Integer, String> typeByIndex = new HashMap<>();
       for (JsonNode s : root.path("streams")) {
         streams.add(new ProbeResult.StreamInfo(
             text(s, "codec_type"), text(s, "codec_name"), text(s, "profile"),
             integer(s, "width"), integer(s, "height"), text(s, "avg_frame_rate"),
             integer(s, "channels"), integer(s, "sample_rate")));
+        Integer index = integer(s, "index");
+        if (index != null && text(s, "codec_type") != null) {
+          typeByIndex.put(index, text(s, "codec_type"));
+        }
       }
+      Map<Integer, Span> spans = spans(root.path("packets"), typeByIndex);
+      boolean truncated = root.path("packets").size() >= maxPackets;
+      // A span of zero (one packet without a duration) says nothing about the length.
+      Double mediaDuration = truncated ? null : spans.values().stream().map(Span::length).filter(l -> l > 0)
+          .max(Double::compare).orElse(null);
       return new ProbeResult(text(format, "format_name"), decimal(format, "duration"),
-          decimal(format, "start_time"), List.copyOf(streams));
+          decimal(format, "start_time"), List.copyOf(streams), mediaDuration, avOffset(spans.values()));
     } catch (IOException e) {
       throw new ProbeException("unreadable ffprobe output: " + e.getMessage(), e);
     }
+  }
+
+  /** MPEG-TS timestamps are 33-bit at 90 kHz, so they wrap after about 26.5 hours. */
+  static final double TS_WRAP = (1L << 33) / 90000.0;
+
+  /** The time one audio or video stream's packets cover, on the decode timeline. */
+  private static final class Span {
+    final String type;
+    int count;
+    double first;
+    double end;
+    double previous;
+    double unwrap;
+
+    Span(String type) {
+      this.type = type;
+    }
+
+    void add(double time, double duration) {
+      double t = time + unwrap;
+      if (count > 0 && t < previous - TS_WRAP / 2) {
+        unwrap += TS_WRAP; // timestamps wrapped inside the segment
+        t += TS_WRAP;
+      } else if (count > 0 && t > previous + TS_WRAP / 2) {
+        t -= TS_WRAP; // a reordered packet from before the wrap
+      }
+      first = count == 0 ? t : Math.min(first, t);
+      end = count == 0 ? t + duration : Math.max(end, t + duration);
+      previous = t;
+      count++;
+    }
+
+    double length() {
+      return end - first;
+    }
+  }
+
+  /** Audio and video packets grouped by stream; DTS when present (it is monotonic), else PTS. */
+  private static Map<Integer, Span> spans(JsonNode packets, Map<Integer, String> typeByIndex) {
+    Map<Integer, Span> spans = new LinkedHashMap<>();
+    for (JsonNode pk : packets) {
+      Integer index = integer(pk, "stream_index");
+      String type = index == null ? null : typeByIndex.get(index);
+      if (!"audio".equals(type) && !"video".equals(type)) {
+        continue;
+      }
+      Double t = decimal(pk, "dts_time");
+      if (t == null) {
+        t = decimal(pk, "pts_time");
+      }
+      if (t == null) {
+        continue;
+      }
+      Double d = decimal(pk, "duration_time");
+      spans.computeIfAbsent(index, i -> new Span(type)).add(t, d == null || d < 0 ? 0 : d);
+    }
+    return spans;
+  }
+
+  /** Seconds from the earliest video packet to the earliest audio packet, or null without both. */
+  private static Double avOffset(Collection<Span> spans) {
+    Double audio = null;
+    Double video = null;
+    for (Span s : spans) {
+      if (s.type.equals("audio")) {
+        audio = audio == null ? s.first : Math.min(audio, s.first);
+      } else {
+        video = video == null ? s.first : Math.min(video, s.first);
+      }
+    }
+    if (audio == null || video == null) {
+      return null;
+    }
+    double offset = audio - video;
+    if (offset > TS_WRAP / 2) {
+      offset -= TS_WRAP;
+    } else if (offset < -TS_WRAP / 2) {
+      offset += TS_WRAP;
+    }
+    return offset;
   }
 
   private static String text(JsonNode n, String field) {

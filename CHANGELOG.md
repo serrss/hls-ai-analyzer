@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Segment duration** now comes from packet timing. ffprobe's container duration is a bitrate estimate for raw (packed) audio, which halved the duration of some AAC renditions, and in MPEG-TS it also spans data streams such as timed ID3, which reported a 10 s segment as lasting 4,910 s. Container duration remains the fallback.
+- `SAMPLE-AES-CTR` and `AES-256-GCM` key methods (RFC 8216bis) are accepted instead of reported as `KEY_INVALID_METHOD`.
+
+### Added
+- `AV_START_OFFSET` (WARNING): audio and video in the same segment start more than 1 s apart.
+- `KEY_IV_NOT_ALLOWED` (ERROR): an IV attribute on a `SAMPLE-AES-CTR` or `AES-256-GCM` key, which RFC 8216bis forbids.
+- JSON reports include each probed segment's `mediaDuration` and `avOffset`.
+
 ## 0.2.0 (2026-12-01)
 
 A rewrite. The analyzer used to send the playlist to ChatGPT and print the reply; it now checks the stream itself against RFC 8216 and uses the model only to explain and prioritize what it found.

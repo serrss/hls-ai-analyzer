@@ -12,7 +12,9 @@ import ai.hlsanalyzer.testutil.Fixtures;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledOnOs;
@@ -72,6 +74,303 @@ class FfprobeTest {
     }
   }
 
+  /** mediaDuration and avOffset from the {@code packets} section (hand-written ffprobe JSON). */
+  @Nested
+  class PacketTiming {
+
+    /** 2^33 ticks of the 90 kHz MPEG-TS clock, in seconds. */
+    private static final double WRAP = 8589934592.0 / 90000.0;
+
+    private static final String VIDEO0 = "{\"index\":0,\"codec_type\":\"video\",\"codec_name\":\"h264\"}";
+    private static final String AUDIO1 = "{\"index\":1,\"codec_type\":\"audio\",\"codec_name\":\"aac\"}";
+
+    private String t(double seconds) {
+      return String.format(Locale.ROOT, "%.6f", seconds);
+    }
+
+    /** One packet; null fields are left out, as ffprobe does for unknown values. */
+    private String pkt(Integer stream, String dts, String pts, String duration) {
+      List<String> fields = new ArrayList<>();
+      if (stream != null) {
+        fields.add("\"stream_index\":" + stream);
+      }
+      if (pts != null) {
+        fields.add("\"pts_time\":\"" + pts + "\"");
+      }
+      if (dts != null) {
+        fields.add("\"dts_time\":\"" + dts + "\"");
+      }
+      if (duration != null) {
+        fields.add("\"duration_time\":\"" + duration + "\"");
+      }
+      return "{" + String.join(",", fields) + "}";
+    }
+
+    /** {@code n} packets of one stream, {@code step} seconds apart, each lasting {@code step}. */
+    private List<String> run(int stream, double start, double step, int n) {
+      List<String> out = new ArrayList<>();
+      for (int i = 0; i < n; i++) {
+        String ts = t(start + i * step);
+        out.add(pkt(stream, ts, ts, t(step)));
+      }
+      return out;
+    }
+
+    private ProbeResult probe(String streams, String format, List<String> packets) throws Exception {
+      return Ffprobe.parse("{\"streams\":[" + streams + "],\"format\":{" + format + "},\"packets\":["
+          + String.join(",", packets) + "]}");
+    }
+
+    @SafeVarargs
+    private List<String> all(List<String>... runs) {
+      List<String> out = new ArrayList<>();
+      for (List<String> r : runs) {
+        out.addAll(r);
+      }
+      return out;
+    }
+
+    @Test
+    void wrapConstantIsThe33BitTsClock() {
+      assertEquals(WRAP, Ffprobe.TS_WRAP, 1e-9);
+      assertEquals(95443.717689, Ffprobe.TS_WRAP, 1e-6);
+    }
+
+    @Test
+    void mediaDurationIsTheLongestAudioOrVideoSpan() throws Exception {
+      // video: 10.0 .. 12.0 (4 x 0.5 s); audio: 10.0 .. 12.4 (3 x 0.8 s)
+      ProbeResult r = probe(VIDEO0 + "," + AUDIO1, "\"format_name\":\"mpegts\",\"duration\":\"2.5\"",
+          all(run(0, 10.0, 0.5, 4), run(1, 10.0, 0.8, 3)));
+      assertEquals(2.4, r.mediaDuration(), 1e-6);
+      assertEquals(2.5, r.duration(), 1e-9, "the container duration is still reported as is");
+      ProbeResult videoLonger = probe(VIDEO0 + "," + AUDIO1, "", all(run(0, 10.0, 0.5, 6), run(1, 10.0, 0.8, 3)));
+      assertEquals(3.0, videoLonger.mediaDuration(), 1e-6);
+    }
+
+    @Test
+    void spanRunsFromTheFirstPacketToTheEndOfTheLast() throws Exception {
+      ProbeResult r = probe(VIDEO0, "", List.of(
+          pkt(0, "20.000000", "20.080000", "0.040000"),
+          pkt(0, "20.040000", "20.160000", "0.040000"),
+          pkt(0, "21.960000", "22.000000", "0.040000")));
+      assertEquals(2.0, r.mediaDuration(), 1e-6);
+    }
+
+    @Test
+    void dtsIsPreferredOverPts() throws Exception {
+      // Decode order is monotonic; presentation order is not. PTS here would span 1.5 .. 10.0.
+      ProbeResult r = probe(VIDEO0, "", List.of(
+          pkt(0, "0.000000", "5.000000", "1.000000"),
+          pkt(0, "1.000000", "1.500000", "1.000000"),
+          pkt(0, "2.000000", "9.000000", "1.000000")));
+      assertEquals(3.0, r.mediaDuration(), 1e-6);
+    }
+
+    @Test
+    void ptsIsUsedWhenDtsIsMissing() throws Exception {
+      ProbeResult missing = probe(VIDEO0, "", List.of(
+          pkt(0, null, "4.000000", "1.000000"),
+          pkt(0, null, "5.000000", "1.000000")));
+      assertEquals(2.0, missing.mediaDuration(), 1e-6);
+      ProbeResult notAvailable = probe(VIDEO0, "", List.of(
+          pkt(0, "N/A", "4.000000", "1.000000"),
+          pkt(0, "N/A", "6.000000", "1.000000")));
+      assertEquals(3.0, notAvailable.mediaDuration(), 1e-6, "unparsable DTS falls back to PTS");
+      ProbeResult mixed = probe(VIDEO0, "", List.of(
+          pkt(0, "4.000000", "4.100000", "1.000000"),
+          pkt(0, null, "7.000000", "1.000000")));
+      assertEquals(4.0, mixed.mediaDuration(), 1e-6, "the fallback is per packet");
+    }
+
+    @Test
+    void packetsWithoutTimestampsAreSkipped() throws Exception {
+      ProbeResult r = probe(VIDEO0, "", List.of(
+          pkt(0, null, null, "9.000000"),
+          pkt(0, "1.000000", "1.000000", "1.000000"),
+          pkt(0, "N/A", "N/A", "9.000000"),
+          pkt(0, "2.000000", "2.000000", "1.000000")));
+      assertEquals(2.0, r.mediaDuration(), 1e-6);
+      ProbeResult none = probe(VIDEO0 + "," + AUDIO1, "", List.of(pkt(0, null, null, "1.0"), pkt(1, null, null, "1.0")));
+      assertNull(none.mediaDuration());
+      assertNull(none.avOffset());
+    }
+
+    @Test
+    void missingOrNegativeDurationCountsAsZero() throws Exception {
+      ProbeResult missing = probe(VIDEO0, "", List.of(
+          pkt(0, "0.000000", "0.000000", "1.000000"),
+          pkt(0, "1.000000", "1.000000", null),
+          pkt(0, "2.000000", "2.000000", null)));
+      assertEquals(2.0, missing.mediaDuration(), 1e-6, "the last packet adds nothing without a duration");
+      ProbeResult negative = probe(VIDEO0, "", List.of(
+          pkt(0, "0.000000", "0.000000", "1.000000"),
+          pkt(0, "2.000000", "2.000000", "-0.500000")));
+      assertEquals(2.0, negative.mediaDuration(), 1e-6);
+      ProbeResult unparsable = probe(VIDEO0, "", List.of(
+          pkt(0, "0.000000", "0.000000", "1.000000"),
+          pkt(0, "2.000000", "2.000000", "N/A")));
+      assertEquals(2.0, unparsable.mediaDuration(), 1e-6);
+      ProbeResult single = probe(VIDEO0, "", List.of(pkt(0, "3.000000", "3.000000", null)));
+      assertNull(single.mediaDuration(), "a zero-length span is no measurement; fall back to the container");
+      ProbeResult earlierPacketEndsLast = probe(VIDEO0, "", List.of(
+          pkt(0, "0.000000", "0.000000", "5.000000"),
+          pkt(0, "1.000000", "1.000000", "1.000000")));
+      assertEquals(5.0, earlierPacketEndsLast.mediaDuration(), 1e-6);
+    }
+
+    @Test
+    void timedId3AndSubtitleStreamsAreIgnored() throws Exception {
+      // The real case: a 10 s MPEG-TS segment whose timed ID3 stream carries timestamps an hour and a
+      // half away, so ffprobe's container duration is 4910 s.
+      String streams = VIDEO0 + "," + AUDIO1
+          + ",{\"index\":2,\"codec_type\":\"data\",\"codec_name\":\"timed_id3\"}"
+          + ",{\"index\":3,\"codec_type\":\"subtitle\",\"codec_name\":\"webvtt\"}";
+      List<String> packets = all(
+          List.of(pkt(2, "10.000000", "10.000000", null)),
+          run(0, 10.0, 0.04, 250),
+          run(1, 10.0, 0.021333, 469),
+          List.of(pkt(2, "4920.000000", "4920.000000", null),
+              pkt(3, "0.000000", "0.000000", "4000.000000"),
+              pkt(7, "0.000000", "0.000000", "9999.000000"),
+              pkt(null, "0.000000", "0.000000", "9999.000000")));
+      ProbeResult r = probe(streams, "\"format_name\":\"mpegts\",\"duration\":\"4910.000000\","
+          + "\"start_time\":\"10.000000\"", packets);
+      assertEquals(4910.0, r.duration(), 1e-9);
+      assertEquals(10.0, r.mediaDuration(), 0.01);
+      assertEquals(0.0, r.avOffset(), 1e-6);
+      assertEquals(4, r.streams().size(), "data and subtitle streams are still listed");
+    }
+
+    @Test
+    void streamTypesComeFromTheIndexFieldNotTheArrayPosition() throws Exception {
+      String reversed = "{\"index\":1,\"codec_type\":\"video\"},{\"index\":0,\"codec_type\":\"audio\"}";
+      ProbeResult r = probe(reversed, "", List.of(pkt(0, "5.000000", "5.000000", "1.0"),
+          pkt(1, "4.000000", "4.000000", "1.0")));
+      assertEquals(1.0, r.avOffset(), 1e-9, "stream 0 is the audio");
+      ProbeResult noIndex = probe("{\"codec_type\":\"video\"}", "", List.of(pkt(0, "1.0", "1.0", "1.0")));
+      assertNull(noIndex.mediaDuration(), "packets of a stream without an index can't be typed");
+      ProbeResult noType = probe("{\"index\":0}", "", List.of(pkt(0, "1.0", "1.0", "1.0")));
+      assertNull(noType.mediaDuration());
+    }
+
+    @Test
+    void avOffsetIsHowLongAfterTheVideoTheAudioStarts() throws Exception {
+      ProbeResult after = probe(VIDEO0 + "," + AUDIO1, "", all(run(0, 10.0, 0.5, 4), run(1, 11.5, 0.5, 2)));
+      assertEquals(1.5, after.avOffset(), 1e-6);
+      ProbeResult before = probe(VIDEO0 + "," + AUDIO1, "", all(run(1, 9.25, 0.5, 4), run(0, 10.0, 0.5, 4)));
+      assertEquals(-0.75, before.avOffset(), 1e-6);
+      ProbeResult same = probe(VIDEO0 + "," + AUDIO1, "", all(run(0, 10.0, 0.5, 4), run(1, 10.0, 0.5, 4)));
+      assertEquals(0.0, same.avOffset(), 1e-9);
+    }
+
+    @Test
+    void avOffsetUsesTheEarliestAudioAndVideoStreams() throws Exception {
+      String streams = VIDEO0 + "," + AUDIO1 + ",{\"index\":2,\"codec_type\":\"audio\"}"
+          + ",{\"index\":3,\"codec_type\":\"video\"}";
+      ProbeResult r = probe(streams, "", all(run(1, 12.0, 0.5, 2), run(2, 11.0, 0.5, 2), run(0, 10.5, 0.5, 2),
+          run(3, 10.25, 0.5, 2)));
+      assertEquals(0.75, r.avOffset(), 1e-6);
+    }
+
+    @Test
+    void avOffsetNeedsBothAudioAndVideo() throws Exception {
+      ProbeResult audioOnly = probe(AUDIO1, "", run(1, 3.0, 1.0, 2));
+      assertEquals(2.0, audioOnly.mediaDuration(), 1e-6);
+      assertNull(audioOnly.avOffset());
+      ProbeResult videoOnly = probe(VIDEO0 + "," + AUDIO1, "", run(0, 3.0, 1.0, 2));
+      assertEquals(2.0, videoOnly.mediaDuration(), 1e-6);
+      assertNull(videoOnly.avOffset(), "an audio stream without packets doesn't count");
+    }
+
+    @Test
+    void noPacketsMeansNoPacketTiming() throws Exception {
+      for (String json : List.of("{}", "{\"streams\":[" + VIDEO0 + "," + AUDIO1 + "]}",
+          "{\"streams\":[" + VIDEO0 + "," + AUDIO1 + "],\"packets\":[]}",
+          "{\"streams\":[" + VIDEO0 + "],\"format\":{\"duration\":\"2.0\"},\"packets\":null}")) {
+        ProbeResult r = Ffprobe.parse(json);
+        assertNull(r.mediaDuration(), json);
+        assertNull(r.avOffset(), json);
+      }
+    }
+
+    @Test
+    void timestampsThatWrapInsideTheSegmentAreUnwrapped() throws Exception {
+      // Video 1 s packets at WRAP-1.5, WRAP-0.5, then 0.5 and 1.5 after the 33-bit counter wraps.
+      ProbeResult r = probe(VIDEO0 + "," + AUDIO1, "", List.of(
+          pkt(0, t(WRAP - 1.5), t(WRAP - 1.5), "1.000000"),
+          pkt(1, t(WRAP - 1.0), t(WRAP - 1.0), "1.000000"),
+          pkt(0, t(WRAP - 0.5), t(WRAP - 0.5), "1.000000"),
+          pkt(1, t(0.0), t(0.0), "1.000000"),
+          pkt(0, t(0.5), t(0.5), "1.000000"),
+          pkt(1, t(1.0), t(1.0), "1.000000"),
+          pkt(0, t(1.5), t(1.5), "1.000000")));
+      assertEquals(4.0, r.mediaDuration(), 1e-5);
+      assertEquals(0.5, r.avOffset(), 1e-5);
+    }
+
+    @Test
+    void smallBackwardStepsAreNotTakenForAWrap() throws Exception {
+      // PTS-only packets in presentation-reordered order step back a little; that's not a wrap.
+      ProbeResult r = probe(VIDEO0, "", List.of(
+          pkt(0, null, "10.000000", "0.040000"),
+          pkt(0, null, "10.120000", "0.040000"),
+          pkt(0, null, "10.040000", "0.040000"),
+          pkt(0, null, "10.080000", "0.040000")));
+      assertEquals(0.16, r.mediaDuration(), 1e-6);
+    }
+
+    @Test
+    void packetsStoppedByTheCapGiveNoDuration() throws Exception {
+      List<String> packets = all(run(0, 10.0, 0.5, 2), run(1, 10.25, 0.5, 2));
+      ProbeResult capped = Ffprobe.parse("{\"streams\":[" + VIDEO0 + "," + AUDIO1 + "],\"format\":{\"duration\":"
+          + "\"6.0\"},\"packets\":[" + String.join(",", packets) + "]}", 4);
+      assertNull(capped.mediaDuration(), "the packets end part-way through, so the container duration is used");
+      assertEquals(0.25, capped.avOffset(), 1e-6, "the first packets are still there");
+      ProbeResult underCap = Ffprobe.parse("{\"streams\":[" + VIDEO0 + "," + AUDIO1 + "],\"packets\":["
+          + String.join(",", packets) + "]}", 5);
+      assertEquals(1.0, underCap.mediaDuration(), 1e-6);
+    }
+
+    @Test
+    void reorderedPtsFromBeforeTheWrapIsNotShiftedTwice() throws Exception {
+      // PTS-only video: after the wrap, a reordered frame from just before it arrives.
+      ProbeResult r = probe(VIDEO0, "", List.of(
+          pkt(0, null, t(WRAP - 0.12), "0.040000"),
+          pkt(0, null, t(0.0), "0.040000"),
+          pkt(0, null, t(WRAP - 0.04), "0.040000"),
+          pkt(0, null, t(0.04), "0.040000")));
+      assertEquals(0.20, r.mediaDuration(), 1e-5);
+    }
+
+    @Test
+    void zeroLengthStreamsDontHideARealSpan() throws Exception {
+      ProbeResult r = probe(VIDEO0 + "," + AUDIO1, "", all(List.of(pkt(0, "5.000000", "5.000000", null)),
+          run(1, 5.0, 0.5, 4)));
+      assertEquals(2.0, r.mediaDuration(), 1e-6);
+      assertEquals(0.0, r.avOffset(), 1e-9, "the one-packet stream still has a start time");
+    }
+
+    @Test
+    void avOffsetAcrossTheWrapIsFolded() throws Exception {
+      // Video starts just before the wrap, audio just after it: audio is 0.8 s late, not 26.5 h early.
+      ProbeResult late = probe(VIDEO0 + "," + AUDIO1, "", List.of(
+          pkt(0, t(WRAP - 0.5), t(WRAP - 0.5), "1.000000"),
+          pkt(1, t(0.3), t(0.3), "1.000000"),
+          pkt(0, t(0.5), t(0.5), "1.000000"),
+          pkt(1, t(1.3), t(1.3), "1.000000")));
+      assertEquals(0.8, late.avOffset(), 1e-5);
+      assertEquals(2.0, late.mediaDuration(), 1e-5);
+      // Audio just before the wrap, video just after: audio is 0.3 s early.
+      ProbeResult early = probe(VIDEO0 + "," + AUDIO1, "", List.of(
+          pkt(1, t(WRAP - 0.2), t(WRAP - 0.2), "1.000000"),
+          pkt(0, t(0.1), t(0.1), "1.000000"),
+          pkt(1, t(0.8), t(0.8), "1.000000"),
+          pkt(0, t(1.1), t(1.1), "1.000000")));
+      assertEquals(-0.3, early.avOffset(), 1e-5);
+      assertEquals(2.0, early.mediaDuration(), 1e-5);
+    }
+  }
+
   /** Fake ffprobe executables (POSIX shell scripts) for the process-handling paths. */
   @Nested
   @DisabledOnOs(OS.WINDOWS)
@@ -104,6 +403,45 @@ class FfprobeTest {
       assertTrue(passed.containsAll(List.of("-v", "error", "-show_format", "-show_streams", "-print_format", "json")),
           passed.toString());
       assertEquals(file.toAbsolutePath().toString(), passed.get(passed.size() - 1));
+    }
+
+    @Test
+    void probeAsksForPacketTimingAndParsesIt() throws Exception {
+      Path args = dir.resolve("packet-args.txt");
+      Path json = Files.writeString(dir.resolve("packets.json"), "{\"format\":{\"format_name\":\"mpegts\","
+          + "\"duration\":\"4910.0\"},\"streams\":[{\"index\":0,\"codec_type\":\"video\"},"
+          + "{\"index\":1,\"codec_type\":\"audio\"}],\"packets\":["
+          + "{\"stream_index\":0,\"pts_time\":\"10.000000\",\"dts_time\":\"10.000000\",\"duration_time\":\"1.000000\"},"
+          + "{\"stream_index\":1,\"pts_time\":\"11.250000\",\"dts_time\":\"11.250000\",\"duration_time\":\"1.000000\"},"
+          + "{\"stream_index\":0,\"pts_time\":\"11.000000\",\"dts_time\":\"11.000000\",\"duration_time\":\"1.000000\"}]}");
+      Path exe = script("ffprobe-packets", "printf '%s\\n' \"$@\" > '" + args + "'\ncat '" + json + "'");
+      Path file = media();
+      ProbeResult r = new Ffprobe(exe.toString(), Duration.ofSeconds(10)).probe(file);
+      List<String> passed = Files.readAllLines(args);
+      int entries = passed.indexOf("-show_entries");
+      assertTrue(entries >= 0, passed.toString());
+      assertEquals("packet=stream_index,pts_time,dts_time,duration_time", passed.get(entries + 1), passed.toString());
+      assertTrue(passed.containsAll(List.of("-show_format", "-show_streams")), "format and streams are still read: "
+          + passed);
+      assertEquals(file.toAbsolutePath().toString(), passed.get(passed.size() - 1));
+      assertEquals(4910.0, r.duration());
+      assertEquals(2.0, r.mediaDuration(), 1e-9, "the longest single stream, not the union of streams");
+      assertEquals(1.25, r.avOffset(), 1e-9);
+      int intervals = passed.indexOf("-read_intervals");
+      assertTrue(intervals >= 0, "packets are capped: " + passed);
+      assertEquals("%+#" + Ffprobe.MAX_PACKETS, passed.get(intervals + 1));
+    }
+
+    @Test
+    void oversizedOutputIsNotParsed() throws Exception {
+      Path exe = script("ffprobe-flood", "i=0\nwhile [ $i -lt 50 ]; do echo '0123456789012345678901234567890123456789'; "
+          + "i=$((i+1)); done");
+      Ffprobe.ProbeException e = assertThrows(Ffprobe.ProbeException.class,
+          () -> new Ffprobe(exe.toString(), Duration.ofSeconds(10), 1024).probe(media()));
+      assertTrue(e.getMessage().startsWith("ffprobe output is larger than"), e.getMessage());
+      Path small = script("ffprobe-small", "echo '{\"format\":{\"duration\":\"2.0\"},\"streams\":[]}'");
+      assertEquals(2.0, new Ffprobe(small.toString(), Duration.ofSeconds(10), 1024).probe(media()).duration(),
+          "output under the limit is parsed");
     }
 
     @Test
@@ -203,6 +541,31 @@ class FfprobeTest {
       assertEquals(160, v.width());
       assertEquals(90, v.height());
       assertEquals("aac", r.ofType("audio").get(0).codec());
+    }
+
+    @Test
+    void packetTimingOfTheTsFixture() throws Exception {
+      assumeFfprobe();
+      ProbeResult r = FfprobeSupport.ffprobe().probe(Fixtures.path("media/seg0.ts"));
+      // audio 1.400 .. 3.427, video 1.421 .. 3.421
+      assertEquals(2.027, r.mediaDuration(), 0.01);
+      assertEquals(-0.021, r.avOffset(), 0.01, "audio starts one AAC frame before the video");
+    }
+
+    /**
+     * media/packed-audio.aac: raw ADTS AAC (no container), 22050 Hz mono at 16 kbit/s, 2 s of 440 Hz tone
+     * then 4 s of silence; 131 frames of 1024 samples. ffprobe estimates the duration of raw audio from
+     * the bitrate of the first frames, and the tone's bitrate is far above the average.
+     */
+    @Test
+    void packedAudioDurationComesFromPacketsNotTheBitrateEstimate() throws Exception {
+      assumeFfprobe();
+      ProbeResult r = FfprobeSupport.ffprobe().probe(Fixtures.path("media/packed-audio.aac"));
+      assertEquals("aac", r.formatName());
+      assertEquals(131 * 1024 / 22050.0, r.mediaDuration(), 0.001);
+      assertNull(r.avOffset(), "audio only");
+      assertTrue(Math.abs(r.duration() - r.mediaDuration()) > 1.0, "the fixture must keep ffprobe's container "
+          + "duration (" + r.duration() + ") well off the real length, or it no longer guards packed audio");
     }
 
     @Test

@@ -3,9 +3,23 @@ package ai.hlsanalyzer.probe;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
-/** What ffprobe reported about one media segment. */
+/**
+ * What ffprobe reported about one media segment.
+ *
+ * @param duration      the container duration ffprobe reports. For raw audio it is estimated from the
+ *                      bitrate, and for MPEG-TS it spans every stream, data streams included.
+ * @param mediaDuration how long the audio and video packets last: the longest per-stream span from
+ *                      first packet to end of last packet. Null when no packet timing was read.
+ * @param avOffset      when the segment has both audio and video, how many seconds after the video
+ *                      the audio starts (negative when it starts before). Null otherwise.
+ */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ProbeResult(String formatName, Double duration, Double startTime, List<StreamInfo> streams) {
+public record ProbeResult(String formatName, Double duration, Double startTime, List<StreamInfo> streams,
+                          Double mediaDuration, Double avOffset) {
+
+  public ProbeResult(String formatName, Double duration, Double startTime, List<StreamInfo> streams) {
+    this(formatName, duration, startTime, streams, null, null);
+  }
 
   /** One elementary stream. Fields are null when ffprobe did not report them. */
   @JsonInclude(JsonInclude.Include.NON_NULL)
