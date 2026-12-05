@@ -50,6 +50,8 @@ public final class SegmentChecker {
 
   private static final long MAX_SEGMENT_BYTES = 64L * 1024 * 1024;
   private static final double BANDWIDTH_TOLERANCE = 1.10;
+  /** Audio and video in one segment normally start within a few frames of each other. */
+  private static final double AV_OFFSET_LIMIT = 1.0;
   /** Cached marker for an init section that couldn't be downloaded. */
   private static final byte[] NO_INIT = new byte[0];
 
@@ -446,6 +448,12 @@ public final class SegmentChecker {
             "RFC 8216 §4.3.2.1"));
       }
     }
+    Double av = probe.avOffset();
+    if (av != null && Math.abs(av) > AV_OFFSET_LIMIT) {
+      findings.add(finding(Severity.WARNING, "AV_START_OFFSET", String.format(
+          "Audio starts %.3fs %s video in this segment; players may stall at the gap or play out of sync.",
+          Math.abs(av), av > 0 ? "after" : "before"), uri, null, null));
+    }
     if (variant == null) {
       return;
     }
@@ -474,11 +482,16 @@ public final class SegmentChecker {
   }
 
   /**
-   * How long the segment's media lasts. For fragmented MP4, ffprobe reports the fragment's end time
-   * (its decode time offset plus its length) as "duration", so the start time is subtracted.
-   * For MPEG-TS, ffprobe already reports the span.
+   * How long the segment's media lasts. Packet timing comes first: ffprobe's container duration is
+   * a bitrate estimate for raw (packed) audio, and in MPEG-TS it also spans data streams such as
+   * timed ID3, whose timestamps can be far from the media's. Without packet timing, fragmented MP4
+   * reports the fragment's end time (its decode time offset plus its length) as "duration", so the
+   * start time is subtracted; for MPEG-TS the container duration is used as is.
    */
   static Double mediaDuration(MediaSegment s, ProbeResult probe) {
+    if (probe.mediaDuration() != null) {
+      return probe.mediaDuration();
+    }
     Double d = probe.duration();
     if (d == null) {
       return null;

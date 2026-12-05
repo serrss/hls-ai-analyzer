@@ -39,6 +39,8 @@ public final class PlaylistValidator {
       "EXT-X-SKIP");
   private static final Set<String> DEPRECATED_TAGS = Set.of("EXT-X-ALLOW-CACHE");
   private static final Set<String> KEY_METHODS = Set.of("NONE", "AES-128", "SAMPLE-AES");
+  /** Methods the RFC 8216bis draft adds; clients MAY support them, and they MUST NOT carry an IV. */
+  private static final Set<String> BIS_KEY_METHODS = Set.of("SAMPLE-AES-CTR", "AES-256-GCM");
   private static final Set<String> MEDIA_TYPES = Set.of("AUDIO", "VIDEO", "SUBTITLES", "CLOSED-CAPTIONS");
   private static final Set<String> VIDEO_CODEC_PREFIXES = Set.of(
       "avc1", "avc3", "hvc1", "hev1", "dvh1", "dvhe", "av01", "vp09", "vp08");
@@ -611,9 +613,14 @@ public final class PlaylistValidator {
       add(Severity.ERROR, "KEY_MISSING_METHOD", tag + " requires METHOD.", key.line(), ref);
       return;
     }
-    if (!KEY_METHODS.contains(method)) {
-      add(Severity.ERROR, "KEY_INVALID_METHOD", tag + " METHOD must be NONE, AES-128 or SAMPLE-AES, got '"
-          + method + "'.", key.line(), ref);
+    if (BIS_KEY_METHODS.contains(method)) {
+      if (a.has("IV")) {
+        addBis(Severity.ERROR, "KEY_IV_NOT_ALLOWED", tag + " with METHOD " + method + " must not have an IV "
+            + "attribute.", key.line(), "EXT-X-KEY");
+      }
+    } else if (!KEY_METHODS.contains(method)) {
+      add(Severity.ERROR, "KEY_INVALID_METHOD", tag + " METHOD must be NONE, AES-128 or SAMPLE-AES (or "
+          + "SAMPLE-AES-CTR or AES-256-GCM from RFC 8216bis), got '" + method + "'.", key.line(), ref);
     }
     if (method.equals("NONE")) {
       if (session) {

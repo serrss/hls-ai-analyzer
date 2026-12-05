@@ -28,17 +28,24 @@ import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.IntStream;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SegmentCheckerTest {
@@ -395,6 +402,30 @@ class SegmentCheckerTest {
           "start beyond duration: keep the raw duration");
       assertNull(SegmentChecker.mediaDuration(withMap, new ProbeResult("x", null, 1.0, List.of())));
     }
+
+    @Test
+    void mediaDurationPrefersPacketTiming() {
+      MediaSegment withMap = mapped.segments().get(0);
+      MediaSegment plain = parse("#EXTM3U", "#EXTINF:2,", "a.ts").segments().get(0);
+      ProbeResult timedId3 = new ProbeResult("mpegts", 4910.0, 10.0, List.of(), 2.0, 0.0);
+      assertEquals(2.0, SegmentChecker.mediaDuration(plain, timedId3), "not the 4910 s container duration");
+      assertEquals(2.0, SegmentChecker.mediaDuration(withMap, timedId3), "start time is not subtracted");
+      ProbeResult fragment = new ProbeResult("mov,mp4", 4.03, 2.02, List.of(), 2.005, null);
+      assertEquals(2.005, SegmentChecker.mediaDuration(withMap, fragment), 1e-9);
+      assertEquals(0.0, SegmentChecker.mediaDuration(plain, new ProbeResult("x", 2.0, null, List.of(), 0.0, null)));
+      assertEquals(6.08, SegmentChecker.mediaDuration(plain, new ProbeResult("aac", null, null, List.of(), 6.08, null)),
+          "used even when the container reports no duration");
+    }
+
+    @Test
+    void withoutPacketTimingTheContainerDurationIsUsed() {
+      MediaSegment withMap = mapped.segments().get(0);
+      MediaSegment plain = parse("#EXTM3U", "#EXTINF:2,", "a.ts").segments().get(0);
+      ProbeResult fragment = new ProbeResult("mov,mp4", 4.03, 2.02, List.of(), null, 0.5);
+      assertEquals(2.01, SegmentChecker.mediaDuration(withMap, fragment), 1e-9);
+      assertEquals(4.03, SegmentChecker.mediaDuration(plain, fragment), 1e-9);
+      assertNull(SegmentChecker.mediaDuration(plain, new ProbeResult("x", null, null, List.of(), null, null)));
+    }
   }
 
   // ------------------------------------------------------------------ encryption (§5.2)
@@ -539,6 +570,19 @@ class SegmentCheckerTest {
       assertTrue(f.calls().isEmpty());
       assertEquals(2, r.segments().size());
       assertTrue(r.segments().stream().allMatch(SegmentReport::encrypted));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SAMPLE-AES-CTR", "AES-256-GCM"})
+    void rfc8216bisMethodsAreSkippedWithoutDownloading(String method) {
+      Playlist p = parse("#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:2",
+          "#EXT-X-KEY:METHOD=" + method + ",URI=\"k.bin\"", "#EXTINF:2,", "a.ts");
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "a.ts", SEG0, null);
+      SegmentChecker.Result r = check(f, p, null, 1);
+      Finding e = single(r.findings(), "SEGMENT_ENCRYPTED");
+      assertTrue(e.message().contains(method), e.message());
+      assertTrue(f.calls().isEmpty(), "no AES-128-CBC attempt on " + method + ": " + f.calledUris());
+      assertTrue(r.segments().get(0).encrypted());
     }
 
     @Test
@@ -717,6 +761,176 @@ class SegmentCheckerTest {
           "a segment that starts with a key frame stays clean");
     }
 
+    @Test
+    void tsFixtureReportsPacketDurationCloseToExtinf() throws Exception {
+      assumeFfprobe();
+      SegmentChecker.Result r = realCheck("media/valid-media.m3u8", null);
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      ProbeResult probe = r.segments().get(0).probe();
+      assertEquals(2.0, probe.mediaDuration(), 0.05);
+      assertTrue(Math.abs(probe.avOffset()) < 0.1, "audio and video start together: " + probe.avOffset());
+    }
+
+    @Test
+    void fragmentedMp4ReportsPacketDurationCloseToExtinf() throws Exception {
+      assumeFfprobe();
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      Playlist p = disk("fmp4/index.m3u8");
+      SegmentChecker.Result r = new SegmentChecker(files, FfprobeSupport.ffprobe()).check(p, null, 2);
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      for (int i = 0; i < 2; i++) {
+        ProbeResult probe = r.segments().get(i).probe();
+        assertEquals(2.0, probe.mediaDuration(), 0.05, "segment " + i);
+        assertEquals(probe.mediaDuration(), SegmentChecker.mediaDuration(p.segments().get(i), probe), "segment " + i);
+        assertTrue(Math.abs(probe.avOffset()) < 0.1, "segment " + i + ": " + probe.avOffset());
+      }
+    }
+
+    /** media/packed-audio.aac lasts 6.084 s; ffprobe's container duration for it is a bitrate estimate. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void packedAudioMatchingItsExtinfIsClean(boolean byteRange) throws Exception {
+      assumeFfprobe();
+      long size = Files.size(Fixtures.path("media/packed-audio.aac"));
+      Playlist p = byteRange
+          ? PlaylistParser.parse(Fixtures.lines("#EXTM3U", "#EXT-X-VERSION:4", "#EXT-X-TARGETDURATION:6",
+              "#EXT-X-BYTERANGE:" + size + "@0", "#EXTINF:6.084,", "packed-audio.aac", "#EXT-X-ENDLIST"),
+              Fixtures.uri("media/packed-audio.m3u8"))
+          : disk("media/packed-audio.m3u8");
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      SegmentChecker.Result r = new SegmentChecker(files, FfprobeSupport.ffprobe())
+          .check(p, variant("BANDWIDTH=64000,CODECS=\"mp4a.40.2\""), 1);
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      ProbeResult probe = r.segments().get(0).probe();
+      assertEquals(6.084, probe.mediaDuration(), 0.01);
+      assertEquals(probe.mediaDuration(), SegmentChecker.mediaDuration(p.segments().get(0), probe));
+      assertNull(probe.avOffset());
+    }
+
+    @Test
+    void packedAudioWithAWrongExtinfIsMeasuredFromPackets(@TempDir Path dir)
+        throws Exception {
+      assumeFfprobe();
+      Files.copy(Fixtures.path("media/packed-audio.aac"), dir.resolve("packed-audio.aac"));
+      Path list = Files.writeString(dir.resolve("short.m3u8"), Fixtures.lines("#EXTM3U",
+          "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:3", "#EXTINF:3.0,", "packed-audio.aac", "#EXT-X-ENDLIST"));
+      HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
+      Playlist p = PlaylistParser.parse(Files.readString(list), list.toUri());
+      Finding f = single(new SegmentChecker(files, FfprobeSupport.ffprobe()).check(p, null, 1).findings(),
+          "SEGMENT_DURATION_MISMATCH");
+      assertEquals("EXTINF says 3.000s but the media lasts 6.084s.", f.message());
+    }
+
+  }
+
+  // ------------------------------------------------------------------ packet timing (fake ffprobe)
+
+  /** check() with an ffprobe stand-in that prints canned JSON, for packet-timing findings. */
+  @Nested
+  @DisabledOnOs(OS.WINDOWS)
+  class PacketTiming {
+
+    @TempDir
+    Path dir;
+
+    private final Playlist two = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", "a.ts");
+
+    private String t(double seconds) {
+      return String.format(Locale.ROOT, "%.6f", seconds);
+    }
+
+    private String pkt(int stream, double time, double duration) {
+      return "{\"stream_index\":" + stream + ",\"pts_time\":\"" + t(time) + "\",\"dts_time\":\"" + t(time)
+          + "\",\"duration_time\":\"" + t(duration) + "\"}";
+    }
+
+    /** Video (stream 0) and audio (stream 1), each two packets spanning {@code span} seconds. */
+    private String av(double videoStart, double audioStart, double span, String formatDuration) {
+      return "{\"format\":{\"format_name\":\"mpegts\",\"duration\":\"" + formatDuration + "\"},"
+          + "\"streams\":[{\"index\":0,\"codec_type\":\"video\",\"codec_name\":\"h264\",\"width\":160,\"height\":90},"
+          + "{\"index\":1,\"codec_type\":\"audio\",\"codec_name\":\"aac\"},"
+          + "{\"index\":2,\"codec_type\":\"data\",\"codec_name\":\"timed_id3\"}],"
+          + "\"packets\":[" + pkt(0, videoStart, span / 2) + "," + pkt(1, audioStart, span / 2) + ","
+          + pkt(2, videoStart, 0) + "," + pkt(0, videoStart + span / 2, span / 2) + ","
+          + pkt(1, audioStart + span / 2, span / 2) + "," + pkt(2, videoStart + 4900, 0) + "]}";
+    }
+
+    private Ffprobe fake(String json) throws Exception {
+      String name = "probe-" + Integer.toHexString(json.hashCode());
+      Path out = Files.writeString(dir.resolve(name + ".json"), json);
+      Path exe = dir.resolve(name);
+      Files.writeString(exe, "#!/bin/sh\ncat '" + out + "'\n");
+      assertTrue(exe.toFile().setExecutable(true));
+      return new Ffprobe(exe.toString(), Duration.ofSeconds(10));
+    }
+
+    private SegmentChecker.Result run(String json, Variant v) throws Exception {
+      return new SegmentChecker(new MapFetcher().ok(DIR + "a.ts", SEG0, "video/mp2t"), fake(json)).check(two, v, 1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1.5, 1.500s after", "-1.25, 1.250s before", "1.001, 1.001s after", "-3.0, 3.000s before"})
+    void audioStartingMoreThanASecondFromTheVideoIsWarned(double offset, String text) throws Exception {
+      SegmentChecker.Result r = run(av(10.0, 10.0 + offset, 2.0, "2.0"), null);
+      assertEquals(List.of("AV_START_OFFSET"), codes(r.findings()), describe(r.findings()));
+      Finding f = r.findings().get(0);
+      assertEquals(Severity.WARNING, f.severity());
+      assertEquals("Audio starts " + text + " video in this segment; players may stall at the gap or play out of "
+          + "sync.", f.message());
+      assertEquals(DIR + "a.ts", f.source());
+      assertNull(f.reference());
+      assertNull(f.line());
+      assertEquals(offset, r.segments().get(0).probe().avOffset(), 1e-6);
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {1.0, -1.0, 0.999, -0.999, 0.0, -0.021333})
+    void offsetsUpToOneSecondAreNotWarned(double offset) throws Exception {
+      SegmentChecker.Result r = run(av(10.0, 10.0 + offset, 2.0, "2.0"), null);
+      assertTrue(r.findings().isEmpty(), offset + " " + describe(r.findings()));
+    }
+
+    @Test
+    void offsetIsWarnedAlongsideVariantChecks() throws Exception {
+      SegmentChecker.Result r = run(av(10.0, 12.0, 2.0, "2.0"),
+          variant("BANDWIDTH=2000000,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=1280x720"));
+      assertEquals(List.of("AV_START_OFFSET", "RESOLUTION_MISMATCH"), codes(r.findings()), describe(r.findings()));
+    }
+
+    @Test
+    void noOffsetWithoutBothAudioAndVideo() throws Exception {
+      String audioOnly = "{\"format\":{\"format_name\":\"aac\",\"duration\":\"2.0\"},"
+          + "\"streams\":[{\"index\":0,\"codec_type\":\"audio\",\"codec_name\":\"aac\"}],"
+          + "\"packets\":[" + pkt(0, 50.0, 1.0) + "," + pkt(0, 51.0, 1.0) + "]}";
+      SegmentChecker.Result r = run(audioOnly, null);
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      assertNull(r.segments().get(0).probe().avOffset());
+    }
+
+    @Test
+    void timedId3ContainerDurationDoesNotCauseADurationMismatch() throws Exception {
+      SegmentChecker.Result r = run(av(10.0, 10.0, 2.0, "4910.000000"), null);
+      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      ProbeResult probe = r.segments().get(0).probe();
+      assertEquals(4910.0, probe.duration());
+      assertEquals(2.0, probe.mediaDuration(), 1e-6);
+    }
+
+    @Test
+    void durationMismatchIsMeasuredFromPackets() throws Exception {
+      SegmentChecker.Result r = run(av(10.0, 10.0, 6.0, "2.000000"), null);
+      Finding f = single(r.findings(), "SEGMENT_DURATION_MISMATCH");
+      assertEquals("EXTINF says 2.000s but the media lasts 6.000s.", f.message());
+    }
+
+    @Test
+    void withoutPacketsTheContainerDurationIsStillChecked() throws Exception {
+      String noPackets = "{\"format\":{\"format_name\":\"mpegts\",\"duration\":\"6.0\"},"
+          + "\"streams\":[{\"index\":0,\"codec_type\":\"video\",\"codec_name\":\"h264\"}]}";
+      SegmentChecker.Result r = run(noPackets, null);
+      assertEquals("EXTINF says 2.000s but the media lasts 6.000s.",
+          single(r.findings(), "SEGMENT_DURATION_MISMATCH").message());
+    }
   }
 
   static Playlist disk(String resource) {

@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. This list is generated from the source; messages are abbreviated (`…` marks text filled in at run time).
 
-163 checks in total.
+165 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -42,7 +42,8 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `IFRAME_URI_MISSING` | ERROR | RFC 8216 §4.3.4.3 | EXT-X-I-FRAME-STREAM-INF requires URI. |
 | `INVALID_URI` | ERROR | RFC 8216 §4.1 | Not a valid URI (characters such as spaces must be percent-encoded). |
 | `KEY_INVALID_IV` | ERROR | RFC 8216 §4.3.2.4 | IV must be a 128-bit hexadecimal-sequence (0x + 32 hex digits). |
-| `KEY_INVALID_METHOD` | ERROR | RFC 8216 §4.3.2.4 | METHOD must be NONE, AES-128 or SAMPLE-AES, got ' … '. |
+| `KEY_INVALID_METHOD` | ERROR | RFC 8216 §4.3.2.4 | METHOD must be NONE, AES-128 or SAMPLE-AES (or SAMPLE-AES-CTR or AES-256-GCM from RFC 8216bis), got ' … '. |
+| `KEY_IV_NOT_ALLOWED` | ERROR | RFC 8216bis, EXT-X-KEY | EXT-X-KEY / EXT-X-SESSION-KEY with METHOD SAMPLE-AES-CTR or AES-256-GCM must not have an IV attribute. |
 | `KEY_MISSING_METHOD` | ERROR | RFC 8216 §4.3.2.4 | EXT-X-KEY / EXT-X-SESSION-KEY requires METHOD. |
 | `KEY_MISSING_URI` | ERROR | RFC 8216 §4.3.2.4 | EXT-X-KEY with METHOD AES-128 or SAMPLE-AES requires URI. |
 | `KEY_NONE_WITH_ATTRIBUTES` | ERROR | RFC 8216 §4.3.2.4 | When METHOD is NONE, no other attributes may be present. |
@@ -149,6 +150,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 
 | Code | Severity | Reference | Message |
 |---|---|---|---|
+| `AV_START_OFFSET` | WARNING |  | Audio starts … s after / before video in this segment; players may stall at the gap or play out of sync. |
 | `BANDWIDTH_EXCEEDED` | WARNING | RFC 8216 §4.3.4.2 | Segment bitrate … kbit/s is more than 10% above the variant's BANDWIDTH … kbit/s; BANDWIDTH must be … the peak segment bitrate. |
 | `BYTERANGE_IGNORED` | WARNING | RFC 8216 §4.3.2.2 | Server ignored the Range request (returned … the whole resource with HTTP 200); byte-range playlists need servers that honour Range. |
 | `CODECS_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Segment contains … but the variant's CODECS ( … , |
