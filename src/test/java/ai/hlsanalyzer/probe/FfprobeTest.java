@@ -320,6 +320,18 @@ class FfprobeTest {
     }
 
     @Test
+    void packetsStoppedByTheCapGiveNoDuration() throws Exception {
+      List<String> packets = all(run(0, 10.0, 0.5, 2), run(1, 10.25, 0.5, 2));
+      ProbeResult capped = Ffprobe.parse("{\"streams\":[" + VIDEO0 + "," + AUDIO1 + "],\"format\":{\"duration\":"
+          + "\"6.0\"},\"packets\":[" + String.join(",", packets) + "]}", 4);
+      assertNull(capped.mediaDuration(), "the packets end part-way through, so the container duration is used");
+      assertEquals(0.25, capped.avOffset(), 1e-6, "the first packets are still there");
+      ProbeResult underCap = Ffprobe.parse("{\"streams\":[" + VIDEO0 + "," + AUDIO1 + "],\"packets\":["
+          + String.join(",", packets) + "]}", 5);
+      assertEquals(1.0, underCap.mediaDuration(), 1e-6);
+    }
+
+    @Test
     void reorderedPtsFromBeforeTheWrapIsNotShiftedTwice() throws Exception {
       // PTS-only video: after the wrap, a reordered frame from just before it arrives.
       ProbeResult r = probe(VIDEO0, "", List.of(
@@ -415,6 +427,21 @@ class FfprobeTest {
       assertEquals(4910.0, r.duration());
       assertEquals(2.0, r.mediaDuration(), 1e-9, "the longest single stream, not the union of streams");
       assertEquals(1.25, r.avOffset(), 1e-9);
+      int intervals = passed.indexOf("-read_intervals");
+      assertTrue(intervals >= 0, "packets are capped: " + passed);
+      assertEquals("%+#" + Ffprobe.MAX_PACKETS, passed.get(intervals + 1));
+    }
+
+    @Test
+    void oversizedOutputIsNotParsed() throws Exception {
+      Path exe = script("ffprobe-flood", "i=0\nwhile [ $i -lt 50 ]; do echo '0123456789012345678901234567890123456789'; "
+          + "i=$((i+1)); done");
+      Ffprobe.ProbeException e = assertThrows(Ffprobe.ProbeException.class,
+          () -> new Ffprobe(exe.toString(), Duration.ofSeconds(10), 1024).probe(media()));
+      assertTrue(e.getMessage().startsWith("ffprobe output is larger than"), e.getMessage());
+      Path small = script("ffprobe-small", "echo '{\"format\":{\"duration\":\"2.0\"},\"streams\":[]}'");
+      assertEquals(2.0, new Ffprobe(small.toString(), Duration.ofSeconds(10), 1024).probe(media()).duration(),
+          "output under the limit is parsed");
     }
 
     @Test

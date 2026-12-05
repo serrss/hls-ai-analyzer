@@ -27,12 +27,26 @@ public final class Ffprobe {
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
+  /**
+   * Packets read per segment for timing. Real segments have a few thousand; a crafted one made of
+   * tiny packets could have millions, and ffprobe would print a line for each.
+   */
+  static final int MAX_PACKETS = 50_000;
+  /** ffprobe output above this size is not parsed (about 10x what MAX_PACKETS produces). */
+  static final long MAX_OUTPUT_BYTES = 64L * 1024 * 1024;
+
   private final String executable;
   private final Duration timeout;
+  private final long maxOutputBytes;
 
   public Ffprobe(String executable, Duration timeout) {
+    this(executable, timeout, MAX_OUTPUT_BYTES);
+  }
+
+  Ffprobe(String executable, Duration timeout, long maxOutputBytes) {
     this.executable = executable;
     this.timeout = timeout;
+    this.maxOutputBytes = maxOutputBytes;
   }
 
   /** True when {@code executable -version} runs successfully. */
@@ -62,6 +76,7 @@ public final class Ffprobe {
       // Packet timing gives the real media duration: the container duration is a bitrate estimate
       // for raw audio and, in MPEG-TS, also spans data streams such as timed ID3.
       Process p = new ProcessBuilder(executable, "-v", "error", "-show_format", "-show_streams",
+          "-read_intervals", "%+#" + MAX_PACKETS,
           "-show_entries", "packet=stream_index,pts_time,dts_time,duration_time",
           "-print_format", "json", file.toAbsolutePath().toString())
           .redirectOutput(out.toFile())
@@ -75,6 +90,9 @@ public final class Ffprobe {
       if (p.exitValue() != 0) {
         throw new ProbeException("ffprobe exited with " + p.exitValue()
             + (stderr.isEmpty() ? "" : ": " + firstLine(stderr)), null);
+      }
+      if (Files.size(out) > maxOutputBytes) {
+        throw new ProbeException("ffprobe output is larger than " + maxOutputBytes / (1024 * 1024) + " MB", null);
       }
       return parse(Files.readString(out, StandardCharsets.UTF_8));
     } catch (IOException e) {
@@ -129,6 +147,14 @@ public final class Ffprobe {
   }
 
   static ProbeResult parse(String json) throws ProbeException {
+    return parse(json, MAX_PACKETS);
+  }
+
+  /**
+   * @param maxPackets the packet cap ffprobe was run with; reaching it means the packets stop
+   *                   part-way through the segment, so they can't give its duration
+   */
+  static ProbeResult parse(String json, int maxPackets) throws ProbeException {
     try {
       JsonNode root = JSON.readTree(json);
       JsonNode format = root.path("format");
@@ -145,8 +171,9 @@ public final class Ffprobe {
         }
       }
       Map<Integer, Span> spans = spans(root.path("packets"), typeByIndex);
+      boolean truncated = root.path("packets").size() >= maxPackets;
       // A span of zero (one packet without a duration) says nothing about the length.
-      Double mediaDuration = spans.values().stream().map(Span::length).filter(l -> l > 0)
+      Double mediaDuration = truncated ? null : spans.values().stream().map(Span::length).filter(l -> l > 0)
           .max(Double::compare).orElse(null);
       return new ProbeResult(text(format, "format_name"), decimal(format, "duration"),
           decimal(format, "start_time"), List.copyOf(streams), mediaDuration, avOffset(spans.values()));
