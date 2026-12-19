@@ -22,6 +22,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 - **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, WebVTT headers and `X-TIMESTAMP-MAP` (§3.5). **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Live streams** (`--watch`): segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls. Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
+- **Interstitials** (ads and other content that `EXT-X-DATERANGE` inserts, RFC 8216bis draft): the tag's attributes, the schedule, and the same breaks in every variant. The asset list is requested from the ad server and the playlist of each asset is loaded and checked like any other: it must be complete and as long as declared.
 - **Security**: content and keys delivered over plain `http` or redirected to it, decryption keys anyone can download or that caches may keep, expired tokens the CDN still accepts, signed URLs that live too long, secrets and internal hosts in playlists, `file:` and `concat:` URIs, variants left unencrypted, TLS certificates about to expire. The checks are passive: they only look at what the analysis fetches anyway.
 
 Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the RFC section. See [docs/CHECKS.md](docs/CHECKS.md) for the full list.
@@ -78,7 +79,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.6.1  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.7.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -113,12 +114,13 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
 | `--list-checks` | List every check and exit. |
 | `--explain CODE` | Describe one check and exit. |
-| `--redact` | Replace tokens, signatures and passwords in URLs with `REDACTED` in every report. |
+| `--redact` | Replace tokens, signatures and passwords in URLs with `REDACTED` in every report. They are recognized by their names and formats, so a token that is just a part of the path stays. |
 | `--no-ai` | Skip the AI review; deterministic checks only. |
 | `--ai-provider NAME` | Who does the AI review: `openai`, `anthropic` (Claude), `gemini` or `ollama` (local). Default: the first with an API key. |
 | `--model MODEL` | Model for the AI review (defaults [below](#configuration)). |
 | `--variants all\|first\|none` | Which media playlists of a master playlist to check (default `all`). |
 | `--segments N` | Segments to download and probe per media playlist; `0` disables (default `1`). |
+| `--interstitials N` | Interstitials (scheduled ads) to load; the first N of a recording, the last N of a live playlist. This sends requests to the ad server; `0` sends none (default `3`). |
 | `--sample first\|spread` | Probe the first N segments, or N spread from first to last (default `first`). |
 | `-j, --jobs N` | Media playlists to check in parallel, 1–32 (default `4`). |
 | `--watch DURATION` | Also watch a live playlist for e.g. `90s` or `5m`. |
@@ -143,7 +145,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.6.1
+- uses: serrss/hls-ai-analyzer@v0.7.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -204,7 +206,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.6.1
+- uses: serrss/hls-ai-analyzer@v0.7.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"

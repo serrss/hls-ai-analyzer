@@ -13,6 +13,7 @@ import ai.hlsanalyzer.playlist.Variant;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.security.SecurityValidator;
+import ai.hlsanalyzer.validate.DateRangeRules;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.PlaylistValidator;
 import ai.hlsanalyzer.validate.Severity;
@@ -88,12 +89,13 @@ public final class Analyzer {
       masterIndependent = root.has("EXT-X-INDEPENDENT-SEGMENTS");
       masterVariables = root.variables();
       reports.add(summary("master", root, null, List.of(), null));
-      analyzeMaster(root, findings, reports, excerpts, notes);
+      checkInterstitials(analyzeMaster(root, findings, reports, excerpts, notes), findings, reports, notes);
     } else {
       masterIndependent = false;
       SegmentChecker.Result seg = probe(root, null);
       findings.addAll(seg.findings());
       reports.add(summary("media", root, null, seg.segments(), null));
+      checkInterstitials(List.of(root), findings, reports, notes);
     }
 
     if (options.segmentsPerPlaylist() > 0 && !segments.canProbe()) {
@@ -154,8 +156,24 @@ public final class Analyzer {
   /** Far more than real streams have. Without a limit, a playlist could make the analyzer flood a server. */
   static final int MAX_PLAYLISTS = 500;
 
-  private void analyzeMaster(Playlist master, List<Finding> findings, List<PlaylistReport> reports,
-                             Map<String, String> excerpts, List<String> notes) {
+  private void checkInterstitials(List<Playlist> playlists, List<Finding> findings, List<PlaylistReport> reports,
+                                  List<String> notes) {
+    if (options.interstitials() == 0) {
+      return;
+    }
+    InterstitialChecker checker = new InterstitialChecker(fetcher, progress);
+    int found = checker.check(playlists, options.interstitials());
+    findings.addAll(checker.findings());
+    reports.addAll(checker.reports());
+    if (found > options.interstitials()) {
+      notes.add(found + " different interstitials are scheduled. " + options.interstitials() + " of them were loaded "
+          + "(--interstitials N loads more).");
+    }
+  }
+
+  /** Returns the variants' media playlists. */
+  private List<Playlist> analyzeMaster(Playlist master, List<Finding> findings, List<PlaylistReport> reports,
+                                       Map<String, String> excerpts, List<String> notes) {
     // Collect the media playlists to visit, de-duplicated by URI, keeping the first role/label seen.
     Map<URI, Target> targets = new LinkedHashMap<>();
     List<Variant> variants = master.variants();
@@ -231,6 +249,7 @@ public final class Analyzer {
       }
     }
     crossCheckVariants(fetchedVariants, masterSource, findings);
+    return fetchedVariants;
   }
 
   /** A media playlist referenced by the master playlist. */
@@ -322,6 +341,7 @@ public final class Analyzer {
       return;
     }
     findings.addAll(SecurityValidator.variants(variants, masterSource));
+    findings.addAll(DateRangeRules.variants(variants, masterSource));
     long live = variants.stream().filter(Playlist::isLive).count();
     if (live > 0 && live < variants.size()) {
       findings.add(new Finding(Severity.WARNING, "VARIANTS_LIVE_MISMATCH", live + " of " + variants.size()
@@ -385,7 +405,7 @@ public final class Analyzer {
     }
   }
 
-  private static PlaylistReport summary(String role, Playlist p, String label,
+  static PlaylistReport summary(String role, Playlist p, String label,
                                         List<ai.hlsanalyzer.probe.SegmentReport> segs, String error) {
     boolean media = p.isMedia();
     return new PlaylistReport(role, p.uri() == null ? null : p.uri().toString(), label,

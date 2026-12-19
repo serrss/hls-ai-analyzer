@@ -1,0 +1,384 @@
+package ai.hlsanalyzer.validate;
+
+import ai.hlsanalyzer.playlist.AttributeList;
+import ai.hlsanalyzer.playlist.DateRange;
+import ai.hlsanalyzer.playlist.MediaSegment;
+import ai.hlsanalyzer.playlist.Playlist;
+import ai.hlsanalyzer.playlist.Uris;
+import ai.hlsanalyzer.security.Secrets;
+import java.net.URI;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** Checks of EXT-X-DATERANGE and of the interstitials (ads and other inserted content) it can schedule. */
+public final class DateRangeRules {
+
+  private static final String RFC = "RFC 8216 §4.3.2.7";
+  private static final String BIS = "RFC 8216bis, EXT-X-DATERANGE";
+  public static final String APPENDIX = "RFC 8216bis, Appendix D";
+
+  private static final Pattern DECIMAL_INTEGER = Pattern.compile("\\d{1,20}");
+  private static final Pattern DECIMAL_FLOAT = Pattern.compile("\\d+(\\.\\d+)?");
+  private static final Pattern SIGNED_FLOAT = Pattern.compile("-?\\d+(\\.\\d+)?");
+  private static final Pattern LABEL_ID = Pattern.compile("[A-Za-z_\\-]+");
+  /** Dates usually have milliseconds and durations sometimes fewer digits. */
+  private static final double ROUNDING = 0.1;
+  /** How much of a value a message quotes. */
+  private static final int MAX_QUOTED = 80;
+
+  private final Playlist p;
+  private final String source;
+  private final List<Finding> out = new ArrayList<>();
+
+  private DateRangeRules(Playlist p, String source) {
+    this.p = p;
+    this.source = source;
+  }
+
+  static List<Finding> check(Playlist p, String source) {
+    DateRangeRules rules = new DateRangeRules(p, source);
+    rules.run();
+    return rules.out;
+  }
+
+  private void run() {
+    List<DateRange> ranges = DateRange.of(p);
+    if (ranges.isEmpty()) {
+      return;
+    }
+    if (!p.has("EXT-X-PROGRAM-DATE-TIME")) {
+      add(Severity.ERROR, "DATERANGE_WITHOUT_PROGRAM_DATE_TIME", "A playlist with EXT-X-DATERANGE must also "
+          + "contain at least one EXT-X-PROGRAM-DATE-TIME.", ranges.get(0).line(), RFC);
+    }
+    ranges.forEach(this::checkRange);
+    List<DateRange> interstitials = ranges.stream().filter(DateRange::isInterstitial).toList();
+    if (!interstitials.isEmpty()) {
+      interstitials.forEach(this::checkInterstitial);
+      checkSchedule(interstitials);
+    }
+  }
+
+  // ---------------------------------------------------------------- every date range
+
+  private void checkRange(DateRange r) {
+    int line = r.line();
+    if (r.id() == null) {
+      add(Severity.ERROR, "DATERANGE_MISSING_ID", "EXT-X-DATERANGE requires ID.", line, RFC);
+    }
+    if (!r.has("START-DATE")) {
+      add(Severity.ERROR, "DATERANGE_MISSING_START_DATE", "EXT-X-DATERANGE requires START-DATE.", line, RFC);
+    }
+    if (!r.conflicts().isEmpty()) { // one finding, however many attributes a hostile tag has
+      String name = r.conflicts().keySet().iterator().next();
+      int more = r.conflicts().size() - 1;
+      add(Severity.ERROR, "DATERANGE_CONFLICTING_ATTRIBUTE", shorten(name) + (more > 0 ? " and " + more
+          + " more attribute(s) differ" : " differs") + " from an earlier tag with the same ID, \"" + shorten(r.id())
+          + "\". Tags with the same ID describe the same date range, so their values must not change.",
+          r.conflicts().get(name), RFC);
+    }
+    for (String name : List.of("START-DATE", "END-DATE")) {
+      String value = r.get(name);
+      if (value != null && PlaylistValidator.parseDateTime(value) == null) {
+        add(Severity.WARNING, "DATERANGE_INVALID_DATE", name + " '" + shorten(value)
+            + "' is not an ISO 8601 date-time with a time zone.", line, RFC);
+      }
+    }
+    for (String name : List.of("DURATION", "PLANNED-DURATION")) {
+      String value = r.get(name);
+      if (value != null && !DECIMAL_FLOAT.matcher(value).matches()) {
+        add(Severity.ERROR, "DATERANGE_INVALID_DURATION", name + " must be a non-negative decimal number.", line, RFC);
+      }
+    }
+    OffsetDateTime start = PlaylistValidator.parseDateTime(r.get("START-DATE"));
+    OffsetDateTime end = PlaylistValidator.parseDateTime(r.get("END-DATE"));
+    Double duration = seconds(r.get("DURATION"));
+    if (start != null && end != null && end.isBefore(start)) {
+      add(Severity.ERROR, "DATERANGE_END_BEFORE_START", "END-DATE is before START-DATE.", line, RFC);
+    } else if (start != null && end != null && duration != null
+        && Math.abs(epoch(end) - epoch(start) - duration) > ROUNDING) {
+      add(Severity.ERROR, "DATERANGE_END_MISMATCH", String.format("END-DATE is %.3fs after START-DATE, but DURATION is "
+          + "%.3fs. They must agree.", epoch(end) - epoch(start), duration), line, RFC);
+    }
+    if ("YES".equals(r.get("END-ON-NEXT"))) {
+      if (!r.has("CLASS")) {
+        add(Severity.ERROR, "DATERANGE_END_ON_NEXT_WITHOUT_CLASS", "END-ON-NEXT=YES requires a CLASS attribute.", line,
+            RFC);
+      }
+      if (r.has("DURATION") || r.has("END-DATE")) {
+        add(Severity.ERROR, "DATERANGE_END_ON_NEXT_WITH_END", "END-ON-NEXT=YES says that the range ends where the next "
+            + "one starts, so it must not have a DURATION or END-DATE.", line, RFC);
+      }
+    }
+    List<String> cue = r.list("CUE");
+    if (cue.contains("PRE") && cue.contains("POST")) {
+      add(Severity.ERROR, "DATERANGE_INVALID_CUE", "CUE must not contain both PRE and POST.", line, BIS);
+    }
+    checkItems(r, "CUE", Set.of("PRE", "POST", "ONCE"), "DATERANGE_INVALID_CUE", BIS);
+  }
+
+  /** An enumerated-string-list. Players ignore items they don't know, so the intended effect is lost. */
+  private void checkItems(DateRange r, String name, Set<String> known, String code, String reference) {
+    if (!r.has(name)) {
+      return;
+    }
+    if (!r.isQuoted(name)) {
+      add(Severity.ERROR, code, name + " must be a quoted-string.", r.line(), reference);
+    }
+    List<String> unknown = r.list(name).stream().filter(v -> !known.contains(v)).toList();
+    if (!unknown.isEmpty()) {
+      add(Severity.WARNING, code, name + " contains '" + shorten(unknown.get(0)) + "', which players ignore. Known are "
+          + String.join(", ", known.stream().sorted().toList()) + ".", r.line(), reference);
+    }
+  }
+
+  // ---------------------------------------------------------------- interstitials
+
+  private void checkInterstitial(DateRange r) {
+    int line = r.line();
+    boolean uri = r.has("X-ASSET-URI");
+    boolean list = r.has("X-ASSET-LIST");
+    if (uri == list) {
+      add(Severity.ERROR, "INTERSTITIAL_ASSET_MISSING", uri
+          ? "An interstitial must not have both X-ASSET-URI and X-ASSET-LIST. Players can't tell which one to play."
+          : "An interstitial needs X-ASSET-URI or X-ASSET-LIST. Without one, there is nothing to play.", line, APPENDIX);
+    }
+    for (String name : List.of("X-ASSET-URI", "X-ASSET-LIST")) {
+      String value = r.get(name);
+      if (value != null && !r.isQuoted(name)) {
+        invalid(name + " must be a quoted-string.", line);
+      } else if (value != null && !hasUnknownVariable(value) && Uris.resolve(p.uri(), value) == null) {
+        invalid(name + " is not a valid URI.", line);
+      } else if (name.equals("X-ASSET-URI") && isRelative(value)) {
+        invalid("X-ASSET-URI must be an absolute URI. Only X-ASSET-LIST may be relative to the playlist.", line);
+      }
+    }
+    checkNumber(r, "X-RESUME-OFFSET", SIGNED_FLOAT, "a number of seconds");
+    checkNumber(r, "X-PLAYOUT-LIMIT", DECIMAL_FLOAT, "a non-negative number of seconds");
+    checkNumber(r, "X-SKIP-CONTROL-OFFSET", DECIMAL_INTEGER, "a whole number of seconds");
+    checkNumber(r, "X-SKIP-CONTROL-DURATION", DECIMAL_INTEGER, "a whole number of seconds");
+    String label = r.get("X-SKIP-CONTROL-LABEL-ID");
+    if (label != null && (!r.isQuoted("X-SKIP-CONTROL-LABEL-ID") || !isLabel(label))) {
+      invalid("X-SKIP-CONTROL-LABEL-ID must be a quoted-string of letters, '-' and '_'.", line);
+    }
+    checkItems(r, "X-SNAP", Set.of("OUT", "IN"), "INTERSTITIAL_INVALID_ATTRIBUTE", APPENDIX);
+    checkItems(r, "X-RESTRICT", Set.of("SKIP", "JUMP"), "INTERSTITIAL_INVALID_ATTRIBUTE", APPENDIX);
+    checkChoice(r, "X-CONTENT-MAY-VARY", "YES", "NO");
+    checkChoice(r, "X-TIMELINE-OCCUPIES", "POINT", "RANGE");
+    checkChoice(r, "X-TIMELINE-STYLE", "HIGHLIGHT", "PRIMARY");
+  }
+
+  /** One of two values, not a list. Players treat any other as if the attribute were missing. */
+  private void checkChoice(DateRange r, String name, String one, String other) {
+    String value = r.get(name);
+    if (value != null && !r.isQuoted(name)) {
+      invalid(name + " must be a quoted-string.", r.line());
+    }
+    if (value != null && !value.equals(one) && !value.equals(other)) {
+      add(Severity.WARNING, "INTERSTITIAL_INVALID_ATTRIBUTE", name + " is '" + shorten(value) + "', which players ignore. It "
+          + "can be " + one + " or " + other + ".", r.line(), APPENDIX);
+    }
+  }
+
+  /** True when a variable that is reported elsewhere keeps the value from being complete. */
+  private boolean hasUnknownVariable(String value) {
+    return java.util.stream.Stream.of(p.undefinedVariables(), p.unavailableVariables())
+        .flatMap(m -> m.keySet().stream()).anyMatch(name -> value.contains("{$" + name + "}"));
+  }
+
+  /** True for the text of a skip button's label: a key that the app translates. */
+  public static boolean isLabel(String value) {
+    return LABEL_ID.matcher(value).matches();
+  }
+
+  /** True for a relative URI. One that starts with a variable may well be absolute. */
+  private static boolean isRelative(String uri) {
+    if (uri == null || uri.startsWith("{$")) {
+      return false;
+    }
+    URI u = Uris.resolve(null, uri);
+    return u != null && !u.isAbsolute();
+  }
+
+  private void checkNumber(DateRange r, String name, Pattern form, String what) {
+    String value = r.get(name);
+    if (value != null && (r.isQuoted(name) || !form.matcher(value).matches())) {
+      invalid(name + " must be " + what + (r.isQuoted(name) ? ", without quotes." : "."), r.line());
+    }
+  }
+
+  private void invalid(String message, int line) {
+    add(Severity.ERROR, "INTERSTITIAL_INVALID_ATTRIBUTE", message, line, APPENDIX);
+  }
+
+  /**
+   * What a recording does with its interstitials. A live playlist shows only a part of the stream, and so does
+   * one that is left over from a live stream.
+   */
+  private void checkSchedule(List<DateRange> interstitials) {
+    if (p.isLive() || p.mediaSequence() > 0) {
+      return;
+    }
+    List<DateRange> scheduled = interstitials.stream()
+        .filter(r -> !r.list("CUE").contains("PRE") && !r.list("CUE").contains("POST")).toList();
+    double[] covered = covered();
+    if (covered != null) {
+      for (DateRange r : scheduled) {
+        OffsetDateTime start = PlaylistValidator.parseDateTime(r.get("START-DATE"));
+        if (start == null) {
+          continue;
+        }
+        double before = covered[0] - epoch(start);
+        double after = epoch(start) - covered[1];
+        if (Math.max(before, after) > 1) {
+          add(Severity.WARNING, "INTERSTITIAL_OUTSIDE_PLAYLIST", String.format("The interstitial is scheduled %.1fs %s of "
+              + "the content, according to EXT-X-PROGRAM-DATE-TIME, so it is never played there. Use CUE=\"%s\" to play it "
+              + "%s the content.", Math.max(before, after), before > after ? "before the start" : "after the end",
+              before > after ? "PRE" : "POST", before > after ? "before" : "after"), r.line(), APPENDIX);
+        }
+      }
+    }
+    long replacing = scheduled.stream().filter(r -> !r.has("X-RESUME-OFFSET")).count();
+    if (replacing > 0) { // without a line, so that variants that all say the same give one finding
+      add(Severity.INFO, "INTERSTITIAL_REPLACES_CONTENT", replacing + " interstitial(s) have no X-RESUME-OFFSET, so "
+          + "viewers miss as much of the content as the interstitial is long. To insert it without skipping anything, "
+          + "add X-RESUME-OFFSET=0.", null, APPENDIX);
+    }
+  }
+
+  /** The earliest and the latest time of the segments in seconds since 1970, or null without a date. */
+  private double[] covered() {
+    double[] range = null;
+    double clock = Double.NaN;
+    double before = 0;
+    for (MediaSegment s : p.segments()) {
+      OffsetDateTime date = PlaylistValidator.parseDateTime(s.programDateTime());
+      if (date != null) {
+        clock = epoch(date);
+        double start = range == null ? clock - before : clock;
+        range = range == null ? new double[] {start, clock} : new double[] {Math.min(range[0], start), range[1]};
+      }
+      double duration = s.duration() == null ? 0 : s.duration();
+      before += duration;
+      clock += duration;
+      if (range != null) {
+        range[1] = Math.max(range[1], clock);
+      }
+    }
+    return range;
+  }
+
+  // ---------------------------------------------------------------- across variants
+
+  /** RFC 8216bis §6.2.4: every playlist that has date ranges must have the same ones. */
+  public static List<Finding> variants(List<Playlist> variants, String masterSource) {
+    Map<Playlist, Map<String, DateRange>> all = new LinkedHashMap<>();
+    for (Playlist v : variants) {
+      Map<String, DateRange> byId = new LinkedHashMap<>();
+      DateRange.of(v).stream().filter(r -> r.id() != null).forEach(r -> byId.put(r.id(), r));
+      if (!byId.isEmpty()) {
+        all.put(v, byId);
+      }
+    }
+    if (all.size() < 2) {
+      return List.of();
+    }
+    Map<String, DateRange> first = all.values().iterator().next();
+    boolean live = all.keySet().stream().anyMatch(Playlist::isLive);
+    for (Map<String, DateRange> other : all.values()) {
+      String problem = difference(first, other, live);
+      if (problem != null) {
+        return List.of(new Finding(Severity.WARNING, "VARIANT_DATERANGES_DIFFER", "Variant playlists have different date "
+            + "ranges: " + problem + " A player that switches variants may miss an ad or play it twice.", masterSource,
+            null, "RFC 8216bis §6.2.4"));
+      }
+    }
+    return List.of();
+  }
+
+  /** In a live stream, one playlist may already be newer than the other, so only contradictions count. */
+  private static String difference(Map<String, DateRange> a, Map<String, DateRange> b, boolean live) {
+    if (!live && !a.keySet().equals(b.keySet())) {
+      String id = java.util.stream.Stream.concat(a.keySet().stream().filter(i -> !b.containsKey(i)),
+          b.keySet().stream().filter(i -> !a.containsKey(i))).findFirst().orElseThrow();
+      return "\"" + shorten(id) + "\" is not in every one of them.";
+    }
+    for (DateRange x : a.values()) {
+      DateRange y = b.get(x.id());
+      if (y == null) {
+        continue;
+      }
+      for (Map.Entry<String, AttributeList.Value> e : x.attributes().entrySet()) {
+        String other = y.get(e.getKey());
+        if (other == null ? !live : !other.equals(e.getValue().raw())) {
+          return shorten(e.getKey()) + " of \"" + shorten(x.id()) + "\" is not the same in all of them.";
+        }
+      }
+      if (!live && y.attributes().size() > x.attributes().size()) {
+        return "\"" + shorten(x.id()) + "\" has more attributes in some of them.";
+      }
+    }
+    Map<String, List<String>> order = simultaneous(a, b);
+    Map<String, List<String>> other = simultaneous(b, a);
+    for (Map.Entry<String, List<String>> e : order.entrySet()) {
+      if (!e.getValue().equals(other.get(e.getKey()))) {
+        return "Those that start at the same time, such as \"" + shorten(e.getValue().get(0)) + "\", are not in the same "
+            + "order.";
+      }
+    }
+    return null;
+  }
+
+  /** The interstitials that both have, by start date. They are played in the order of their tags. */
+  private static Map<String, List<String>> simultaneous(Map<String, DateRange> a, Map<String, DateRange> b) {
+    Map<String, List<String>> out = new LinkedHashMap<>();
+    for (DateRange r : a.values()) {
+      if (r.isInterstitial() && r.has("START-DATE") && b.containsKey(r.id())) {
+        out.computeIfAbsent(r.get("START-DATE"), k -> new ArrayList<>()).add(r.id());
+      }
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  /** Seconds since 1970. */
+  private static double epoch(OffsetDateTime t) {
+    return t.toEpochSecond() + t.getNano() / 1e9;
+  }
+
+  /** A non-negative number, or null when it's missing, malformed or too large to calculate with. */
+  public static Double seconds(String value) {
+    if (value == null || !DECIMAL_FLOAT.matcher(value).matches()) {
+      return null;
+    }
+    double d = Double.parseDouble(value);
+    return Double.isInfinite(d) ? null : d;
+  }
+
+  /** The seconds from START-DATE to END-DATE, or null when one of them is missing. */
+  public static Double startToEnd(DateRange r) {
+    OffsetDateTime start = PlaylistValidator.parseDateTime(r.get("START-DATE"));
+    OffsetDateTime end = PlaylistValidator.parseDateTime(r.get("END-DATE"));
+    return start == null || end == null ? null : epoch(end) - epoch(start);
+  }
+
+  private static String shorten(String s) {
+    if (s == null || s.length() <= MAX_QUOTED) {
+      return s;
+    }
+    String hidden = Secrets.redact(s); // before the cut: without its end, a credential isn't recognized
+    if (hidden.length() <= MAX_QUOTED) {
+      return hidden;
+    }
+    return hidden.substring(0, Character.isHighSurrogate(hidden.charAt(MAX_QUOTED - 1)) ? MAX_QUOTED - 1 : MAX_QUOTED) + "…";
+  }
+
+  private void add(Severity severity, String code, String message, Integer line, String reference) {
+    out.add(new Finding(severity, code, message, source, line, reference));
+  }
+}

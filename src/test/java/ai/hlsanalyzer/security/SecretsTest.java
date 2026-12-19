@@ -78,6 +78,55 @@ class SecretsTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "https://h.example.com/a?token[]=ab&x=1 | https://h.example.com/a?token[]=REDACTED&x=1",
+        "https://h.example.com/a?token%5B0%5D=ab&x=1 | https://h.example.com/a?token%5B0%5D=REDACTED&x=1",
+        "https://h.example.com/a?p[token]=ab&p[x]=1 | https://h.example.com/a?p[token]=REDACTED&p[x]=1",
+        "https://h.example.com/a?access_key_id=ab&x=1 | https://h.example.com/a?access_key_id=REDACTED&x=1",
+        "https://h.example.com/a?st=ab_c&e=1 | https://h.example.com/a?st=REDACTED&e=1"})
+    void namesWithBracketsAndKeyIds(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    /** A URL inside a URL inside a URL: each level encodes the percent signs again. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "https://h.example.com/p?u=https%253A%252F%252Fo.example.com%252Fa%253Ftoken%253Dab%2526x%253D1 | "
+            + "https://h.example.com/p?u=https%253A%252F%252Fo.example.com%252Fa%253Ftoken%253DREDACTED%2526x%253D1",
+        "https://h.example.com/p?u=https%253A%252F%252Fme%253Apw%2540o.example.com%252Fa | "
+            + "https://h.example.com/p?u=https%253A%252F%252FREDACTED%2540o.example.com%252Fa",
+        "https://h.example.com/p?u=a%3Ftoken%3Dab%2526cd%26x%3D1 | https://h.example.com/p?u=a%3Ftoken%3DREDACTED%26x%3D1"})
+    void encodedMoreThanOnce(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    @Test
+    void everyLevelOfEncoding() {
+      String text = "https://h.example.com/a?access_key_id=ab&x=1";
+      String expected = "https://h.example.com/a?access_key_id=REDACTED&x=1";
+      for (int level = 0; level <= 4; level++) {
+        assertEquals("https://p.example.com/?u=" + expected, Secrets.redact("https://p.example.com/?u=" + text), "level " + level);
+        text = java.net.URLEncoder.encode(text, java.nio.charset.StandardCharsets.UTF_8);
+        expected = java.net.URLEncoder.encode(expected, java.nio.charset.StandardCharsets.UTF_8);
+      }
+    }
+
+    @Test
+    void bracketsAndEncodingTwiceIsTheSameAsOnce() {
+      String[] parts = {"?", "&", "#", "/", "//", "=", "@", "token", "st", "key_id", "x", "[", "]", "%5B", "%5D", "%255B", "%25",
+          "%2526", "%253F", "%253D", "%252F%252F", "%2540", "%3F", "%26", "%3D", "%2F%2F", "%40", "\""};
+      java.util.Random random = new java.util.Random(2);
+      for (int i = 0; i < 100_000; i++) {
+        StringBuilder text = new StringBuilder();
+        for (int n = random.nextInt(2, 12); n > 0; n--) {
+          text.append(parts[random.nextInt(parts.length)]);
+        }
+        String once = Secrets.redact(text.toString());
+        assertEquals(once, Secrets.redact(once), text::toString);
+      }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
         "https://h.example.com/eyJhbGci.eyJzdWIi.c2ln/v/a.m3u8 | https://h.example.com/REDACTED/v/a.m3u8",
         "https://h.example.com/eyJhbGci.key.iv.text.tag/a.m3u8 | https://h.example.com/REDACTED/a.m3u8",
         "https://h.example.com/eyJhbGci..iv.text.tag/a.m3u8 | https://h.example.com/REDACTED/a.m3u8",
@@ -206,9 +255,11 @@ class SecretsTest {
     @ParameterizedTest
     @ValueSource(strings = {"hdnts=", "/hdntl=a~", "hdnts=a=b~", "/hdnts=x=1~hdnts=x=1~", "?token=", ";", "a;", "&sig=x;",
         "%3Ftoken%3D", "%3Ftoken%3Da", "//", "//a", "//a:b", "https://u:p", "VALUE=\"", "VALUE=\"a\",NAME=\"", "=", "~hmac=",
-        "/token=a", "\"token=a", "?a=", "?a=b?", "?token=a?", "eyJ", "eyJa.", ".eyJa", "eyJa.eyJb.", "/eyJa.b.c"})
+        "/token=a", "\"token=a", "?a=", "?a=b?", "?token=a?", "eyJ", "eyJa.", ".eyJa", "eyJa.eyJb.", "/eyJa.b.c", "%25", "%2526",
+        "%252F", "%252F%252Fa", "%253Ftoken%253Da", "?token[", "?a[b]=", "?token%5B%5D=a", "?token[b]",
+        "[b]", "%5B%5D", "%253Fa%255Bb%255D"})
     void longLinesAreHandledInLinearTime(String piece) {
-      for (String start : new String[] {"", "?token=", "/hdntl=exp=1~", "%3Ftoken%3D", "https://"}) {
+      for (String start : new String[] {"", "?token", "?token=", "/hdntl=exp=1~", "%3Ftoken%3D", "https://"}) {
         String line = start + piece.repeat(1_000_000 / piece.length());
         org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
             () -> Secrets.redact(line), start);
@@ -240,6 +291,8 @@ class SecretsTest {
     @ValueSource(strings = {
         "plain text, 100% = fine", "mail me@example.com", "a=b&c=d", "$1 \\2 a=$0",
         "https://h.example.com/a.m3u8?quality=hd&start=10&monkey=1&tokens=3&design=x",
+        "https://h.example.com/a?ids[]=1&p[x]=2&list%5B0%5D=3", "https://h.example.com/a?start=1&best=2&est=3&st&key_ids=4",
+        "https://h.example.com/p?u=https%253A%252F%252Fo.example.com%252Fa%253Fstart%253D1%2526x%253D2",
         "https://h.example.com/eyJ.ts", "https://h.example.com/eyJabc.ts", "https://h.example.com/eyJabc.v1.2.ts",
         "https://h.example.com/a?url=https://o.example.com/a?x=1&y=2?",
         "https://h.example.com/a?x=$1\\2", "https://h.example.com/a?token=&x=1", "https://h.example.com/a?token",

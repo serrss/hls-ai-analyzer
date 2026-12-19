@@ -63,7 +63,7 @@
     <p class="sub">Give it a master playlist. It finds the rest.</p></div>
   <ol class="steps rv">
     <li><b>Fetch</b><p>The playlist, then every variant, audio track, subtitle track and I-frame playlist in it, four at a time.</p></li>
-    <li><b>Check</b><p>Each tag and attribute against RFC 8216, and the Low-Latency rules of its successor. Then the variants against each other.</p></li>
+    <li><b>Check</b><p>Each tag and attribute against RFC 8216, and the Low-Latency and ad rules of its successor. Then the variants against each other.</p></li>
     <li><b>Probe</b><p>Segments are downloaded, decrypted when they use AES-128, and measured with ffprobe: duration, codecs, resolution, bitrate, key frames.</p></li>
     <li><b>Watch</b><p>With <code>--watch 5m</code>, a live playlist is followed for stalls, rewritten history and jumps in the media sequence. A low-latency server must hold back each answer until the next part is there.</p></li>
     <li class="opt"><b>Explain</b><p>Optional. A model gets the findings and writes what to fix first, and how. It can't add, remove or change a finding.</p></li>
@@ -83,10 +83,12 @@
   <div class="groups-grid rv">{{groupTiles}}
   </div>
   <div class="bento">
-    <article class="tile w6 rv"><p class="t-kick"><b>In the playlist</b></p><h3>Mistakes players forgive, until one doesn't</h3><p>A segment longer than the target duration, an audio group that doesn't exist, a feature that needs a higher version number.</p>
+    <article class="tile w4 rv"><p class="t-kick"><b>In the playlist</b></p><h3>Mistakes players forgive, until one doesn't</h3><p>A segment longer than the target duration, an audio group that doesn't exist, a feature that needs a higher version number.</p>
       <p class="codes"><a data-check="EXTINF_EXCEEDS_TARGET" href="/checks#EXTINF_EXCEEDS_TARGET">EXTINF_EXCEEDS_TARGET</a><a data-check="GROUP_NOT_FOUND" href="/checks#GROUP_NOT_FOUND">GROUP_NOT_FOUND</a><a data-check="VERSION_TOO_LOW" href="/checks#VERSION_TOO_LOW">VERSION_TOO_LOW</a></p></article>
-    <article class="tile w6 rv"><p class="t-kick"><b>In the media</b></p><h3>What the playlist says and what the file holds</h3><p>The declared bandwidth is too low, sound and picture start apart, or the segment can't be decrypted with the key it names.</p>
+    <article class="tile w4 rv"><p class="t-kick"><b>In the media</b></p><h3>What the playlist says and what the file holds</h3><p>The declared bandwidth is too low, sound and picture start apart, or the segment can't be decrypted with the key it names.</p>
       <p class="codes"><a data-check="DECRYPTION_FAILED" href="/checks#DECRYPTION_FAILED">DECRYPTION_FAILED</a><a data-check="AV_START_OFFSET" href="/checks#AV_START_OFFSET">AV_START_OFFSET</a><a data-check="TS_SYNC_LOST" href="/checks#TS_SYNC_LOST">TS_SYNC_LOST</a></p></article>
+    <article class="tile w4 rv"><p class="t-kick"><b>In the ad break</b></p><h3>The ad is part of your stream, too</h3><p>The ad server's list is empty or malformed, the ad runs longer than its slot, or one variant doesn't have the break at all.</p>
+      <p class="codes"><a data-check="INTERSTITIAL_LIST_INVALID" href="/checks#INTERSTITIAL_LIST_INVALID">INTERSTITIAL_LIST_INVALID</a><a data-check="INTERSTITIAL_DURATION_MISMATCH" href="/checks#INTERSTITIAL_DURATION_MISMATCH">INTERSTITIAL_DURATION_MISMATCH</a><a data-check="VARIANT_DATERANGES_DIFFER" href="/checks#VARIANT_DATERANGES_DIFFER">VARIANT_DATERANGES_DIFFER</a></p></article>
   </div>
   <p class="more rv"><a class="btn" href="/checks">Browse all {{total}} checks</a></p>
 </section>
