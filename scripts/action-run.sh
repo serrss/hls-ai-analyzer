@@ -7,7 +7,9 @@
 #   INPUT_SEGMENTS   segments to probe per media playlist
 #   INPUT_ARGS       extra command-line arguments (word-split on purpose)
 #   INPUT_SUMMARY    "true" to append the Markdown report to the job summary
-#   OPENAI_API_KEY   optional; without it the AI review is skipped
+#   OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY
+#                    optional; without any of them the AI review is skipped
+#   HLS_AI_PROVIDER  optional provider name ("ollama" needs no key)
 #   ANALYZER_JAR     path to hls-analyzer.jar
 set -uo pipefail
 
@@ -22,7 +24,7 @@ report_md="$tmp/hls-report.md"
 rm -f "$report_json" "$report_md" # never report a previous run's result
 
 ai_flag=()
-if [ -z "${OPENAI_API_KEY:-}" ]; then
+if [ -z "${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}${HLS_AI_PROVIDER:-}" ]; then
   ai_flag=(--no-ai)
 fi
 

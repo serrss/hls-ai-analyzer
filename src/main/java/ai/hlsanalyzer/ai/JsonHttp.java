@@ -1,0 +1,96 @@
+package ai.hlsanalyzer.ai;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Map;
+
+/** Posts JSON to an AI provider and turns every failure into an {@link AiException} that names the provider. */
+final class JsonHttp {
+
+  static final ObjectMapper JSON = new ObjectMapper();
+
+  private final String provider;
+  private final Duration timeout;
+  private final HttpClient http;
+
+  JsonHttp(String provider, Duration timeout) {
+    this.provider = provider;
+    this.timeout = timeout;
+    // Redirects stay off (the default): following one could hand the API key to another host.
+    this.http = HttpClient.newBuilder().connectTimeout(timeout).followRedirects(HttpClient.Redirect.NEVER).build();
+  }
+
+  /** An HTTP status and its JSON body. */
+  record Reply(int status, JsonNode body) {
+    boolean ok() {
+      return status / 100 == 2;
+    }
+
+    /** The provider's error text: {@code error.message}, or {@code error} when that is a string. */
+    String errorMessage() {
+      JsonNode error = body.path("error");
+      return error.isTextual() ? error.asText() : error.path("message").asText("");
+    }
+  }
+
+  Reply post(URI endpoint, Map<String, String> headers, JsonNode body) throws AiException {
+    HttpRequest.Builder req = HttpRequest.newBuilder(endpoint)
+        .timeout(timeout)
+        .header("Content-Type", "application/json")
+        .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+    headers.forEach(req::header);
+    HttpResponse<String> resp;
+    try {
+      resp = http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    } catch (HttpTimeoutException e) {
+      throw new AiException(provider + " request timed out after " + timeout.toSeconds() + "s", e);
+    } catch (IOException e) {
+      String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      throw new AiException(provider + " request failed: " + why, e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AiException("interrupted", e);
+    }
+    try {
+      return new Reply(resp.statusCode(), JSON.readTree(resp.body()));
+    } catch (IOException e) {
+      throw new AiException(provider + " returned HTTP " + resp.statusCode() + " with a non-JSON body", e);
+    }
+  }
+
+  /** Throws when {@code reply} isn't a success. */
+  void requireOk(Reply reply) throws AiException {
+    if (!reply.ok()) {
+      String msg = reply.errorMessage();
+      throw new AiException(provider + " returned HTTP " + reply.status() + (msg.isEmpty() ? "" : ": " + msg), null);
+    }
+  }
+
+  AiException noContent() {
+    return new AiException(provider + " response had no content", null);
+  }
+
+  AiException cutOff() {
+    return new AiException(provider + " cut the answer off at its length limit", null);
+  }
+
+  /**
+   * {@code base} + {@code /version/path}, keeping any path prefix (gateways and proxies are often
+   * mounted under one). A base that already ends in the version doesn't get it twice.
+   */
+  static URI endpoint(URI base, String version, String path) {
+    String b = base.toString();
+    while (b.endsWith("/")) {
+      b = b.substring(0, b.length() - 1);
+    }
+    return URI.create(b.endsWith("/" + version) ? b + "/" + path : b + "/" + version + "/" + path);
+  }
+}

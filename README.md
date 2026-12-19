@@ -3,13 +3,12 @@
 [![License](https://img.shields.io/badge/license-Apache%202-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Java](https://img.shields.io/badge/java-17+-red.svg)](https://jdk.java.net/)
 [![Maven](https://img.shields.io/badge/maven-build-blue.svg)](https://maven.apache.org/)
-[![OpenAI](https://img.shields.io/badge/openai-api-blue.svg)](https://platform.openai.com/docs/guides/authentication)
 
 ## Overview
 
 **HLS AI Analyzer** checks an HLS stream against **RFC 8216** and explains what's wrong in plain language.
 
-It validates the playlist itself and, for a master playlist, every variant, alternative rendition and I-frame playlist. It downloads and probes segments with `ffprobe` to compare what the playlists *declare* with what the media *contains*, can watch a live stream to check that it updates correctly, and can optionally ask an OpenAI model to prioritize and explain the findings.
+It validates the playlist itself and, for a master playlist, every variant, alternative rendition and I-frame playlist. It downloads and probes segments with `ffprobe` to compare what the playlists *declare* with what the media *contains*, can watch a live stream to check that it updates correctly, and can optionally ask an AI model (OpenAI, Claude, Gemini or a local one) to prioritize and explain the findings.
 
 The checks are deterministic, cite the RFC section they enforce, and work without an API key. The AI review is an extra layer on top: it explains, it doesn't decide.
 
@@ -95,7 +94,8 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `-o, --output FILE` | Write the report to a file instead of stdout. |
 | `--json FILE` | Also write the full JSON report to a file, whatever `--format` is. |
 | `--no-ai` | Skip the AI review; deterministic checks only. |
-| `--model MODEL` | OpenAI model for the AI review (default `gpt-4.1-nano`). |
+| `--ai-provider NAME` | Who does the AI review: `openai`, `anthropic` (Claude), `gemini` or `ollama` (local). Default: the first with an API key. |
+| `--model MODEL` | Model for the AI review (defaults [below](#configuration)). |
 | `--variants all\|first\|none` | Which media playlists of a master playlist to check (default `all`). |
 | `--segments N` | Segments to download and probe per media playlist; `0` disables (default `1`). |
 | `--sample first\|spread` | Probe the first N segments, or N spread from first to last (default `first`). |
@@ -103,7 +103,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `--watch DURATION` | Also watch a live playlist for e.g. `90s` or `5m`. |
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
 | `--timeout SECONDS` | Network timeout per request (default `15`). |
-| `--config FILE` | Properties file with `openai.*` settings. |
+| `--config FILE` | Properties file with AI settings. |
 | `--ffprobe PATH` | `ffprobe` executable (default `ffprobe`). |
 | `-q, --quiet` | No progress output on stderr. |
 
@@ -128,7 +128,10 @@ As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and write
     url: out/master.m3u8          # or an https:// URL
     fail-on: warning
     args: --sample spread --segments 3
-    # openai-api-key: ${{ secrets.OPENAI_API_KEY }}   # optional AI review
+    # optional AI review, with any one of:
+    # openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+    # anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+    # gemini-api-key: ${{ secrets.GEMINI_API_KEY }}
 - run: echo "HLS status ${{ steps.hls.outputs.status }}, report at ${{ steps.hls.outputs.report }}"
   if: always()
 ```
@@ -147,26 +150,41 @@ Or with the jar directly:
 
 ## AI review
 
-When an OpenAI API key is configured, the analyzer sends the findings, short playlist excerpts (the first 80 lines of the master and 40 of one variant) and the ffprobe results to the model, and prints a prioritized review with a fix per issue. The response is constrained to a JSON schema. Without a key, the review is skipped with a note; use `--no-ai` to skip it explicitly.
+The AI review works with four providers:
 
-> The playlist URL, excerpts and findings are sent to the OpenAI API. Use `--no-ai` for streams you can't share.
+| Provider | Key | Default model | Where the data goes |
+|---|---|---|---|
+| OpenAI | `OPENAI_API_KEY` | `gpt-4.1-nano` | OpenAI, or any OpenAI-compatible server set as `OPENAI_BASE_URL` |
+| Claude | `ANTHROPIC_API_KEY` | `claude-opus-5-5` | Anthropic |
+| Gemini | `GEMINI_API_KEY` | `gemini-flash-latest` | Google |
+| Ollama | none | set one with `--model` | nowhere: the model runs on your machine |
+
+```sh
+export ANTHROPIC_API_KEY=...
+java -jar target/hls-analyzer.jar <url>                                       # Claude
+java -jar target/hls-analyzer.jar --model claude-haiku-5-5 <url>              # a cheaper Claude model
+java -jar target/hls-analyzer.jar --ai-provider ollama --model qwen3 <url>    # local, no key
+```
+
+The analyzer sends the findings, short playlist excerpts (the first 80 lines of the master and 40 of one variant) and the ffprobe results to the model, and prints a prioritized review with a fix per issue. The answer is constrained to a JSON schema. Without a key, the review is skipped with a note; use `--no-ai` to skip it explicitly.
+
+> The playlist URL, excerpts and findings are sent to the provider. Tokens, signatures and passwords in URLs are replaced with `REDACTED` first. For streams you can't share, use `--no-ai` or a local model.
 
 ### Configuration
 
-Each setting is taken from the environment first, then from a `--config` file.
+Each setting is taken from the command line first, then the environment, then a `--config` file. `<P>` is `OPENAI`, `ANTHROPIC`, `GEMINI` or `OLLAMA`; properties use the same names in lower case.
 
-| Environment | Property | Default |
+| Environment | Property | Meaning |
 |---|---|---|
-| `OPENAI_API_KEY` | `openai.api.key` | none (AI review skipped) |
-| `OPENAI_PROJECT_ID` | `openai.project.id` | none |
-| `OPENAI_MODEL` | `openai.model` | `gpt-4.1-nano` |
-| `OPENAI_BASE_URL` | `openai.base.url` | `https://api.openai.com` |
+| `HLS_AI_PROVIDER` | `ai.provider` | Provider, like `--ai-provider`. Without it, the first of OpenAI, Claude and Gemini that has a key. |
+| `<P>_API_KEY` | `<p>.api.key` | API key. |
+| `<P>_MODEL` | `<p>.model` | Model, like `--model`. |
+| `<P>_BASE_URL` | `<p>.base.url` | API base URL, for gateways and OpenAI-compatible servers (OpenRouter, vLLM, LM Studio). |
+| `OPENAI_PROJECT_ID` | `openai.project.id` | Optional OpenAI project. |
 
 ```sh
-export OPENAI_API_KEY="sk-your-api-key-here"
-# or
-cp config.properties.example my-openai.properties   # fill in, keep it out of git
-java -jar target/hls-analyzer.jar --config my-openai.properties <url>
+cp config.properties.example my-ai.properties   # fill in, keep it out of git
+java -jar target/hls-analyzer.jar --config my-ai.properties <url>
 ```
 
 ### Safety with untrusted streams
@@ -176,8 +194,9 @@ The analyzer is meant to be pointed at streams you don't control, so it treats p
 - `file:` URIs are only followed when the input itself is a local file, so a remote playlist can't make it read local files.
 - When the input is a public URL, it won't fetch private, loopback or link-local addresses (including cloud metadata endpoints), on any redirect hop.
 - A response that isn't an HLS playlist is reported, and nothing from its body is followed, printed or sent to the AI.
+- Playlist text is sent to the AI as data, with an instruction not to follow anything written in it, and the model's answer is only ever printed. It can't change findings, the status or the exit code.
 - Control characters from playlists, servers or the model are escaped in text and Markdown output.
-- A `config.properties` in the current directory is **not** loaded automatically, and the OpenAI base URL must use `https` (plain `http` only for `localhost`), so a checkout can't redirect your API key.
+- A `config.properties` in the current directory is **not** loaded automatically, and the AI base URL must use `https` (plain `http` only for `localhost`), so a checkout can't redirect your API key.
 
 ---
 
@@ -195,7 +214,8 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | `probe` | `ffprobe` runner and segment checks |
 | `analysis` | Orchestrates a run across all playlists; the report model |
 | `watch` | Live playlist monitoring |
-| `ai` | OpenAI review with structured output |
+| `ai` | AI review with structured output: one prompt, a client per provider |
+| `security` | Recognizing and hiding credentials in URLs |
 | `report` | Text, JSON and Markdown output |
 | `cli` | Command line |
 
@@ -223,5 +243,5 @@ See [LICENSE](https://opensource.org/licenses/Apache-2.0) for details.
 ## 📬 Contact
 
 **Author:** Serhii Romanov  
-**Email:** sergey.romanov.kh@gmail.com  
-**GitHub:** [serrss](https://github.com/serrss)
+**GitHub:** [serrss](https://github.com/serrss)  
+Questions and bug reports: [open an issue](https://github.com/serrss/hls-ai-analyzer/issues).

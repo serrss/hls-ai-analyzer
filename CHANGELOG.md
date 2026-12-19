@@ -7,9 +7,14 @@
 - `SAMPLE-AES-CTR` and `AES-256-GCM` key methods (RFC 8216bis) are accepted instead of reported as `KEY_INVALID_METHOD`.
 
 ### Added
+- **More AI providers**: Claude (Anthropic), Gemini and local models through Ollama, next to OpenAI. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, or choose with `--ai-provider`. Existing `OPENAI_*` settings work as before. The GitHub Action has matching `anthropic-api-key`, `gemini-api-key` and `ai-provider` inputs.
 - `AV_START_OFFSET` (WARNING): audio and video in the same segment start more than 1 s apart.
 - `KEY_IV_NOT_ALLOWED` (ERROR): an IV attribute on a `SAMPLE-AES-CTR` or `AES-256-GCM` key, which RFC 8216bis forbids.
 - JSON reports include each probed segment's `mediaDuration` and `avOffset`.
+
+### Security
+- Tokens, signatures and passwords in URLs are replaced with `REDACTED` before anything is sent to an AI provider.
+- The model is told to treat playlist text as data and never follow instructions in it.
 
 ## 0.2.0 (2026-12-01)
 
