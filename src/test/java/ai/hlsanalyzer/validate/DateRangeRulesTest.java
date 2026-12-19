@@ -1,0 +1,317 @@
+package ai.hlsanalyzer.validate;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import ai.hlsanalyzer.playlist.Playlist;
+import ai.hlsanalyzer.testutil.Fixtures;
+import java.util.List;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class DateRangeRulesTest {
+
+  private static final String START = "START-DATE=\"2026-01-01T00:00:04.000Z\"";
+  private static final String AD = "ID=\"ad1\",CLASS=\"com.apple.hls.interstitial\"," + START;
+  private static final String GOOD = AD + ",DURATION=15.0,X-ASSET-URI=\"https://ads.example.com/ad1.m3u8\",X-RESUME-OFFSET=0";
+
+  /** A 20 second recording that starts on 1 January 2026. The first tag is on line 5. */
+  private static Playlist vod(String... ranges) {
+    return playlist(true, ranges);
+  }
+
+  private static Playlist playlist(boolean ended, String... ranges) {
+    StringBuilder s = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:10\n"
+        + "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00.000Z\n");
+    for (String r : ranges) {
+      s.append("#EXT-X-DATERANGE:").append(r).append('\n');
+    }
+    return Fixtures.parse((s + "#EXTINF:10,\na.ts\n#EXTINF:10,\nb.ts\n#EXTINF:10,\nc.ts\n#EXTINF:10,\nd.ts"
+        + (ended ? "\n#EXT-X-ENDLIST" : "")).split("\n"));
+  }
+
+  private static List<Finding> check(Playlist p) {
+    return PlaylistValidator.validate(p);
+  }
+
+  private static void assertOnly(String code, Severity severity, String part, Playlist p) {
+    List<Finding> f = check(p);
+    assertEquals(List.of(code), Fixtures.codes(f), Fixtures.describe(f));
+    assertEquals(severity, f.get(0).severity());
+    assertTrue(f.get(0).message().contains(part), f.get(0).message());
+    assertTrue(CheckCatalog.get().find(code).isPresent(), code);
+  }
+
+  @Nested
+  class Ranges {
+
+    @Test
+    void laterTagsMayLeaveOutWhatTheFirstOneSays() {
+      assertEquals(List.of(), check(vod("ID=\"a\"," + START + ",PLANNED-DURATION=10", "ID=\"a\",DURATION=10.5")));
+    }
+
+    @Test
+    void tagsWithTheSameIdMustAgree() {
+      Playlist p = vod("ID=\"a\"," + START + ",X-COM-EXAMPLE-N=1", "ID=\"a\",X-COM-EXAMPLE-N=2");
+      assertOnly("DATERANGE_CONFLICTING_ATTRIBUTE", Severity.ERROR, "X-COM-EXAMPLE-N differs from an earlier tag with the same ID, \"a\"", p);
+      assertEquals(6, check(p).get(0).line());
+    }
+
+    @Test
+    void endDateMustFitTheDurationEvenAcrossTags() {
+      assertOnly("DATERANGE_END_MISMATCH", Severity.ERROR, "END-DATE is 10.000s after START-DATE, but DURATION is 12.000s",
+          vod("ID=\"a\"," + START + ",DURATION=12", "ID=\"a\",END-DATE=\"2026-01-01T00:00:14Z\""));
+      assertEquals(List.of(), check(vod("ID=\"a\"," + START + ",DURATION=10.0004,END-DATE=\"2026-01-01T00:00:14.000Z\"")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DURATION=10", "END-DATE=\"2026-01-01T00:00:14Z\""})
+    void endOnNextHasNoOtherEnd(String end) {
+      assertOnly("DATERANGE_END_ON_NEXT_WITH_END", Severity.ERROR, "END-ON-NEXT",
+          vod("ID=\"a\",CLASS=\"c\",END-ON-NEXT=YES," + START + "," + end));
+    }
+
+    @Test
+    void plannedDurationIsANumberToo() {
+      assertOnly("DATERANGE_INVALID_DURATION", Severity.ERROR, "PLANNED-DURATION",
+          vod("ID=\"a\"," + START + ",PLANNED-DURATION=-1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-01-01", "2026-01-01T00:00:04", "yesterday", ""})
+    void datesNeedATimeZone(String date) {
+      assertOnly("DATERANGE_INVALID_DATE", Severity.WARNING, "START-DATE '" + date + "'",
+          vod("ID=\"a\",START-DATE=\"" + date + "\""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-01-01T00:00:04Z", "2026-01-01T01:00:04.123456+01:00", "2026-01-01T01:00:04.1234+0100",
+        "2026-01-01T01:00:04+0100"})
+    void usualDateFormats(String date) {
+      assertEquals(List.of(), check(vod("ID=\"a\",START-DATE=\"" + date + "\"")));
+    }
+
+    @Test
+    void cue() {
+      assertEquals(List.of(), check(vod("ID=\"a\"," + START + ",CUE=\"PRE,ONCE\"")));
+      assertOnly("DATERANGE_INVALID_CUE", Severity.ERROR, "both PRE and POST", vod("ID=\"a\"," + START + ",CUE=\"PRE,POST\""));
+      assertOnly("DATERANGE_INVALID_CUE", Severity.ERROR, "quoted-string", vod("ID=\"a\"," + START + ",CUE=PRE"));
+      assertOnly("DATERANGE_INVALID_CUE", Severity.WARNING, "'MID'", vod("ID=\"a\"," + START + ",CUE=\"MID\""));
+    }
+
+    /** RFC 8216bis §4.4.5.1.1 and Appendix F: other uses of date ranges, with attributes of their own. */
+    @Test
+    void spliceMarkersAndPreloadHints() {
+      assertEquals(List.of(), check(vod("ID=\"splice-6FFFFFF0\"," + START + ",PLANNED-DURATION=59.993,SCTE35-OUT=0xFC002F0000",
+          "ID=\"splice-6FFFFFF0\",DURATION=59.994,SCTE35-IN=0xFC002A0000", "ID=\"cmd\"," + START + ",SCTE35-CMD=0xFC00")));
+      assertEquals(List.of(), check(vod("ID=\"early\",CLASS=\"com.apple.hls.preload\"," + START + ",DURATION=3,"
+          + "X-URI=\"ads.json\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"com.apple.hls.interstitial\"", GOOD)));
+    }
+
+    @Test
+    void conflictsAreReportedOncePerRange() {
+      Playlist p = vod("ID=\"a\"," + START + ",X-N=1", "ID=\"b\"," + START + ",X-N=2", "ID=\"a\",X-N=1", "ID=\"a\",X-N=2",
+          "ID=\"a\",X-N=3,X-M=1", "ID=\"a\",X-M=2");
+      assertOnly("DATERANGE_CONFLICTING_ATTRIBUTE", Severity.ERROR, "X-N and 1 more attribute(s) differ from", p);
+      assertEquals(8, check(p).get(0).line());
+    }
+
+    @Test
+    void whatTheFirstTagSaysCountsForTheRangeOfALaterOne() {
+      assertEquals(List.of(), check(vod("ID=\"a\",CLASS=\"c\"," + START, "ID=\"a\",END-ON-NEXT=YES")));
+      assertOnly("DATERANGE_END_ON_NEXT_WITH_END", Severity.ERROR, "END-ON-NEXT",
+          vod("ID=\"a\",CLASS=\"c\",DURATION=1," + START, "ID=\"a\",END-ON-NEXT=YES"));
+      assertOnly("DATERANGE_END_BEFORE_START", Severity.ERROR, "END-DATE is before START-DATE",
+          vod("ID=\"a\"," + START, "ID=\"a\",END-DATE=\"2026-01-01T00:00:03.999Z\""));
+    }
+
+    @Test
+    void rangesWithoutAnIdAreNotOneRange() {
+      List<Finding> f = check(vod(START + ",X-N=1", START + ",X-N=2"));
+      assertEquals(List.of("DATERANGE_MISSING_ID", "DATERANGE_MISSING_ID"), Fixtures.codes(f), Fixtures.describe(f));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-01-01T00:00:04Z", "2026-01-01T02:00:04.000+02:00", "2025-12-31T14:30:04-0930"})
+    void aMomentEndsWhenItBegins(String end) {
+      assertEquals(List.of(), check(vod("ID=\"a\"," + START + ",DURATION=0,END-DATE=\"" + end + "\"")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"+999999999-12-31T23:59:59.999999999-18:00", "-999999999-01-01T00:00:00+18:00", "0000-01-01T00:00:00Z",
+        "+9999999999-01-01T00:00:00Z", "2026-02-30T00:00:00Z", "2026-01-01T00:00:60Z", "2026-01-01T00:00:04+99:00",
+        "2026-01-01T00:00:04.0000000000000Z"})
+    void datesAtTheLimits(String date) {
+      for (String range : new String[] {GOOD.replace("2026-01-01T00:00:04.000Z", date), "ID=\"a\"," + START + ",DURATION=1,END-DATE=\""
+          + date + "\""}) {
+        List<Finding> f = check(vod(range));
+        assertEquals(1, f.size(), Fixtures.describe(f));
+      }
+    }
+  }
+
+  @Nested
+  class Interstitials {
+
+    /** The examples of RFC 8216bis, Appendix D.6 and D.7. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "DURATION=15.0,X-ASSET-URI=\"http://example.com/ad1.m3u8\",X-RESUME-OFFSET=0,X-RESTRICT=\"SKIP,JUMP\","
+            + "X-COM-EXAMPLE-BEACON=123",
+        "DURATION=30.0,X-ASSET-LIST=\"http://example.com/adv.json\",X-RESUME-OFFSET=0,X-SKIP-CONTROL-OFFSET=2,"
+            + "X-SKIP-CONTROL-DURATION=5,X-SKIP-CONTROL-LABEL-ID=\"Exit-Label\"",
+        "X-ASSET-LIST=\"adv.json?a=1\",X-RESUME-OFFSET=-1.5,X-PLAYOUT-LIMIT=10.5,X-SNAP=\"IN,OUT\","
+            + "X-CONTENT-MAY-VARY=\"NO\",X-TIMELINE-OCCUPIES=\"RANGE\",X-TIMELINE-STYLE=\"PRIMARY\""})
+    void validOnes(String attributes) {
+      assertEquals(List.of(), check(vod(AD + "," + attributes)));
+    }
+
+    @Test
+    void exactlyOneAsset() {
+      assertOnly("INTERSTITIAL_ASSET_MISSING", Severity.ERROR, "nothing to play", vod(AD + ",X-RESUME-OFFSET=0"));
+      assertOnly("INTERSTITIAL_ASSET_MISSING", Severity.ERROR, "must not have both",
+          vod(GOOD + ",X-ASSET-LIST=\"https://ads.example.com/list.json\""));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "X-ASSET-URI=https://ads.example.com/a.m3u8,X-RESUME-OFFSET=0 | ERROR | X-ASSET-URI must be a quoted-string",
+        "X-ASSET-URI=\"ads/a.m3u8\",X-RESUME-OFFSET=0 | ERROR | must be an absolute URI",
+        "X-ASSET-LIST=\"not a uri\",X-RESUME-OFFSET=0 | ERROR | not a valid URI",
+        "X-ASSET-LIST=\"l.json\",X-RESUME-OFFSET=\"0\" | ERROR | a number of seconds, without quotes",
+        "X-ASSET-LIST=\"l.json\",X-RESUME-OFFSET=0,X-PLAYOUT-LIMIT=-1 | ERROR | X-PLAYOUT-LIMIT",
+        "X-ASSET-LIST=\"l.json\",X-RESUME-OFFSET=0,X-SKIP-CONTROL-OFFSET=1.5 | ERROR | whole number",
+        "X-ASSET-LIST=\"l.json\",X-RESUME-OFFSET=0,X-SKIP-CONTROL-LABEL-ID=\"Skip ad\" | ERROR | X-SKIP-CONTROL-LABEL-ID",
+        "X-ASSET-LIST=\"l.json\",X-RESUME-OFFSET=0,X-RESTRICT=SKIP | ERROR | X-RESTRICT must be a quoted-string",
+        "X-ASSET-LIST=\"l.json\",X-RESUME-OFFSET=0,X-RESTRICT=\"SEEK\" | WARNING | Known are JUMP, SKIP",
+        "X-ASSET-LIST=\"l.json\",X-RESUME-OFFSET=0,X-TIMELINE-STYLE=\"primary\" | WARNING | 'primary'"})
+    void invalidAttributes(String attributes, Severity severity, String part) {
+      assertOnly("INTERSTITIAL_INVALID_ATTRIBUTE", severity, part, vod(AD + "," + attributes));
+    }
+
+    @Test
+    void attributesMayBeSpreadOverSeveralTags() {
+      assertEquals(List.of(), check(vod("ID=\"ad1\"," + START, "ID=\"ad1\",CLASS=\"com.apple.hls.interstitial\",X-RESUME-OFFSET=0",
+          "ID=\"ad1\",X-ASSET-LIST=\"l.json\",X-RESUME-OFFSET=0")));
+      assertOnly("INTERSTITIAL_ASSET_MISSING", Severity.ERROR, "must not have both", vod(GOOD, "ID=\"ad1\",X-ASSET-LIST=\"l.json\""));
+    }
+
+    @Test
+    void aPlaylistWithoutAUri() {
+      Playlist p = ai.hlsanalyzer.playlist.PlaylistParser.parse(String.join("\n", vod(GOOD.replace("X-ASSET-URI=\"https://ads.example.com/"
+          + "ad1.m3u8\"", "X-ASSET-LIST=\"l.json\"")).lines()), null);
+      assertEquals(List.of(), check(p));
+    }
+
+    @Test
+    void theContentMayBeginBeforeItsFirstDateAndJump() {
+      String ad = "#EXT-X-DATERANGE:" + GOOD;
+      String[] late = {"#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:10", "#EXTINF:10,", "a.ts",
+          "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:10Z", "#EXTINF:10,", "b.ts", ad, "#EXT-X-ENDLIST"};
+      assertEquals(List.of(), check(Fixtures.parse(late)), "4 s into the first segment");
+      String[] jump = {"#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:10", "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T09:00:00Z",
+          "#EXTINF:10,", "a.ts", "#EXT-X-DISCONTINUITY", "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z", "#EXTINF:10,", "b.ts", ad,
+          "#EXT-X-ENDLIST"};
+      assertEquals(List.of(), check(Fixtures.parse(jump)), "in the second part, which is earlier on the clock");
+    }
+
+    @Test
+    void onlyInterstitialsOnTheTimelineReplaceContent() {
+      String tag = GOOD.replace(",X-RESUME-OFFSET=0", "");
+      assertOnly("INTERSTITIAL_REPLACES_CONTENT", Severity.INFO, "2 interstitial(s)", vod(tag, tag.replace("ad1", "ad2"),
+          tag.replace("ad1", "ad3") + ",CUE=\"PRE\"", tag.replace("ad1", "ad4") + ",CUE=\"POST,ONCE\"",
+          GOOD.replace("ad1", "ad5"), "ID=\"other\",CLASS=\"com.example.chapter\"," + START));
+    }
+
+    @Test
+    void attributesOfOtherClassesMeanSomethingElse() {
+      assertEquals(List.of(), check(vod("ID=\"a\",CLASS=\"com.example.ad\"," + START + ",X-RESTRICT=0,X-ASSET-URI=\"a\"")));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"2025-12-31T23:59:50Z | 10.0s before the start | CUE=\"PRE\"",
+        "2026-01-01T00:01:00Z | 20.0s after the end | CUE=\"POST\""})
+    void outsideTheRecording(String date, String where, String hint) {
+      String tag = GOOD.replace("2026-01-01T00:00:04.000Z", date);
+      assertOnly("INTERSTITIAL_OUTSIDE_PLAYLIST", Severity.WARNING, where, vod(tag));
+      assertTrue(check(vod(tag)).get(0).message().contains(hint));
+      assertEquals(List.of(), check(vod(tag + "," + hint)));
+      assertEquals(List.of(), check(playlist(false, tag)), "a live playlist is only a part of the stream");
+    }
+
+    @Test
+    void exactlyAtTheEndIsAPostRoll() {
+      assertEquals(List.of(), check(vod(GOOD.replace("00:00:04.000Z", "00:00:40.000Z"))));
+    }
+
+    @Test
+    void withoutResumeOffsetContentIsSkipped() {
+      String tag = GOOD.replace(",X-RESUME-OFFSET=0", "");
+      assertOnly("INTERSTITIAL_REPLACES_CONTENT", Severity.INFO, "1 interstitial(s)", vod(tag));
+      assertNull(check(vod(tag)).get(0).line());
+      assertEquals(List.of(), check(playlist(false, tag)), "normal in a live stream");
+    }
+  }
+
+  @Nested
+  class Variants {
+
+    private List<Finding> compare(Playlist... playlists) {
+      return DateRangeRules.variants(List.of(playlists), "https://example.com/master.m3u8");
+    }
+
+    @Test
+    void sameRangesInAnyAttributeOrder() {
+      assertEquals(List.of(), compare(vod(GOOD), vod("X-RESUME-OFFSET=0," + GOOD.replace(",X-RESUME-OFFSET=0", "")), vod()));
+    }
+
+    @Test
+    void aMissingOrChangedRange() {
+      assertEquals(List.of("VARIANT_DATERANGES_DIFFER"), Fixtures.codes(compare(vod(GOOD), vod(GOOD),
+          vod(GOOD, GOOD.replace("ad1", "ad2")))));
+      Finding f = compare(vod(GOOD), vod(GOOD.replace("DURATION=15.0", "DURATION=30.0"))).get(0);
+      assertTrue(f.message().contains("DURATION of \"ad1\""), f.message());
+      assertTrue(compare(vod(GOOD), vod(GOOD + ",CUE=\"PRE\"")).get(0).message().contains("more attributes"));
+      assertTrue(compare(vod(GOOD + ",CUE=\"PRE\""), vod(GOOD)).get(0).message().contains("CUE of \"ad1\""));
+    }
+
+    @Test
+    void oneTagOrSeveralMakeTheSameRange() {
+      Playlist split = vod(GOOD.replace(",X-RESUME-OFFSET=0", ""), "ID=\"ad1\",X-RESUME-OFFSET=0");
+      assertEquals(List.of(), compare(vod(GOOD), split));
+      assertEquals(List.of(), compare(split, vod(GOOD)));
+    }
+
+    @Test
+    void thereIsNothingToCompareWithoutIds() {
+      assertEquals(List.of(), compare(vod(START), vod(START + ",X-N=1")));
+      assertEquals(List.of(), compare(vod(), vod()));
+      assertEquals(List.of(), compare());
+    }
+
+    @Test
+    void oneFindingHoweverManyDiffer() {
+      String[] ranges = new String[20_000];
+      java.util.Arrays.setAll(ranges, i -> GOOD.replace("ad1", "ad" + i));
+      Playlist a = vod(ranges);
+      java.util.Arrays.setAll(ranges, i -> GOOD.replace("ad1", "ad-" + i));
+      Playlist b = vod(ranges);
+      List<Finding> f = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
+          () -> compare(a, a, b, b));
+      assertEquals(1, f.size());
+      assertTrue(f.get(0).message().contains("\"ad0\" is not in every one"), f.get(0).message());
+    }
+
+    @Test
+    void oneLivePlaylistMayBeNewer() {
+      Playlist older = playlist(false, GOOD);
+      assertEquals(List.of(), compare(older, playlist(false, GOOD + ",CUE=\"ONCE\"", GOOD.replace("ad1", "ad2"))));
+      assertEquals(List.of(), compare(playlist(false, GOOD + ",CUE=\"ONCE\""), older));
+      assertEquals(1, compare(older, playlist(false, GOOD.replace("ad1.m3u8", "ad2.m3u8"))).size());
+    }
+  }
+}

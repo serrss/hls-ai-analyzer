@@ -265,7 +265,7 @@ button { font: inherit; color: inherit; }
 .codes a:hover { border-color: var(--accent); background: var(--accent-wash); }
 .prov { padding: 28px; } .prov h3 { font-size: 30px; }
 .prov.local { border-color: rgba(126,226,168,.35); }
-.groups-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+.groups-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
 .g { padding: 22px 22px 20px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg2); transition: border-color .2s, background .2s; }
 .g b { display: block; font-size: 44px; line-height: 1; font-weight: 760; letter-spacing: -.05em; }
 .g span { display: block; margin-top: 8px; color: var(--muted); font-size: 15px; }

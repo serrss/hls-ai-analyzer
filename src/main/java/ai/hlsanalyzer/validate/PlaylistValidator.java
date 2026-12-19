@@ -12,12 +12,14 @@ import ai.hlsanalyzer.playlist.Tag;
 import ai.hlsanalyzer.playlist.Variant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -47,6 +49,9 @@ public final class PlaylistValidator {
   private static final Pattern IV = Pattern.compile("0[xX][0-9a-fA-F]{32}");
   private static final Pattern INSTREAM_ID = Pattern.compile("CC[1-4]|SERVICE([1-9]|[1-5][0-9]|6[0-3])");
   private static final Pattern SIGNED_FLOAT = Pattern.compile("-?\\d+(\\.\\d+)?");
+  /** RFC 8216 examples also use {@code +0000} and leave the seconds' fraction at any length. */
+  private static final DateTimeFormatter COMPACT_OFFSET = new DateTimeFormatterBuilder()
+      .append(DateTimeFormatter.ISO_LOCAL_DATE_TIME).appendOffset("+HHmm", "Z").toFormatter(Locale.ROOT);
   private static final Pattern DECIMAL_FLOAT = Pattern.compile("\\d+(\\.\\d+)?");
 
   private final Playlist p;
@@ -309,7 +314,7 @@ public final class PlaylistValidator {
     checkMaps();
     checkByteRanges();
     checkProgramDateTimes();
-    checkDateRanges();
+    findings.addAll(DateRangeRules.check(p, source));
     checkLowLatency(target);
   }
 
@@ -731,38 +736,6 @@ public final class PlaylistValidator {
     }
   }
 
-  private void checkDateRanges() {
-    List<Tag> ranges = p.tags("EXT-X-DATERANGE");
-    if (!ranges.isEmpty() && !p.has("EXT-X-PROGRAM-DATE-TIME")) {
-      add(Severity.ERROR, "DATERANGE_WITHOUT_PROGRAM_DATE_TIME", "A playlist with EXT-X-DATERANGE must also "
-          + "contain at least one EXT-X-PROGRAM-DATE-TIME.", ranges.get(0).line(), "§4.3.2.7");
-    }
-    for (Tag t : ranges) {
-      AttributeList a = t.attributes();
-      if (!a.has("ID")) {
-        add(Severity.ERROR, "DATERANGE_MISSING_ID", "EXT-X-DATERANGE requires ID.", t.line(), "§4.3.2.7");
-      }
-      String start = a.getOrNull("START-DATE");
-      if (start == null) {
-        add(Severity.ERROR, "DATERANGE_MISSING_START_DATE", "EXT-X-DATERANGE requires START-DATE.", t.line(),
-            "§4.3.2.7");
-      }
-      String end = a.getOrNull("END-DATE");
-      OffsetDateTime s = parseDateTime(start);
-      OffsetDateTime e = parseDateTime(end);
-      if (s != null && e != null && e.isBefore(s)) {
-        add(Severity.ERROR, "DATERANGE_END_BEFORE_START", "END-DATE is before START-DATE.", t.line(), "§4.3.2.7");
-      }
-      a.get("DURATION").filter(d -> !DECIMAL_FLOAT.matcher(d).matches()).ifPresent(d ->
-          add(Severity.ERROR, "DATERANGE_INVALID_DURATION", "DURATION must be a non-negative decimal number.",
-              t.line(), "§4.3.2.7"));
-      if ("YES".equals(a.getOrNull("END-ON-NEXT")) && !a.has("CLASS")) {
-        add(Severity.ERROR, "DATERANGE_END_ON_NEXT_WITHOUT_CLASS", "END-ON-NEXT=YES requires a CLASS attribute.",
-            t.line(), "§4.3.2.7");
-      }
-    }
-  }
-
   // ---------------------------------------------------------------- master playlists
 
   private void checkMaster() {
@@ -976,7 +949,7 @@ public final class PlaylistValidator {
     } catch (DateTimeParseException e) {
       // RFC 8216 examples also use "+0000"-style offsets.
       try {
-        return OffsetDateTime.parse(value, DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss[.SSS]XX"));
+        return OffsetDateTime.parse(value, COMPACT_OFFSET);
       } catch (DateTimeParseException e2) {
         return null;
       }

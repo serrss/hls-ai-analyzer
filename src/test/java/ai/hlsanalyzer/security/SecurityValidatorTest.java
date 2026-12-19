@@ -92,6 +92,26 @@ class SecurityValidatorTest {
       assertEquals(1, f.size(), describe(f));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"http://ads.example.com/a | SEC_MIXED_CONTENT", "https://10.0.0.5/a | SEC_PRIVATE_ADDRESS",
+        "concat:https://ads.example.com/a | SEC_DANGEROUS_SCHEME", "https://viewer:pw@ads.example.com/a | SEC_PASSWORD_IN_URL",
+        "https://ads.example.com/a?hdnts=exp=1700000000~acl=/*~hmac=ab | SEC_TOKEN_EXPIRED"})
+    void adsAreCheckedLikeOtherUris(String uri, String code) {
+      for (String name : List.of("X-ASSET-URI", "X-ASSET-LIST")) {
+        List<Finding> f = check(HTTPS, "#EXTINF:2,", "a.ts", "#EXT-X-DATERANGE:ID=\"ad\",START-DATE=\"2026-01-01T00:00:04Z\","
+            + "CLASS=\"com.apple.hls.interstitial\"," + name + "=\"" + uri + "\"");
+        assertGrouped(f, code, 1, 5);
+        assertEquals(1, f.size(), describe(f));
+      }
+    }
+
+    @Test
+    void anOrdinaryAdIsClean() {
+      String ad = "#EXT-X-DATERANGE:ID=\"ad\",START-DATE=\"2026-01-01T00:00:04Z\",CLASS=\"com.apple.hls.interstitial\",";
+      assertClean(check(HTTPS, ad + "X-ASSET-LIST=\"ads/list.json?id=1\"", ad + "X-ASSET-URI=\"https://ads.example.com/a.m3u8\"",
+          ad + "X-RESUME-OFFSET=0", "#EXTINF:2,", "a.ts"));
+    }
+
     @Test
     void httpUrisInAnHttpPlaylistAreNotMixedContent() {
       assertEquals(List.of("SEC_PLAYLIST_OVER_HTTP"), codes(check(HTTP, "#EXTINF:2,", "http://cdn.example.com/a.ts")));

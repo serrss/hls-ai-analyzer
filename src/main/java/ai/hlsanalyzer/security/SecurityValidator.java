@@ -2,6 +2,7 @@ package ai.hlsanalyzer.security;
 
 import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.playlist.DateRange;
 import ai.hlsanalyzer.playlist.IFrameVariant;
 import ai.hlsanalyzer.playlist.Key;
 import ai.hlsanalyzer.playlist.MediaSegment;
@@ -134,6 +135,13 @@ public final class SecurityValidator {
         t.attributes().get("URI").ifPresent(u -> out.add(new Ref(u, Uris.resolve(p.uri(), u), t.line(), key)));
       } else if (t.name().equals("EXT-X-CONTENT-STEERING")) { // its answer decides which CDN players use
         t.attributes().get("SERVER-URI").ifPresent(u -> out.add(new Ref(u, Uris.resolve(p.uri(), u), t.line(), false)));
+      }
+    }
+    for (DateRange r : DateRange.of(p)) {
+      for (String name : List.of("X-ASSET-URI", "X-ASSET-LIST")) {
+        if (r.isInterstitial() && r.has(name)) {
+          out.add(new Ref(r.get(name), Uris.resolve(p.uri(), r.get(name)), r.line(), false));
+        }
       }
     }
     return out;

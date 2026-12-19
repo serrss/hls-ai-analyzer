@@ -150,6 +150,11 @@ public final class Main implements Callable<Integer> {
           + "default: ${DEFAULT-VALUE}).")
   SegmentChecker.Sample sample;
 
+  @Option(names = "--interstitials", defaultValue = "" + AnalysisOptions.DEFAULT_INTERSTITIALS, paramLabel = "N",
+      description = "Interstitials (scheduled ads) to load, which sends requests to the ad server; 0 disables (default: "
+          + "${DEFAULT-VALUE}).")
+  int interstitials;
+
   @Option(names = "--watch", paramLabel = "DURATION",
       description = "Also watch a live playlist for DURATION (e.g. 90s, 5m) and check that it updates correctly.")
   String watch;
@@ -249,8 +254,8 @@ public final class Main implements Callable<Integer> {
         return EXIT_USAGE;
       }
     }
-    if (segments < 0 || timeoutSeconds <= 0 || jobs < 1 || jobs > 32) {
-      err.println("hls-analyzer: --segments must be >= 0, --timeout > 0 and --jobs between 1 and 32");
+    if (segments < 0 || interstitials < 0 || timeoutSeconds <= 0 || jobs < 1 || jobs > 32) {
+      err.println("hls-analyzer: --segments and --interstitials must be >= 0, --timeout > 0 and --jobs between 1 and 32");
       return EXIT_USAGE;
     }
     Duration watchFor = null;
@@ -300,7 +305,7 @@ public final class Main implements Callable<Integer> {
     boolean probe = segments > 0 && ffprobe.available();
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
     Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample),
-        new AnalysisOptions(variants, segments, jobs), progress);
+        new AnalysisOptions(variants, segments, jobs, interstitials), progress);
 
     AnalysisReport report;
     try {

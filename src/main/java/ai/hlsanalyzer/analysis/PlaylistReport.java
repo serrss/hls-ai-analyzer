@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * Summary of one playlist that was fetched.
  *
- * @param role  master, media, variant, audio, video, subtitles or iframe
+ * @param role  master, media, variant, audio, video, subtitles, iframe or interstitial
  * @param label short description, e.g. "1280x720 2.50 Mbps" or "English"
  * @param error why the playlist could not be fetched, or null
  * @param partTarget Low-Latency HLS PART-TARGET in seconds, or null when the playlist isn't LL-HLS

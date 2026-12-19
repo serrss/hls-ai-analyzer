@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 (2026-12-19)
+
+### Added
+- **Interstitials**: ads and other content that an `EXT-X-DATERANGE` with the class `com.apple.hls.interstitial` inserts. The analyzer checks the tag, requests the asset list from the ad server, and loads and checks the playlist of each asset. It finds broken lists, ads that can't be loaded, never end or last longer than declared, and breaks scheduled where a recording has no content. 12 new checks, `INTERSTITIAL_*`.
+- `--interstitials N` sets how many to load (default 3). `0` sends nothing to the ad server.
+- `VARIANT_DATERANGES_DIFFER`: variants that don't schedule the same ad breaks.
+- More checks of date ranges: tags with the same ID that contradict each other, an `END-DATE` that doesn't fit the `DURATION`, `END-ON-NEXT` together with an end, invalid dates and `CUE` values.
+- The security checks look at the URIs of interstitials too.
+
+### Fixed
+- A later `EXT-X-DATERANGE` with the same `ID` may leave out `START-DATE`. `DATERANGE_MISSING_START_DATE` reported it.
+
+### Security
+- `--redact` and the AI prompts also hide parameters such as `token[]`, `access_key_id` and `st`, and those of a URL that is percent-encoded more than once.
+
 ## 0.6.1 (2026-12-19)
 
 ### Changed

@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-190 checks in total.
+208 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -21,11 +21,16 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `CLOSED_CAPTIONS_NONE_INCONSISTENT` | ERROR | RFC 8216 §4.3.4.2 | CLOSED-CAPTIONS=NONE is used on some variants but not all. |
 | `CODECS_MISSING` | WARNING | RFC 8216 §4.3.4.2 | EXT-X-STREAM-INF should include CODECS so players can skip variants they cannot decode. |
 | `CONTROL_CHARACTERS` | ERROR | RFC 8216 §4.1 | Control characters (other than CR/LF and TAB) are not allowed in playlists. |
+| `DATERANGE_CONFLICTING_ATTRIBUTE` | ERROR | RFC 8216 §4.3.2.7 | Two EXT-X-DATERANGE tags with the same ID have different values for the same attribute. They describe one date range, so its values must not change. |
 | `DATERANGE_END_BEFORE_START` | ERROR | RFC 8216 §4.3.2.7 | END-DATE is before START-DATE. |
+| `DATERANGE_END_MISMATCH` | ERROR | RFC 8216 §4.3.2.7 | END-DATE is not START-DATE plus DURATION. |
 | `DATERANGE_END_ON_NEXT_WITHOUT_CLASS` | ERROR | RFC 8216 §4.3.2.7 | END-ON-NEXT=YES requires a CLASS attribute. |
-| `DATERANGE_INVALID_DURATION` | ERROR | RFC 8216 §4.3.2.7 | DURATION must be a non-negative decimal number. |
+| `DATERANGE_END_ON_NEXT_WITH_END` | ERROR | RFC 8216 §4.3.2.7 | END-ON-NEXT=YES together with DURATION or END-DATE. The range already ends where the next one starts. |
+| `DATERANGE_INVALID_CUE` | ERROR / WARNING | RFC 8216bis, EXT-X-DATERANGE | CUE contains both PRE and POST, is not a quoted string, or contains a trigger other than PRE, POST and ONCE (a warning: players ignore it). |
+| `DATERANGE_INVALID_DATE` | WARNING | RFC 8216 §4.3.2.7 | START-DATE or END-DATE is not an ISO 8601 date-time with a time zone. |
+| `DATERANGE_INVALID_DURATION` | ERROR | RFC 8216 §4.3.2.7 | DURATION or PLANNED-DURATION is not a non-negative decimal number. |
 | `DATERANGE_MISSING_ID` | ERROR | RFC 8216 §4.3.2.7 | EXT-X-DATERANGE requires ID. |
-| `DATERANGE_MISSING_START_DATE` | ERROR | RFC 8216 §4.3.2.7 | EXT-X-DATERANGE requires START-DATE. |
+| `DATERANGE_MISSING_START_DATE` | ERROR | RFC 8216 §4.3.2.7 | EXT-X-DATERANGE requires START-DATE, unless an earlier tag with the same ID has it. |
 | `DATERANGE_WITHOUT_PROGRAM_DATE_TIME` | ERROR | RFC 8216 §4.3.2.7 | A playlist with EXT-X-DATERANGE must also contain at least one EXT-X-PROGRAM-DATE-TIME. |
 | `DEPRECATED_TAG` | WARNING, INFO | RFC 8216 §7 | The tag was removed in protocol version 7 and clients ignore it. WARNING when the playlist declares version 7 or later, else INFO. |
 | `DISCONTINUITY_SEQUENCE_DUPLICATE` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE appears more than once. |
@@ -144,9 +149,10 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `PLAYLIST_CONTENT_TYPE` | WARNING | RFC 8216 §4 | The playlist URI doesn't end in .m3u8 and its Content-Type isn't one for HLS. |
 | `PLAYLIST_UNREACHABLE` | ERROR |  | A playlist could not be fetched. |
 | `VARIANTS_LIVE_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Some variant playlists are live (no EXT-X-ENDLIST) while the others are not. |
+| `VARIANT_DATERANGES_DIFFER` | WARNING | RFC 8216bis §6.2.4 | Variant playlists have different date ranges, the same one with different attributes, or simultaneous interstitials in another order. A player that switches variants may miss an ad or play it twice. |
 | `VARIANT_DISCONTINUITIES_DIFFER` | WARNING | RFC 8216 §6.2.4 | Variant playlists have different numbers of discontinuities; matching content in every variant must have matching discontinuity sequence numbers. |
 | `VARIANT_DURATION_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Variants have different total durations; every variant must present the same content. |
-| `VARIANT_NOT_MEDIA_PLAYLIST` | ERROR | RFC 8216 §4.3.4.2 | A variant or rendition URI must point to a media playlist, but it points to a master playlist. |
+| `VARIANT_NOT_MEDIA_PLAYLIST` | ERROR | RFC 8216 §4.3.4.2 | A variant or rendition URI must point to a media playlist, but it points to a master playlist. Also reported for the variants of an interstitial. |
 | `VARIANT_TARGET_DURATIONS_DIFFER` | INFO |  | Variant playlists use different target durations; matching segment boundaries make switching smoother. |
 
 ## Segments (downloaded, decrypted when AES-128, probed)
@@ -193,6 +199,25 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `STREAM_STALLED` | WARNING |  | No new segment appeared for much longer than the target duration. |
 | `TARGETDURATION_CHANGED` | ERROR | RFC 8216 §6.2.2 | EXT-X-TARGETDURATION changed in a live playlist. |
 | `WATCH_NOT_LIVE` | INFO |  | The playlist has EXT-X-ENDLIST, so there was nothing to watch. |
+
+## Interstitials (ads and other content that is inserted with EXT-X-DATERANGE)
+
+The analyzer loads the first 3 interstitials of a recording, or the last 3 of a live playlist. `--interstitials N` changes that, and `0` sends no requests to the ad server.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `INTERSTITIAL_ASSET_MISSING` | ERROR | RFC 8216bis, Appendix D | An interstitial has neither X-ASSET-URI nor X-ASSET-LIST, or it has both. |
+| `INTERSTITIAL_DURATION_MISMATCH` | WARNING | RFC 8216bis, Appendix D | The DURATION of an interstitial, in its tag or in the asset list, differs from what its playlist lasts by more than a second. |
+| `INTERSTITIAL_INVALID_ATTRIBUTE` | ERROR / WARNING | RFC 8216bis, Appendix D | An X- attribute of an interstitial has an invalid value: a number in quotes, a relative X-ASSET-URI, a malformed label. A value that players ignore, such as an unknown X-RESTRICT item, is a warning. |
+| `INTERSTITIAL_LIST_EMPTY` | INFO | RFC 8216bis, Appendix D | The asset list is empty, so nothing is played. That is normal when the ad server has no ad to show. |
+| `INTERSTITIAL_LIST_INVALID` | ERROR | RFC 8216bis, Appendix D | The asset list is not a JSON object with an ASSETS array, an asset lacks an absolute URI or a DURATION, or SKIP-CONTROL has an invalid value. |
+| `INTERSTITIAL_LIST_LONG` | INFO | RFC 8216bis, Appendix D | The asset list has more assets than the analyzer loads, or is larger than 1 MB. |
+| `INTERSTITIAL_NESTED` | WARNING | RFC 8216bis, Appendix D | An interstitial schedules interstitials of its own, which players ignore. |
+| `INTERSTITIAL_NOT_A_PLAYLIST` | ERROR | RFC 8216bis, Appendix D | The URI of an interstitial's asset returned something other than an HLS playlist. |
+| `INTERSTITIAL_NOT_VOD` | ERROR | RFC 8216bis, Appendix D | The playlist of an interstitial has no EXT-X-ENDLIST. A player would wait for more and not return to the content. |
+| `INTERSTITIAL_OUTSIDE_PLAYLIST` | WARNING | RFC 8216bis, Appendix D | An interstitial of a recording is scheduled before its start or after its end, so it is never played there. CUE="PRE" and CUE="POST" exist for that. |
+| `INTERSTITIAL_REPLACES_CONTENT` | INFO | RFC 8216bis, Appendix D | An interstitial in a recording has no X-RESUME-OFFSET, so viewers miss as much of the content as the interstitial is long. X-RESUME-OFFSET=0 inserts it without skipping anything. |
+| `INTERSTITIAL_UNREACHABLE` | ERROR | RFC 8216bis, Appendix D | The asset list or a playlist of an interstitial could not be fetched. |
 
 ## Security
 
