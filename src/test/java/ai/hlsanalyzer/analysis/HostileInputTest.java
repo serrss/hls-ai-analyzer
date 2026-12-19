@@ -1,0 +1,85 @@
+package ai.hlsanalyzer.analysis;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import ai.hlsanalyzer.fetch.Fetcher;
+import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.probe.SegmentChecker;
+import ai.hlsanalyzer.report.ReportRenderer;
+import ai.hlsanalyzer.validate.Finding;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** Playlists that are made to keep the analyzer busy. Each took between 10 s and a minute before. */
+class HostileInputTest {
+
+  private static final URI INPUT = URI.create("https://example.com/live/master.m3u8");
+  private static final int SIZE = 1_000_000;
+  private static final Duration LIMIT = Duration.ofSeconds(10);
+
+  private final AtomicInteger requests = new AtomicInteger();
+
+  private AnalysisReport analyze(String playlist) {
+    Fetcher f = (uri, range, max) -> {
+      requests.incrementAndGet();
+      String body = uri.equals(INPUT) ? playlist
+          : "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n";
+      return new Response(uri, uri, 200, body.getBytes(StandardCharsets.UTF_8), "application/vnd.apple.mpegurl", 1,
+          false);
+    };
+    return assertTimeoutPreemptively(LIMIT, () -> {
+      AnalysisReport r = new Analyzer(f, new SegmentChecker(f, null, SegmentChecker.Sample.FIRST),
+          new AnalysisOptions(AnalysisOptions.VariantMode.ALL, 0, 1), null).analyze(INPUT);
+      for (ReportRenderer.Format format : ReportRenderer.Format.values()) {
+        ReportRenderer.of(format, false, Path.of("/work")).render(r.redacted());
+      }
+      return r;
+    });
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"//", "//a@", "/a=", "http://", "/../", "/./", "a/../"})
+  void longPaths(String part) {
+    String uri = part.repeat(SIZE / part.length());
+    analyze("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://example.com/" + uri
+        + "\"\n#EXTINF:6,\nhttps://example.com/" + uri + "\n#EXT-X-ENDLIST\n");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {",", "a,", "A=,", "A=\"\",", "A=\"\"x,", "=,"})
+  void longAttributeLists(String part) {
+    AnalysisReport r = analyze("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-DATERANGE:" + part.repeat(SIZE / part.length())
+        + "\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n");
+    long problems = r.findings().stream().map(Finding::code).filter("ATTRIBUTE_LIST_MALFORMED"::equals).count();
+    assertTrue(problems <= 21, problems + " findings about one line");
+  }
+
+  @Test
+  void manyKeys() {
+    StringBuilder b = new StringBuilder("#EXTM3U\n#EXT-X-TARGETDURATION:6\n");
+    for (int i = 0; b.length() < 8 * SIZE; i++) {
+      b.append("#EXT-X-KEY:METHOD=AES-128,URI=\"k").append(i).append("\"\n#EXTINF:6,\ns").append(i).append(".ts\n");
+    }
+    analyze(b.append("#EXT-X-ENDLIST\n").toString());
+  }
+
+  @Test
+  void aMasterPlaylistCannotCauseAnyNumberOfRequests() {
+    StringBuilder b = new StringBuilder("#EXTM3U\n");
+    for (int i = 0; i < 20_000; i++) {
+      b.append("#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://example.net/").append(i).append(".m3u8\n");
+    }
+    AnalysisReport r = analyze(b.toString());
+    assertEquals(1 + Analyzer.MAX_PLAYLISTS, requests.get());
+    assertTrue(r.notes().contains("The master playlist lists 20000 media playlists. Only the first 500 were checked."),
+        r.notes().toString());
+  }
+}

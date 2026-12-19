@@ -204,4 +204,24 @@ class SecretsTest {
       assertFalse(Secrets.isCredential(name), name);
     }
   }
+
+  /** Services invent names such as these; they are hidden but, not being known ones, not reported. */
+  @Test
+  void namesThatEndLikeACredentialAreHidden() {
+    for (String name : new String[] {"cdn_token", "X-Plex-Token", "sessionToken", "streamSecret", "user-password",
+        "myApiKey", "url_signature"}) {
+      assertEquals("https://example.com/a?x=1&" + name + "=REDACTED", Secrets.redact("https://example.com/a?x=1&" + name
+          + "=fake1"));
+      assertFalse(Secrets.isCredential(name), name);
+    }
+    assertEquals("https://example.com/a?tokens=3", Secrets.redact("https://example.com/a?tokens=3"));
+  }
+
+  @Test
+  void passwordInAnEncodedUrl() {
+    assertEquals("https://example.com/?url=https%3A%2F%2FREDACTED%40example.net%2Fa",
+        Secrets.redact("https://example.com/?url=https%3A%2F%2Fme%3Afake1%40example.net%2Fa"));
+    String mail = "https://example.com/?url=https%3A%2F%2Fexample.net%2Fa%40b";
+    assertEquals(mail, Secrets.redact(mail), "an @ in the path is no password");
+  }
 }

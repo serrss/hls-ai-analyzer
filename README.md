@@ -78,7 +78,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.4.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.4.1  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -142,7 +142,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.4.0
+- uses: serrss/hls-ai-analyzer@v0.4.1
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -187,7 +187,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.4.0
+- uses: serrss/hls-ai-analyzer@v0.4.1
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
@@ -246,6 +246,7 @@ The analyzer is meant to be pointed at streams you don't control, so it treats p
 - When the input is a public URL, it won't fetch private, loopback or link-local addresses (including cloud metadata endpoints), on any redirect hop.
 - A response that isn't an HLS playlist is reported, and nothing from its body is followed, printed or sent to the AI.
 - Playlist text is sent to the AI as data, with an instruction not to follow anything written in it, and the model's answer is only ever printed. It can't change findings, the status or the exit code.
+- Long or repetitive input takes time in proportion to its size, and at most 500 media playlists of one master playlist are fetched.
 - Control characters from playlists, servers or the model are escaped in text, Markdown and HTML output. The HTML report has no scripts and a Content-Security-Policy that blocks them.
 - A `config.properties` in the current directory is **not** loaded automatically, and the AI base URL must use `https` (plain `http` only for `localhost`), so a checkout can't redirect your API key.
 

@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Security checks: can the stream be read, replaced or replayed by someone who shouldn't, and does
@@ -170,9 +171,9 @@ public final class SecurityValidator {
   }
 
   private static void checkKeys(Playlist p, List<Ref> refs, String source, List<Finding> out) {
-    List<Integer> clearKeyLines = p.tags().stream()
+    Set<Integer> clearKeyLines = p.tags().stream()
         .filter(t -> KEY_TAGS.contains(t.name()) && isIdentityKey(new Key(t.attributes(), t.line())))
-        .map(Tag::line).toList();
+        .map(Tag::line).collect(Collectors.toSet());
     List<Ref> keys = refs.stream().filter(r -> r.key() && clearKeyLines.contains(r.line())).toList();
     group(keys, r -> scheme(r.resolved()).equals("http") && !NetworkPolicy.isInternalHost(r.resolved().getHost()), out,
         (n, line) -> warning("SEC_KEY_OVER_HTTP", n + " decryption key(s) are delivered over plain http. Anyone on the "

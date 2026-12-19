@@ -87,33 +87,37 @@ public final class Uris {
     return slash < 0 ? refPath : basePath.substring(0, slash + 1) + refPath;
   }
 
-  /** RFC 3986 §5.2.4. */
+  /**
+   * RFC 3986 §5.2.4, reading the input from {@code i} on instead of cutting off its beginning at each
+   * step: that takes quadratic time, and a hostile playlist can have a path with a million slashes.
+   */
   static String removeDotSegments(String input) {
-    StringBuilder in = new StringBuilder(input);
     StringBuilder out = new StringBuilder();
-    while (in.length() > 0) {
-      if (startsWith(in, "../")) {
-        in.delete(0, 3);
-      } else if (startsWith(in, "./")) {
-        in.delete(0, 2);
-      } else if (startsWith(in, "/./")) {
-        in.delete(0, 2);
-      } else if (in.toString().equals("/.")) {
-        in.replace(0, 2, "/");
-      } else if (startsWith(in, "/../")) {
-        in.delete(0, 3);
+    int n = input.length();
+    int i = 0;
+    while (i < n) {
+      int left = n - i;
+      if (input.startsWith("../", i)) {
+        i += 3;
+      } else if (input.startsWith("./", i) || input.startsWith("/./", i)) {
+        i += 2;
+      } else if (left == 2 && input.startsWith("/.", i)) {
+        out.append('/');
+        i = n;
+      } else if (input.startsWith("/../", i)) {
+        i += 3;
         removeLastSegment(out);
-      } else if (in.toString().equals("/..")) {
-        in.replace(0, 3, "/");
+      } else if (left == 3 && input.startsWith("/..", i)) {
         removeLastSegment(out);
-      } else if (in.toString().equals(".") || in.toString().equals("..")) {
-        in.setLength(0);
+        out.append('/');
+        i = n;
+      } else if ((left == 1 && input.charAt(i) == '.') || (left == 2 && input.startsWith("..", i))) {
+        i = n;
       } else {
-        int start = in.charAt(0) == '/' ? 1 : 0;
-        int next = in.indexOf("/", start);
-        int end = next < 0 ? in.length() : next;
-        out.append(in, 0, end);
-        in.delete(0, end);
+        int next = input.indexOf('/', input.charAt(i) == '/' ? i + 1 : i);
+        int end = next < 0 ? n : next;
+        out.append(input, i, end);
+        i = end;
       }
     }
     return out.toString();
@@ -122,10 +126,6 @@ public final class Uris {
   private static void removeLastSegment(StringBuilder out) {
     int slash = out.lastIndexOf("/");
     out.setLength(Math.max(slash, 0));
-  }
-
-  private static boolean startsWith(StringBuilder sb, String prefix) {
-    return sb.length() >= prefix.length() && sb.substring(0, prefix.length()).equals(prefix);
   }
 
   private static String nullToEmpty(String s) {

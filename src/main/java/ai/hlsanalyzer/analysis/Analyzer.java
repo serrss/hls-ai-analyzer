@@ -85,7 +85,7 @@ public final class Analyzer {
     } else if (root.isMaster()) {
       masterIndependent = root.has("EXT-X-INDEPENDENT-SEGMENTS");
       reports.add(summary("master", root, null, List.of(), null));
-      analyzeMaster(root, findings, reports, excerpts);
+      analyzeMaster(root, findings, reports, excerpts, notes);
     } else {
       masterIndependent = false;
       SegmentChecker.Result seg = probe(root, null);
@@ -140,8 +140,11 @@ public final class Analyzer {
     return p.lines().size() > maxLines ? text + "\n# ... " + (p.lines().size() - maxLines) + " more lines" : text;
   }
 
+  /** Far more than real streams have. Without a limit, a playlist could make the analyzer flood a server. */
+  static final int MAX_PLAYLISTS = 500;
+
   private void analyzeMaster(Playlist master, List<Finding> findings, List<PlaylistReport> reports,
-                             Map<String, String> excerpts) {
+                             Map<String, String> excerpts, List<String> notes) {
     // Collect the media playlists to visit, de-duplicated by URI, keeping the first role/label seen.
     Map<URI, Target> targets = new LinkedHashMap<>();
     List<Variant> variants = master.variants();
@@ -171,7 +174,11 @@ public final class Analyzer {
     }
 
     String masterSource = master.uri() == null ? "(input)" : master.uri().toString();
-    List<Target> list = new ArrayList<>(targets.values());
+    List<Target> list = targets.values().stream().limit(MAX_PLAYLISTS).toList();
+    if (list.size() < targets.size()) {
+      notes.add("The master playlist lists " + targets.size() + " media playlists. Only the first " + MAX_PLAYLISTS
+          + " were checked.");
+    }
     List<TargetResult> results = new ArrayList<>();
     int jobs = Math.max(1, Math.min(options.jobs(), list.size()));
     if (jobs == 1) {

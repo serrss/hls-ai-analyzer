@@ -128,4 +128,19 @@ class UrisTest {
   void shortNameOfNull() {
     assertEquals("?", Uris.shortName(null));
   }
+
+  /** The examples of RFC 3986 §5.2.4, the ends of the input, and what is left when nothing is above. */
+  @ParameterizedTest
+  @CsvSource({"/a/b/c/./../../g,/a/g", "mid/content=5/../6,mid/6", "/..,/", "/.,/", "/a/..,/", "/a/b/..,/a/", "/a/.,/a/",
+      "/../../a,/a", "../../a,a", "./a,a", "/a//../b,/a/b", "//,//", "/...,/...", "/a/..b,/a/..b", "a/..,/"})
+  void removesDotSegments(String path, String expected) {
+    assertEquals(expected, Uris.removeDotSegments(path));
+  }
+
+  @Test
+  void pathsThatAreOnlyDots() {
+    assertEquals("", Uris.removeDotSegments("."));
+    assertEquals("", Uris.removeDotSegments(".."));
+    assertEquals("", Uris.removeDotSegments("../"));
+  }
 }

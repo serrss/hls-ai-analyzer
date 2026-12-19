@@ -1,5 +1,6 @@
 package ai.hlsanalyzer.security;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.UnaryOperator;
@@ -27,6 +28,10 @@ public final class Secrets {
       "auth", "awsaccesskeyid", "hash", "key", "key-pair-id", "md5", "pass", "policy", "session", "session_id", "sessionid",
       "sid", "sign", "ticket", "urlprefix", "verify", "x-amz-credential", "x-goog-credential");
 
+  /** Endings of names that services make up themselves, such as {@code cdn_token}. Hidden, never reported. */
+  private static final List<String> CREDENTIAL_ENDINGS =
+      List.of("token", "signature", "password", "secret", "apikey", "api_key", "api-key");
+
   // The text comes from playlists nobody vouches for. Possessive quantifiers (++ and *+) keep every
   // pattern linear and free of recursion, so a long line can't hang or overflow the matcher.
 
@@ -53,6 +58,10 @@ public final class Secrets {
   /** Up to the last @ before the path, because a careless password may contain one. */
   private static final Pattern USER_INFO = Pattern.compile("(?<=//)[^/?#\\s\"<>]+(?=@)");
 
+  /** The same in a URL that is percent-encoded inside another URL. */
+  private static final Pattern ENCODED_USER_INFO =
+      Pattern.compile("(?<=%2F%2F)(?:(?!%2F|%3F|%23|%40)[^/?#&\\s\"<>])++(?=%40)", Pattern.CASE_INSENSITIVE);
+
   private Secrets() {}
 
   /** True when a URL parameter with this name holds a credential. */
@@ -77,14 +86,19 @@ public final class Secrets {
     }
     if (out.indexOf('%') >= 0) {
       out = hide(ENCODED_PARAM, out, name -> name + "%3D" + REDACTED);
+      out = ENCODED_USER_INFO.matcher(out).replaceAll(REDACTED);
     }
     return out.contains("//") ? USER_INFO.matcher(out).replaceAll(REDACTED) : out;
+  }
+
+  private static boolean mayBeCredential(String name) {
+    return CREDENTIALS.contains(name) || POSSIBLE_CREDENTIALS.contains(name)
+        || CREDENTIAL_ENDINGS.stream().anyMatch(name::endsWith);
   }
 
   /** Replaces the matches whose first group names a possible credential. */
   private static String hide(Pattern pattern, String text, UnaryOperator<String> replacement) {
     return pattern.matcher(text).replaceAll(m -> Matcher.quoteReplacement(
-        isCredential(m.group(1)) || POSSIBLE_CREDENTIALS.contains(m.group(1).toLowerCase(Locale.ROOT))
-            ? replacement.apply(m.group(1)) : m.group()));
+        mayBeCredential(m.group(1).toLowerCase(Locale.ROOT)) ? replacement.apply(m.group(1)) : m.group()));
   }
 }
