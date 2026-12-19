@@ -2,6 +2,7 @@ package ai.hlsanalyzer.analysis;
 
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
+import ai.hlsanalyzer.fetch.NotRecordedException;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.DateRange;
 import ai.hlsanalyzer.playlist.Playlist;
@@ -85,7 +86,8 @@ final class InterstitialChecker {
       }
     }
     List<Map<String, Break>> all = List.copyOf(byUri.values());
-    int n = Math.min(max, all.size());
+    // The player decided which ones to load. The others in a recording are skipped without a word.
+    int n = fetcher.isRecorded() && max > 0 ? all.size() : Math.min(max, all.size());
     // In a live stream, the last ones are still to come. An ad server may have forgotten the first ones.
     (live ? all.subList(all.size() - n, all.size()) : all.subList(0, n)).forEach(m -> load(List.copyOf(m.values())));
     return all.size();
@@ -289,6 +291,8 @@ final class InterstitialChecker {
         return r;
       }
       problem = "HTTP " + r.status();
+    } catch (NotRecordedException e) {
+      return null;
     } catch (FetchException e) {
       problem = e.getMessage();
     }

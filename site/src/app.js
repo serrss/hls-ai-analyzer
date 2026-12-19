@@ -83,6 +83,20 @@ for (const b of $$(".copy")) b.addEventListener("click", async () => {
   setTimeout(() => { b.textContent = "Copy"; }, 1800);
 });
 
+// The demo plays while it is on the screen. Whoever asked for less motion starts it by hand.
+{
+  const demo = $(".demo video");
+  if (demo && !calm && "IntersectionObserver" in window) {
+    let stopped = false; // by hand
+    new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) { if (!demo.paused) { demo.dataset.auto = "1"; demo.pause(); } }
+      else if (!stopped) demo.play().catch(() => { });
+    }, { threshold: 0.4 }).observe(demo);
+    demo.addEventListener("pause", () => { stopped = !demo.dataset.auto; delete demo.dataset.auto; });
+    demo.addEventListener("play", () => { stopped = false; });
+  }
+}
+
 // Find the bug.
 if ($("#game")) {
   const rounds = $$(".round");

@@ -60,7 +60,8 @@ class CheckCatalogTest {
         assertTrue(c.severity().matches("(ERROR|WARNING|INFO)(\\W+(ERROR|WARNING|INFO))*"), "severity: " + c);
         assertFalse(c.description().isBlank(), "description: " + c);
         assertFalse(c.section().isBlank(), "section: " + c);
-        assertTrue(c.reference() == null || c.reference().startsWith("RFC 8216"), "reference: " + c);
+        assertTrue(c.reference() == null || c.reference().startsWith("RFC 8216")
+            || c.reference().equals("ANSI/SCTE 35"), "reference: " + c);
         assertFalse((c.description() + c.severity() + c.section()).contains("`"), "Markdown left over: " + c);
         assertFalse(c.description().contains("\\|"), "escape left over: " + c);
       }
@@ -68,8 +69,8 @@ class CheckCatalogTest {
 
     @Test
     void sectionsComeFromTheHeadings() {
-      assertEquals(List.of("Playlist rules", "Across playlists", "Segments", "Live streams", "Interstitials",
-          "Security"),
+      assertEquals(List.of("Playlist rules", "Across playlists", "Segments", "Content steering",
+          "Live streams", "Recordings", "Interstitials", "Security"),
           CATALOG.all().stream().map(CheckCatalog.Check::section).distinct().toList());
       assertTrue(CATALOG.all().stream().filter(c -> c.code().startsWith("SEC_"))
           .allMatch(c -> c.section().equals("Security")));

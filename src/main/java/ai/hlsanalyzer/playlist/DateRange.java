@@ -12,9 +12,11 @@ import java.util.Map;
  * @param id         the ID, or null when the tag has none
  * @param attributes the attributes of all its tags; for one that appears in several, the first value
  * @param line       line of the first tag
+ * @param later      attributes that a later tag added, with the line of that tag
  * @param conflicts  attributes that have another value in a later tag, with the line of that tag
  */
-public record DateRange(String id, Map<String, Value> attributes, int line, Map<String, Integer> conflicts) {
+public record DateRange(String id, Map<String, Value> attributes, int line, Map<String, Integer> later,
+                        Map<String, Integer> conflicts) {
 
   public static final String INTERSTITIAL_CLASS = "com.apple.hls.interstitial";
 
@@ -27,7 +29,8 @@ public record DateRange(String id, Map<String, Value> attributes, int line, Map<
       String id = a.getOrNull("ID");
       DateRange first = id == null ? null : byId.get(id);
       if (first == null) {
-        DateRange r = new DateRange(id, new LinkedHashMap<>(a.asMap()), t.line(), new LinkedHashMap<>());
+        DateRange r = new DateRange(id, new LinkedHashMap<>(a.asMap()), t.line(), new LinkedHashMap<>(),
+            new LinkedHashMap<>());
         out.add(r);
         if (id != null) {
           byId.put(id, r);
@@ -36,12 +39,19 @@ public record DateRange(String id, Map<String, Value> attributes, int line, Map<
       }
       a.asMap().forEach((name, value) -> {
         Value earlier = first.attributes().putIfAbsent(name, value);
-        if (earlier != null && !earlier.raw().equals(value.raw())) {
+        if (earlier == null) {
+          first.later().put(name, t.line());
+        } else if (!same(earlier.raw(), value.raw())) {
           first.conflicts().putIfAbsent(name, t.line());
         }
       });
     }
     return out;
+  }
+
+  /** Hexadecimal numbers may be written with upper-case or lower-case digits. */
+  private static boolean same(String a, String b) {
+    return a.equals(b) || a.equalsIgnoreCase(b) && AttributeList.isHexSequence(a) && AttributeList.isHexSequence(b);
   }
 
   public boolean has(String name) {
@@ -52,6 +62,11 @@ public record DateRange(String id, Map<String, Value> attributes, int line, Map<
   public String get(String name) {
     Value v = attributes.get(name);
     return v == null ? null : v.raw();
+  }
+
+  /** The line of the tag that has the attribute. */
+  public int line(String name) {
+    return later.getOrDefault(name, line);
   }
 
   public boolean isQuoted(String name) {

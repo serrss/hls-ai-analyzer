@@ -22,20 +22,27 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class NetworkPolicy {
 
   private final boolean blockPrivate;
+  private final boolean blockMetadata;
   private final Map<String, Boolean> cache = new ConcurrentHashMap<>();
 
-  private NetworkPolicy(boolean blockPrivate) {
+  private NetworkPolicy(boolean blockPrivate, boolean blockMetadata) {
     this.blockPrivate = blockPrivate;
+    this.blockMetadata = blockMetadata;
+  }
+
+  /** The same policy, but never to an address where cloud servers hand out credentials. No stream is there. */
+  public NetworkPolicy withoutMetadataServices() {
+    return new NetworkPolicy(blockPrivate, true);
   }
 
   /** Allows everything (local input, or the input itself is on a private network). */
   public static NetworkPolicy permissive() {
-    return new NetworkPolicy(false);
+    return new NetworkPolicy(false, false);
   }
 
   /** Blocks private, loopback and link-local destinations. */
   public static NetworkPolicy publicOnly() {
-    return new NetworkPolicy(true);
+    return new NetworkPolicy(true, false);
   }
 
   /** Public-only when {@code input} is an http(s) URL whose host is public; permissive otherwise. */
@@ -62,7 +69,7 @@ public final class NetworkPolicy {
 
   /** Throws when {@code uri} may not be fetched under this policy. */
   public void check(URI uri) throws FetchException {
-    if (!blockPrivate || uri.getHost() == null) {
+    if (!blockPrivate && !blockMetadata || uri.getHost() == null) {
       return;
     }
     String host = uri.getHost().toLowerCase();
@@ -71,7 +78,7 @@ public final class NetworkPolicy {
       ok = true;
       try {
         for (InetAddress a : InetAddress.getAllByName(host.replace("[", "").replace("]", ""))) {
-          if (isPrivate(a)) {
+          if (blockPrivate && isPrivate(a) || blockMetadata && isMetadataService(a)) {
             ok = false;
             break;
           }
@@ -83,9 +90,36 @@ public final class NetworkPolicy {
       cache.put(host, ok);
     }
     if (!ok) {
-      throw new FetchException(uri, "refusing to fetch " + host + ": it resolves to a private, loopback or "
-          + "link-local address, and the input playlist is public", null, null);
+      throw new FetchException(uri, "refusing to fetch " + host + (blockPrivate ? ": it resolves to a private, loopback or "
+          + "link-local address, and the input playlist is public" : ": it resolves to an address where cloud servers keep "
+          + "credentials"), null, null);
     }
+  }
+
+  /** Link-local addresses in every notation, and two others that clouds use for the same purpose. */
+  public static boolean isMetadataService(InetAddress a) {
+    byte[] b = a.getAddress();
+    int v4 = b.length == 4 ? 0 : embeddedV4(b);
+    if (v4 >= 0) {
+      int first = b[v4] & 0xFF;
+      int second = b[v4 + 1] & 0xFF;
+      if (first == 169 && second == 254 || first == 100 && second == 100 && b[v4 + 2] == 100 && (b[v4 + 3] & 0xFF) == 200) {
+        return true;
+      }
+    }
+    return a.isLinkLocalAddress() || b.length == 16 && (b[0] & 0xFF) == 0xFD && b[1] == 0 && b[2] == 0x0E && (b[3] & 0xFF) == 0xC2
+        && zero(b, 4, 14) && b[14] == 0x02 && b[15] == 0x54;
+  }
+
+  /** Where an IPv6 address has an IPv4 address in it, or -1. */
+  private static int embeddedV4(byte[] b) {
+    if (zero(b, 0, 10) && (b[10] == (byte) 0xFF && b[11] == (byte) 0xFF || b[10] == 0 && b[11] == 0)) {
+      return 12; // IPv4-mapped ::ffff:a.b.c.d and IPv4-compatible ::a.b.c.d
+    }
+    if (b[0] == 0x00 && b[1] == 0x64 && b[2] == (byte) 0xFF && b[3] == (byte) 0x9B && zero(b, 4, 12)) {
+      return 12; // NAT64 64:ff9b::/96
+    }
+    return b[0] == 0x20 && b[1] == 0x02 ? 2 : -1; // 6to4 2002::/16
   }
 
   /**
@@ -127,14 +161,9 @@ public final class NetworkPolicy {
       if ((b[0] & 0xFE) == 0xFC) {
         return true; // unique local fc00::/7
       }
-      if (zero(b, 0, 10) && ((b[10] == (byte) 0xFF && b[11] == (byte) 0xFF) || (b[10] == 0 && b[11] == 0))) {
-        return isNonPublicV4(b, 12); // IPv4-mapped ::ffff:a.b.c.d and IPv4-compatible ::a.b.c.d
-      }
-      if (b[0] == 0x00 && b[1] == 0x64 && b[2] == (byte) 0xFF && b[3] == (byte) 0x9B && zero(b, 4, 12)) {
-        return isNonPublicV4(b, 12); // NAT64 64:ff9b::/96
-      }
-      if (b[0] == 0x20 && b[1] == 0x02) {
-        return isNonPublicV4(b, 2); // 6to4 2002::/16
+      int v4 = embeddedV4(b);
+      if (v4 >= 0) {
+        return isNonPublicV4(b, v4);
       }
       if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0) {
         return true; // Teredo 2001::/32 (embedded address is obfuscated; block outright)

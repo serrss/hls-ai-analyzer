@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
+import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.TestServer;
 import ai.hlsanalyzer.validate.CheckCatalog;
@@ -958,20 +959,20 @@ class MainTest {
 
     @Test
     void toUriKeepsUrlsAndResolvesPaths(@TempDir Path base) {
-      assertEquals(URI.create("https://example.com/a.m3u8"), Main.toUri("https://example.com/a.m3u8", base));
-      assertEquals(URI.create("file:/tmp/a.m3u8"), Main.toUri("file:/tmp/a.m3u8", base));
-      assertEquals(base.resolve("dir/a.m3u8").toUri(), Main.toUri("dir/a.m3u8", base));
-      assertEquals(base.resolve("a.m3u8").toUri(), Main.toUri("./x/../a.m3u8", base), "normalized");
-      assertEquals(Path.of("/tmp/abs.m3u8").toUri(), Main.toUri("/tmp/abs.m3u8", base));
-      URI spaced = Main.toUri("my dir/a b.m3u8", base);
+      assertEquals(URI.create("https://example.com/a.m3u8"), Uris.ofInput("https://example.com/a.m3u8", base));
+      assertEquals(URI.create("file:/tmp/a.m3u8"), Uris.ofInput("file:/tmp/a.m3u8", base));
+      assertEquals(base.resolve("dir/a.m3u8").toUri(), Uris.ofInput("dir/a.m3u8", base));
+      assertEquals(base.resolve("a.m3u8").toUri(), Uris.ofInput("./x/../a.m3u8", base), "normalized");
+      assertEquals(Path.of("/tmp/abs.m3u8").toUri(), Uris.ofInput("/tmp/abs.m3u8", base));
+      URI spaced = Uris.ofInput("my dir/a b.m3u8", base);
       assertTrue(spaced.toString().endsWith("my%20dir/a%20b.m3u8"), spaced.toString());
       assertEquals(base.resolve("my dir/a b.m3u8"), Path.of(spaced));
     }
 
     @Test
     void toUriRejectsMalformedUrls(@TempDir Path base) {
-      assertThrows(IllegalArgumentException.class, () -> Main.toUri("http://exa mple.com/x", base));
-      assertThrows(IllegalArgumentException.class, () -> Main.toUri("file:%zz", base));
+      assertThrows(IllegalArgumentException.class, () -> Uris.ofInput("http://exa mple.com/x", base));
+      assertThrows(IllegalArgumentException.class, () -> Uris.ofInput("file:%zz", base));
     }
 
     @ParameterizedTest

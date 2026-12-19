@@ -1,5 +1,7 @@
-// Builds site/dist from site/src, docs/CHECKS.md, evaluation/results and the saved analyzer results. No dependencies.
+// Builds site/dist from site/src, docs/CHECKS.md, evaluation/results and the saved analyzer results. No dependencies
+// but hls.js for the player, which is in src/vendor as its authors published it.
 //   node site/tools/build.mjs
+import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,7 +103,19 @@ if (versions.size !== 1) fail(`samples come from different versions: ${[...versi
 const results = join(repo, "evaluation", "results");
 const run = JSON.parse(read(results, readdirSync(results).filter((f) => f.endsWith(".json")).sort().at(-1)));
 
+// ---- the player: exactly the files of the npm package hls.js, checked again on each build
+const HLSJS = "1.7.5";
+const VENDOR = {
+  [`hls-${HLSJS}.min.js`]: "99a4302fc2142d36c221ab34a88a0804efe1f4670b4420da8e2a712f4f77d85a",
+  [`hls-${HLSJS}.worker.js`]: "189e7975252973e1c1ca9f108b33575a0b490227119b136e06e4a2af4a86876c",
+};
+for (const [f, hash] of Object.entries(VENDOR)) {
+  const actual = createHash("sha256").update(readFileSync(join(site, "src", "vendor", f))).digest("hex");
+  if (actual !== hash) fail(`src/vendor/${f} isn't the published file`);
+}
+
 const values = {
+  hlsjs: HLSJS,
   evalStreams: run.streams, evalAnalyzed: run.analyzed, evalProblems: run.status.WARN + run.status.FAIL, evalClean: run.status.OK,
   evalSeconds: run.medianSeconds, evalVersion: run.version,
   evalDate: new Date(`${run.date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" }),
@@ -119,6 +133,7 @@ cpSync(join(site, "src"), dist, { recursive: true });
 const parts = { head: read(site, "src", "_head.html"), foot: read(site, "src", "_foot.html") };
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
+  if (f === "player.js") writeFileSync(join(dist, f), read(dist, f).replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`)));
   if (!f.endsWith(".html")) continue;
   const html = read(dist, f)
     .replace(/{{(head|foot)}}/g, (_, k) => parts[k])

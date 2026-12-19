@@ -18,6 +18,7 @@ import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.testutil.Reports;
+import ai.hlsanalyzer.testutil.Splices;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.net.URI;
@@ -331,6 +332,26 @@ class LiveWatcherTest {
       Finding a = single(r.findings(), "EXTINF_EXCEEDS_TARGET");
       assertTrue(a.message().startsWith("Appeared while watching: "), a.message());
       assertEquals(URL, a.source());
+    }
+
+    /** A window with a date range before segment 2 whose SCTE35-OUT has the message for the end. */
+    private static String wrongSplice(long first) {
+      return window(first, 3, 6, 6.0, "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:0" + 6 * first % 10 + "Z").replace(
+          "#EXTINF:6.0,\nseg2.ts", "#EXT-X-DATERANGE:ID=\"a\",START-DATE=\"2026-01-01T00:00:12Z\",SCTE35-OUT="
+          + Splices.insert(1, false, null) + "\n#EXTINF:6.0,\nseg2.ts");
+    }
+
+    @Test
+    void aSpliceProblemThatMovesWithTheWindowIsNotRepeated() {
+      LiveWatcher.Result r = watcher(new ScriptedFetcher(wrongSplice(0), wrongSplice(1))).watch(BASE, Duration.ofSeconds(9));
+      assertEquals(List.of(), codes(r.findings()), describe(r.findings()));
+    }
+
+    @Test
+    void aSpliceProblemThatAppearsIsReported() {
+      LiveWatcher.Result r = watcher(new ScriptedFetcher(window(0, 2, 6, 6.0), wrongSplice(0))).watch(BASE, Duration.ofSeconds(9));
+      Finding f = single(r.findings(), "SCTE35_WRONG_DIRECTION");
+      assertTrue(f.message().startsWith("Appeared while watching: SCTE35-OUT"), f.message());
     }
 
     @Test

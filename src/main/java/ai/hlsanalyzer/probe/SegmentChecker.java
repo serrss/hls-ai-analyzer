@@ -20,7 +20,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -96,10 +95,24 @@ public final class SegmentChecker {
     }
     Context ctx = new Context(media, variant, findings,
         masterIndependent || media.has("EXT-X-INDEPENDENT-SEGMENTS"));
-    for (MediaSegment s : pick(media.segments(), count, sample)) {
+    for (MediaSegment s : pick(media.segments().stream().filter(s -> available(s, media)).toList(), count, sample)) {
       reports.add(checkOne(s, ctx));
     }
     return new Result(reports, findings);
+  }
+
+  /** A recording may lack a segment, or what is needed to read it. */
+  private boolean available(MediaSegment s, Playlist media) {
+    if (s.resolvedUri() == null || !fetcher.has(s.resolvedUri(), s.byteRange() == null ? null : s.byteRange().httpRange())) {
+      return false;
+    }
+    InitSection map = s.map();
+    if (map != null && map.resolvedUri() != null
+        && !fetcher.has(map.resolvedUri(), map.byteRange() == null ? null : map.byteRange().httpRange())) {
+      return false;
+    }
+    URI key = s.encrypted() && "AES-128".equals(s.key().method()) ? Uris.resolve(media.uri(), s.key().uri()) : null;
+    return key == null || fetcher.has(key, null);
   }
 
   /** Per-playlist state: caches for init sections and keys, and one-time findings. */
@@ -323,7 +336,7 @@ public final class SegmentChecker {
             + ".", src, null, "RFC 8216 §5.2"));
         return new byte[0];
       }
-      ctx.findings.addAll(SecurityValidator.response(r, Instant.now(), fetcher.sentOwnHeaders(r)));
+      ctx.findings.addAll(SecurityValidator.response(r, fetcher.now(), fetcher.sentOwnHeaders(r)));
       ctx.findings.addAll(SecurityValidator.key(r, fetcher.sentOwnHeaders(r)));
       return r.body();
     } catch (FetchException e) {

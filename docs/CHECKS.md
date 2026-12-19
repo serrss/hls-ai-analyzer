@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-208 checks in total.
+228 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -118,6 +118,13 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `PROGRAM_ID_REMOVED` | WARNING | RFC 8216 §7 | PROGRAM-ID was removed in protocol version 6. |
 | `RESOLUTION_INVALID` | ERROR | RFC 8216 §4.3.4.2 | RESOLUTION must be <width>x<height>. |
 | `RESOLUTION_MISSING` | WARNING | RFC 8216 §4.3.4.2 | Video variant should include RESOLUTION. |
+| `SCTE35_CANCELED` | WARNING | RFC 8216 §4.3.2.7.1 | SCTE35-OUT, SCTE35-IN or SCTE35-CMD contains a message that cancels an ad break. A canceled break should not be in the playlist. |
+| `SCTE35_CHECKSUM_WRONG` | WARNING | ANSI/SCTE 35 | The checksum (CRC_32) of an SCTE-35 message is wrong: it was changed or cut, or its checksum was never set. Ad servers may reject it. |
+| `SCTE35_DURATION_MISMATCH` | WARNING | RFC 8216 §4.3.2.7.1 | PLANNED-DURATION differs by more than a second from the duration that the message in SCTE35-OUT announces. |
+| `SCTE35_END_WITHOUT_DURATION` | ERROR | RFC 8216 §4.3.2.7.1 | A date range with SCTE35-IN has neither DURATION nor END-DATE, so players don't know how long the ad break was. |
+| `SCTE35_INVALID` | ERROR | RFC 8216 §4.3.2.7.1 | SCTE35-OUT, SCTE35-IN or SCTE35-CMD is not a complete SCTE-35 message written as a hexadecimal number: it is quoted, Base64, cut or doesn't have the length it declares. |
+| `SCTE35_PAIR_SPLIT` | WARNING | RFC 8216 §4.3.2.7.1 | The start and the end of the same ad break are in date ranges with different IDs, so players can't tell that they belong together. |
+| `SCTE35_WRONG_DIRECTION` | ERROR | RFC 8216 §4.3.2.7.1 | SCTE35-OUT contains a message that ends an ad break, or SCTE35-IN one that starts it. |
 | `SESSION_DATA_MISSING_DATA_ID` | ERROR | RFC 8216 §4.3.4.4 | EXT-X-SESSION-DATA requires DATA-ID. |
 | `SESSION_DATA_VALUE_XOR_URI` | ERROR | RFC 8216 §4.3.4.4 | EXT-X-SESSION-DATA must have exactly one of VALUE or URI. |
 | `SESSION_KEY_METHOD_NONE` | ERROR | RFC 8216 §4.3.4.5 | EXT-X-SESSION-KEY METHOD must not be NONE. |
@@ -145,6 +152,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | Code | Severity | Reference | Meaning |
 |---|---|---|---|
 | `IFRAME_PLAYLIST_NOT_IFRAMES_ONLY` | ERROR | RFC 8216 §4.3.4.3 | EXT-X-I-FRAME-STREAM-INF points to a playlist without EXT-X-I-FRAMES-ONLY. |
+| `LIVE_PLAYLIST_CACHED` | WARNING | RFC 8216bis, Appendix B.1 | Caches may keep a live playlist for longer than the target duration (`Cache-Control`), or a cache delivered a copy that was already too old (`Age`). Players then see new segments too late and stall. |
 | `NOT_A_PLAYLIST_RESPONSE` | ERROR | RFC 8216 §4.3.1.1 | A playlist URI did not return an HLS playlist (no #EXTM3U on the first line). |
 | `PLAYLIST_CONTENT_TYPE` | WARNING | RFC 8216 §4 | The playlist URI doesn't end in .m3u8 and its Content-Type isn't one for HLS. |
 | `PLAYLIST_UNREACHABLE` | ERROR |  | A playlist could not be fetched. |
@@ -154,6 +162,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `VARIANT_DURATION_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Variants have different total durations; every variant must present the same content. |
 | `VARIANT_NOT_MEDIA_PLAYLIST` | ERROR | RFC 8216 §4.3.4.2 | A variant or rendition URI must point to a media playlist, but it points to a master playlist. Also reported for the variants of an interstitial. |
 | `VARIANT_TARGET_DURATIONS_DIFFER` | INFO |  | Variant playlists use different target durations; matching segment boundaries make switching smoother. |
+| `VARIANT_TIMESTAMPS_DIFFER` | WARNING | RFC 8216 §6.2.4 | The first segments of the variants start at different media timestamps (more than 0.5 s apart). Matching content must have matching timestamps, or players jump when they change the quality. Only for complete playlists. |
 
 ## Segments (downloaded, decrypted when AES-128, probed)
 
@@ -176,11 +185,27 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `SEGMENT_EMPTY` | ERROR |  | Segment is empty (0 bytes). |
 | `SEGMENT_ENCRYPTED` | INFO |  | Segments are encrypted with a method the analyzer can't decrypt; media checks were skipped for them. |
 | `SEGMENT_UNREACHABLE` | ERROR |  | A segment could not be downloaded. |
+| `TIMESTAMPS_JUMP` | WARNING | RFC 8216 §4.3.2.3 | The media of a segment starts more than 0.5 s before or after the one before it ends, without EXT-X-DISCONTINUITY between them. Needs `--segments 2` or more. |
 | `TS_NO_PAT` | ERROR | RFC 8216 §3.2 | A segment contains no PAT (PID 0); every MPEG-TS segment without EXT-X-MAP must carry a PAT and PMT. |
 | `TS_PAT_NOT_FIRST` | WARNING | RFC 8216 §3.2 | The first TS packet is not the PAT; the first two packets should be the PAT and PMT so the segment can be decoded on its own. |
 | `TS_SYNC_LOST` | ERROR | RFC 8216 §3.2 | A segment doesn't look like MPEG-TS: packets must be 188 bytes, each starting with sync byte 0x47. |
 | `WEBVTT_INVALID` | ERROR | RFC 8216 §3.5 | Subtitle segment does not start with 'WEBVTT'. |
 | `WEBVTT_NO_TIMESTAMP_MAP` | WARNING | RFC 8216 §3.5 | A WebVTT segment has no X-TIMESTAMP-MAP header, so cue times can't be aligned with the audio and video timestamps. |
+
+## Content steering
+
+A master playlist can group its variants into pathways, usually one per CDN, and name a steering server that tells players which one to use (`EXT-X-CONTENT-STEERING`). The analyzer loads the steering manifest once, and one playlist of each pathway that exists only in the manifest.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `STEERING_CLONE_UNREACHABLE` | ERROR | RFC 8216bis §7 | The steering manifest adds a pathway (PATHWAY-CLONES), but the playlist of its first variant can't be loaded. Players that are sent there fail. |
+| `STEERING_INVALID` | ERROR | RFC 8216bis §4.4.6.6 | EXT-X-CONTENT-STEERING has no valid SERVER-URI or appears more than once. |
+| `STEERING_MANIFEST_INVALID` | ERROR | RFC 8216bis §7 | The steering manifest isn't a JSON object, or VERSION, TTL, PATHWAY-PRIORITY, RELOAD-URI or PATHWAY-CLONES is missing or wrong. |
+| `STEERING_ONE_PATHWAY` | INFO | RFC 8216bis §7 | The playlist uses content steering, but all variants are in one pathway. |
+| `STEERING_PATHWAYS_DIFFER` | WARNING | RFC 8216bis §7 | A pathway lacks variants that another one has, so players that are moved there change the quality. |
+| `STEERING_PATHWAY_UNKNOWN` | ERROR | RFC 8216bis §4.4.6.6 | PATHWAY-ID in EXT-X-CONTENT-STEERING names a pathway that no variant belongs to. |
+| `STEERING_PRIORITY_UNKNOWN` | ERROR / WARNING | RFC 8216bis §7 | PATHWAY-PRIORITY in the steering manifest names pathways that the master playlist doesn't have. ERROR when it has none of them, so that steering has no effect. |
+| `STEERING_SERVER_UNREACHABLE` | WARNING | RFC 8216bis §7 | The steering manifest can't be loaded. Players stay on the pathway they start with. |
 
 ## Live streams (`--watch`)
 
@@ -199,6 +224,15 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `STREAM_STALLED` | WARNING |  | No new segment appeared for much longer than the target duration. |
 | `TARGETDURATION_CHANGED` | ERROR | RFC 8216 §6.2.2 | EXT-X-TARGETDURATION changed in a live playlist. |
 | `WATCH_NOT_LIVE` | INFO |  | The playlist has EXT-X-ENDLIST, so there was nothing to watch. |
+
+## Recordings (`.har` files)
+
+A recording shows what a player really got. The reloads of live playlists in it are checked like with `--watch`.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `RECORDED_REQUEST_FAILED` | ERROR | | The player's requests for segments, parts, keys or init sections failed with an HTTP error or got no answer. |
+| `RECORDED_SEGMENTS_SLOW` | WARNING | | Several segments took longer to download than to play. That empties the player's buffer, and then playback stops. |
 
 ## Interstitials (ads and other content that is inserted with EXT-X-DATERANGE)
 

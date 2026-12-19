@@ -1,6 +1,8 @@
 package ai.hlsanalyzer.fetch;
 
 import java.net.URI;
+import java.time.Instant;
+import java.util.List;
 
 /** Fetches playlists and segments. */
 public interface Fetcher {
@@ -16,6 +18,29 @@ public interface Fetcher {
 
   default Response get(URI uri) throws FetchException {
     return get(uri, null, 16L * 1024 * 1024);
+  }
+
+  /** Whether it makes sense to ask for this. A recording only has what the player asked for. */
+  default boolean has(URI uri, String range) {
+    return true;
+  }
+
+  /**
+   * Whether everything comes from a recording. Then playlists were loaded when the player needed them, not all at about
+   * the same time.
+   */
+  default boolean isRecorded() {
+    return false;
+  }
+
+  /** The known versions of a playlist that changes. Only a recording has more than the current one. */
+  default List<Response> versions(URI uri) {
+    return List.of();
+  }
+
+  /** The time to compare expiry dates with. */
+  default Instant now() {
+    return Instant.now();
   }
 
   /** Whether requests to {@code uri} carry headers that other people don't have ({@code --header}). */
