@@ -39,7 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 class AnalyzerTest {
 
-  private static final String D = "http://example.com/stream/";
+  private static final String D = "https://example.com/stream/";
   private static final String MASTER = D + "master.m3u8";
 
   private static final String MEDIA = lines("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2",

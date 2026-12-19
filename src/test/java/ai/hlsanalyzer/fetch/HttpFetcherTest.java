@@ -16,6 +16,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +72,24 @@ class HttpFetcherTest {
       assertEquals("GET", req.method());
       assertEquals(UA, req.header("User-Agent"));
       assertNull(req.header("Range"));
+    }
+
+    @Test
+    void keepsEveryResponseHeaderByLowerCaseName() throws Exception {
+      server.route("/a.m3u8", ex -> {
+        ex.getResponseHeaders().add("Set-Cookie", "a=1");
+        ex.getResponseHeaders().add("Set-Cookie", "b=2; Secure");
+        ex.getResponseHeaders().add("Cache-Control", "no-store");
+        TestServer.send(ex, 200, "application/vnd.apple.mpegurl", bytes(1));
+      });
+      Response r = fetcher.get(server.uri("/a.m3u8"));
+      assertEquals(Set.of("a=1", "b=2; Secure"), Set.copyOf(r.headers("Set-Cookie")));
+      assertEquals(2, r.headers("set-cookie").size());
+      assertEquals("no-store", r.header("CACHE-CONTROL"));
+      assertNull(r.header("x-missing"));
+      assertTrue(r.headers("x-missing").isEmpty());
+      assertTrue(r.headers().keySet().stream().allMatch(n -> n.equals(n.toLowerCase(Locale.ROOT))));
+      assertNull(r.certificateExpires(), "no TLS, no certificate");
     }
 
     @Test
@@ -278,6 +298,8 @@ class HttpFetcherTest {
       assertFalse(r.truncated());
       Path ts = Files.write(dir.resolve("a.ts"), bytes(10));
       assertNull(withFiles.get(ts.toUri()).contentType());
+      assertTrue(r.headers().isEmpty());
+      assertNull(r.certificateExpires());
     }
 
     @Test

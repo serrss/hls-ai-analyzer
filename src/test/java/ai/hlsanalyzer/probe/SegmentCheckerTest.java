@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.IntStream;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -433,6 +434,14 @@ class SegmentCheckerTest {
   @Nested
   class Encryption {
 
+    /** A key behind a token that no cache may store, so the security checks have nothing to report. */
+    private static final String PROTECTED_KEY = "k.bin?t=1";
+
+    private MapFetcher protectedKey() {
+      return new MapFetcher().respond(DIR + PROTECTED_KEY, c -> new Response(c.uri(), c.uri(), 200, KEY, null, 1,
+          false, Map.of("cache-control", List.of("no-store")), null));
+    }
+
     private Playlist aesPlaylist(String keyAttrs, long mediaSequence, int segments) {
       List<String> lines = new ArrayList<>(List.of("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2",
           "#EXT-X-MEDIA-SEQUENCE:" + mediaSequence, "#EXT-X-KEY:METHOD=AES-128," + keyAttrs));
@@ -445,13 +454,13 @@ class SegmentCheckerTest {
 
     @Test
     void sequenceNumberIvDecryptsToCleanTs() throws Exception {
-      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null)
+      MapFetcher f = protectedKey()
           .ok(DIR + "e0.ts", aes(KEY, SegmentChecker.iv(key(""), 7), SEG0), "video/mp2t")
           .ok(DIR + "e1.ts", aes(KEY, SegmentChecker.iv(key(""), 8), SEG0), "video/mp2t");
-      SegmentChecker.Result r = check(f, aesPlaylist("URI=\"k.bin\"", 7, 2), null, 2);
+      SegmentChecker.Result r = check(f, aesPlaylist("URI=\"" + PROTECTED_KEY + "\"", 7, 2), null, 2);
       assertTrue(r.findings().isEmpty(), describe(r.findings()));
-      assertEquals(1, f.callsTo(DIR + "k.bin"), "key is cached per playlist");
-      assertEquals(4096, f.calls().stream().filter(c -> c.uri().toString().endsWith("k.bin")).findFirst()
+      assertEquals(1, f.callsTo(DIR + PROTECTED_KEY), "key is cached per playlist");
+      assertEquals(4096, f.calls().stream().filter(c -> c.uri().toString().endsWith(PROTECTED_KEY)).findFirst()
           .orElseThrow().maxBytes());
       SegmentReport s = r.segments().get(0);
       assertTrue(s.encrypted());
@@ -463,8 +472,9 @@ class SegmentCheckerTest {
     void explicitIvIsUsed() throws Exception {
       String ivHex = "0x0123456789ABCDEF0123456789ABCDEF";
       byte[] iv = SegmentChecker.iv(key("IV=" + ivHex), 0);
-      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "e0.ts", aes(KEY, iv, SEG0), null);
-      assertTrue(check(f, aesPlaylist("URI=\"k.bin\",IV=" + ivHex, 0, 1), null, 1).findings().isEmpty());
+      MapFetcher f = protectedKey().ok(DIR + "e0.ts", aes(KEY, iv, SEG0), null);
+      assertTrue(check(f, aesPlaylist("URI=\"" + PROTECTED_KEY + "\",IV=" + ivHex, 0, 1), null, 1).findings()
+          .isEmpty());
     }
 
     @Test
@@ -472,8 +482,9 @@ class SegmentCheckerTest {
       // Encrypted with an IV whose first byte differs from the sequence-number IV (all zero for
       // sequence 0), so CBC decryption flips the TS sync byte of the first packet.
       byte[] otherIv = SegmentChecker.iv(key("IV=0xFF000000000000000000000000000000"), 0);
-      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "e0.ts", aes(KEY, otherIv, SEG0), null);
-      assertEquals(List.of("TS_SYNC_LOST"), codes(check(f, aesPlaylist("URI=\"k.bin\"", 0, 1), null, 1).findings()));
+      MapFetcher f = protectedKey().ok(DIR + "e0.ts", aes(KEY, otherIv, SEG0), null);
+      assertEquals(List.of("TS_SYNC_LOST"),
+          codes(check(f, aesPlaylist("URI=\"" + PROTECTED_KEY + "\"", 0, 1), null, 1).findings()));
     }
 
     @Test
@@ -518,9 +529,28 @@ class SegmentCheckerTest {
 
     @Test
     void ciphertextNotAMultipleOfTheBlockSizeFailsDecryption() {
-      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "e0.ts", fill(33), null);
+      MapFetcher f = protectedKey().ok(DIR + "e0.ts", fill(33), null);
       assertEquals(List.of("DECRYPTION_FAILED"),
-          codes(check(f, aesPlaylist("URI=\"k.bin\"", 0, 1), null, 1).findings()));
+          codes(check(f, aesPlaylist("URI=\"" + PROTECTED_KEY + "\"", 0, 1), null, 1).findings()));
+    }
+
+    @Test
+    void unprotectedKeyIsReportedOncePerKey() throws Exception {
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null)
+          .ok(DIR + "e0.ts", aes(KEY, SegmentChecker.iv(key(""), 0), SEG0), null)
+          .ok(DIR + "e1.ts", aes(KEY, SegmentChecker.iv(key(""), 1), SEG0), null);
+      List<Finding> found = check(f, aesPlaylist("URI=\"k.bin\"", 0, 2), null, 2).findings();
+      assertEquals(List.of("SEC_KEY_PUBLIC", "SEC_KEY_CACHEABLE"), codes(found), describe(found));
+      assertTrue(found.stream().allMatch(x -> x.source().equals(DIR + "k.bin")), describe(found));
+    }
+
+    @Test
+    void transportOfTheKeyResponseIsChecked() throws Exception {
+      MapFetcher f = new MapFetcher().respond(DIR + PROTECTED_KEY, c -> new Response(c.uri(), c.uri(), 200, KEY, null,
+          1, false, Map.of("cache-control", List.of("no-store"), "set-cookie", List.of("token=x; Secure")), null))
+          .ok(DIR + "e0.ts", aes(KEY, SegmentChecker.iv(key(""), 0), SEG0), null);
+      assertEquals(List.of("SEC_COOKIE_NOT_PROTECTED"),
+          codes(check(f, aesPlaylist("URI=\"" + PROTECTED_KEY + "\"", 0, 1), null, 1).findings()));
     }
 
     @ParameterizedTest

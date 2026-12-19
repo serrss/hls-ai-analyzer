@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.analysis;
 
 import ai.hlsanalyzer.ai.AiSummary;
+import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -43,6 +44,23 @@ public record AnalysisReport(
     Counts c = Counts.of(sorted);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
         sorted, watchSummary == null ? watch : watchSummary, ai, List.copyOf(n), excerpts);
+  }
+
+  /**
+   * The same report with the credentials in its URLs and messages hidden. This happens before
+   * rendering: in finished JSON or HTML, escaping would hide where a value ends.
+   */
+  public AnalysisReport redacted() {
+    Map<String, String> cleanExcerpts = new java.util.LinkedHashMap<>();
+    excerpts.forEach((source, text) -> cleanExcerpts.put(Secrets.redact(source), Secrets.redact(text)));
+    return new AnalysisReport(tool, version, Secrets.redact(url), playlistType, startedAt, durationMs, status, counts,
+        playlists.stream().map(PlaylistReport::redacted).toList(),
+        findings.stream().map(f -> new Finding(f.severity(), f.code(), Secrets.redact(f.message()),
+            Secrets.redact(f.source()), f.line(), f.reference())).toList(),
+        watch == null ? null : new WatchSummary(Secrets.redact(watch.uri()), watch.seconds(), watch.reloads(),
+            watch.failedReloads(), watch.newSegments(), watch.firstMediaSequence(), watch.lastMediaSequence(),
+            watch.averageUpdateSeconds(), watch.ended()),
+        ai == null ? null : ai.redacted(), notes.stream().map(Secrets::redact).toList(), cleanExcerpts);
   }
 
   /** Most severe first, then by source and line. */

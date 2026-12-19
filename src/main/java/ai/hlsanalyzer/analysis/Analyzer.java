@@ -11,6 +11,7 @@ import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.playlist.Rendition;
 import ai.hlsanalyzer.playlist.Variant;
 import ai.hlsanalyzer.probe.SegmentChecker;
+import ai.hlsanalyzer.security.SecurityValidator;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.PlaylistValidator;
 import ai.hlsanalyzer.validate.Severity;
@@ -69,6 +70,9 @@ public final class Analyzer {
     checkContentType(top, findings);
     Playlist root = PlaylistParser.parse(top.text(), top.finalUri());
     findings.addAll(PlaylistValidator.validate(root));
+    if (root.startsWithExtM3u()) {
+      checkSecurity(top, root, findings);
+    }
     Map<String, String> excerpts = new LinkedHashMap<>();
     if (root.startsWithExtM3u()) {
       excerpts.put(top.finalUri().toString(), excerpt(root, MASTER_EXCERPT_LINES));
@@ -256,6 +260,7 @@ public final class Analyzer {
     }
     checkContentType(resp, findings);
     findings.addAll(PlaylistValidator.validate(media));
+    checkSecurity(resp, media, findings);
     if (!media.isMedia()) {
       findings.add(new Finding(Severity.ERROR, "VARIANT_NOT_MEDIA_PLAYLIST", "The " + t.role() + " URI must point "
           + "to a media playlist, but " + t.uri() + " is a " + media.type().name().toLowerCase(Locale.ROOT)
@@ -274,6 +279,12 @@ public final class Analyzer {
     boolean variant = t.role().equals("variant") && media.isMedia();
     return new TargetResult(findings, summary(t.role(), media, t.label(), segs, null), variant ? media : null,
         variant ? resp.finalUri().toString() : null);
+  }
+
+  private static void checkSecurity(Response r, Playlist p, List<Finding> findings) {
+    Instant now = Instant.now();
+    findings.addAll(SecurityValidator.response(r, now));
+    findings.addAll(SecurityValidator.playlist(p, now));
   }
 
   /** A fixed role name for a rendition; never echoes the playlist's own TYPE text. */
@@ -296,6 +307,7 @@ public final class Analyzer {
     if (variants.size() < 2) {
       return;
     }
+    findings.addAll(SecurityValidator.variants(variants, masterSource));
     long live = variants.stream().filter(Playlist::isLive).count();
     if (live > 0 && live < variants.size()) {
       findings.add(new Finding(Severity.WARNING, "VARIANTS_LIVE_MISMATCH", live + " of " + variants.size()

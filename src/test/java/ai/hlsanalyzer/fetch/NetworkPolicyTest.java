@@ -10,6 +10,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -82,6 +83,22 @@ class NetworkPolicyTest {
     assertThrows(FetchException.class, () -> p.check(URI.create("http://127.0.0.1/b")));
     assertDoesNotThrow(() -> p.check(URI.create("http://8.8.8.8/a")));
     assertDoesNotThrow(() -> p.check(URI.create("http://8.8.8.8/b")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"127.0.0.1", "10.0.0.5", "169.254.169.254", "[::1]", "::1", "[fd00::1]", "[::ffff:10.0.0.1]",
+      "localhost", "LOCALHOST", "packager", "app.localhost", "nas.local", "db.internal", "DB.Internal",
+      "router.home.arpa", "tv.lan", "wiki.intranet", "git.corp"})
+  void internalHostsAreRecognizedByNameOrAddress(String host) {
+    assertTrue(NetworkPolicy.isInternalHost(host), host);
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = {"", "8.8.8.8", "172.32.0.1", "[2600::1]", "example.com", "internal.example.com",
+      "local.example.com", "example.notlocal", "corp.example.com"})
+  void otherHostsAreNotInternal(String host) {
+    assertFalse(NetworkPolicy.isInternalHost(host), host);
   }
 
   @Test

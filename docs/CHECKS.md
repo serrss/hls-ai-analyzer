@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. This list is generated from the source; messages are abbreviated (`…` marks text filled in at run time).
 
-165 checks in total.
+185 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -188,3 +188,30 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `STREAM_STALLED` | WARNING |  | No new segment for …s … (more than … x the …s target duration). |
 | `TARGETDURATION_CHANGED` | ERROR | RFC 8216 §6.2.2 | EXT-X-TARGETDURATION changed from … to … in a live playlist. |
 | `WATCH_NOT_LIVE` | INFO |  | The playlist has EXT-X-ENDLIST, so there was … nothing to watch. |
+
+## Security
+
+These checks are passive: they only look at the playlists, keys and responses the analysis fetches anyway. They never send extra requests, try credentials or attack the server. Messages never repeat a secret they found.
+
+| Code | Severity | Reference | Message |
+|---|---|---|---|
+| `SEC_CERT_EXPIRES_SOON` | WARNING |  | The TLS certificate of … expires within 14 days. |
+| `SEC_COOKIE_NOT_PROTECTED` | WARNING |  | An access cookie (CloudFront-*, hdntl, a token) is set without Secure or HttpOnly. |
+| `SEC_CORS_WILDCARD_CREDENTIALS` | WARNING |  | Access-Control-Allow-Origin: * is sent together with Access-Control-Allow-Credentials: true, which browsers reject. |
+| `SEC_DANGEROUS_SCHEME` | WARNING | RFC 8216 §10 | A remote playlist uses file:, concat:, javascript: or a similar scheme, which makes players and media servers read local files or reach internal services. |
+| `SEC_KEY_CACHEABLE` | INFO | RFC 8216 §10 | The decryption key is served without Cache-Control: no-store, so shared caches may keep it. |
+| `SEC_KEY_IN_PLAYLIST` | WARNING | RFC 8216 §10 | The decryption key is embedded in the playlist as a data: URI. |
+| `SEC_KEY_IV_REUSED` | INFO | RFC 8216 §5.2 | Several AES-128 segments share one key and one IV, so equal beginnings give equal ciphertext. |
+| `SEC_KEY_OVER_HTTP` | WARNING | RFC 8216 §10 | A decryption key is delivered over plain http. |
+| `SEC_KEY_PUBLIC` | WARNING | RFC 8216 §10 | The decryption key can be downloaded without a token or cookie. |
+| `SEC_MIXED_CONTENT` | WARNING |  | An https playlist references http URIs, which browsers block. |
+| `SEC_PARTLY_ENCRYPTED` | INFO |  | Some segments are not encrypted while others are. Normal for ads. |
+| `SEC_PASSWORD_IN_URL` | WARNING |  | A URI contains user:password@. |
+| `SEC_PLAYLIST_OVER_HTTP` | WARNING |  | A public playlist is served over plain http. |
+| `SEC_PRIVATE_ADDRESS` | WARNING |  | A public playlist points at a private, loopback or internal host. |
+| `SEC_REDIRECT_TO_HTTP` | WARNING |  | An https URL redirects to plain http. |
+| `SEC_SECRET_IN_PLAYLIST` | WARNING |  | A line contains what looks like a private key, an API key or a password. |
+| `SEC_TOKEN_EXPIRED` | WARNING |  | Signed URIs in the playlist have already expired. |
+| `SEC_TOKEN_LONG_LIVED` | INFO |  | Signed URIs stay valid for more than 7 days. |
+| `SEC_TOKEN_NOT_ENFORCED` | WARNING |  | The token in a URL has expired, but the server still returned the content. |
+| `SEC_VARIANTS_PARTLY_ENCRYPTED` | WARNING |  | Some variants are encrypted and others are not, so the protection can be avoided. |

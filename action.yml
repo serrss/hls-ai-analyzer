@@ -29,6 +29,9 @@ inputs:
   ai-provider:
     description: openai, anthropic, gemini or ollama. By default the first with a key.
     default: ''
+  redact:
+    description: Replace tokens, signatures and passwords in URLs with REDACTED in the reports.
+    default: 'true'
   summary:
     description: Append the Markdown report to the job summary.
     default: 'true'
@@ -78,6 +81,7 @@ runs:
         INPUT_SEGMENTS: ${{ inputs.segments }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_SUMMARY: ${{ inputs.summary }}
+        INPUT_REDACT: ${{ inputs.redact }}
         OPENAI_API_KEY: ${{ inputs.openai-api-key }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
