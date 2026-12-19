@@ -1,0 +1,59 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 6,
+    "warnings": 0,
+    "info": 1
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "VERSION_TOO_LOW",
+      "message": "Uses features that need EXT-X-VERSION 3 but declares 2: floating-point EXTINF durations (line 5).",
+      "line": 2,
+      "reference": "RFC 8216 §7"
+    },
+    {
+      "severity": "ERROR",
+      "code": "EXTINF_EXCEEDS_TARGET",
+      "message": "1 segment(s) are longer than EXT-X-TARGETDURATION 6 once rounded (first: 8.342s at line 7, longest: 8.342s). Each EXTINF, rounded to the nearest integer, must be <= the target duration.",
+      "line": 7,
+      "reference": "RFC 8216 §4.3.3.1"
+    },
+    {
+      "severity": "ERROR",
+      "code": "MEDIA_SEQUENCE_AFTER_SEGMENT",
+      "message": "EXT-X-MEDIA-SEQUENCE must appear before the first segment.",
+      "line": 9,
+      "reference": "RFC 8216 §4.3.3.2"
+    },
+    {
+      "severity": "ERROR",
+      "code": "EXTINF_INVALID",
+      "message": "EXTINF duration 'abc' is not a decimal number of seconds.",
+      "line": 10,
+      "reference": "RFC 8216 §4.3.2.1"
+    },
+    {
+      "severity": "ERROR",
+      "code": "KEY_MISSING_URI",
+      "message": "EXT-X-KEY with METHOD AES-128 requires URI.",
+      "line": 12,
+      "reference": "RFC 8216 §4.3.2.4"
+    },
+    {
+      "severity": "ERROR",
+      "code": "INVALID_URI",
+      "message": "Not a valid URI (characters such as spaces must be percent-encoded).",
+      "line": 14,
+      "reference": "RFC 8216 §4.1"
+    },
+    {
+      "severity": "INFO",
+      "code": "SEC_PARTLY_ENCRYPTED",
+      "message": "3 of 4 segments are not encrypted. That is normal for ads; check that it's not your content.",
+      "line": 6
+    }
+  ]
+}

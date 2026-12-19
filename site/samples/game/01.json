@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "EXTINF_EXCEEDS_TARGET",
+      "message": "1 segment(s) are longer than EXT-X-TARGETDURATION 6 once rounded (first: 9.6s at line 9, longest: 9.6s). Each EXTINF, rounded to the nearest integer, must be <= the target duration.",
+      "line": 9,
+      "reference": "RFC 8216 §4.3.3.1"
+    }
+  ]
+}

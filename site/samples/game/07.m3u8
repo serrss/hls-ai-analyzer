@@ -1,0 +1,10 @@
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:6
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-KEY:METHOD=AES-128,URI="http://keys.example.com/movie-41"
+#EXTINF:6.0,
+https://cdn.example.com/s0.ts
+#EXTINF:6.0,
+https://cdn.example.com/s1.ts
+#EXT-X-ENDLIST

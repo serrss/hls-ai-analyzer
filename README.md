@@ -4,6 +4,8 @@
 [![Java](https://img.shields.io/badge/java-17+-red.svg)](https://jdk.java.net/)
 [![Maven](https://img.shields.io/badge/maven-build-blue.svg)](https://maven.apache.org/)
 
+**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [all checks](https://hls-ai-analyzer.com/checks) · [changelog](CHANGELOG.md)
+
 ## Overview
 
 **HLS AI Analyzer** checks an HLS stream against **RFC 8216** and explains what's wrong in plain language.
@@ -234,6 +236,8 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | `security` | Passive security checks; recognizing and hiding credentials in URLs |
 | `report` | Text, JSON, Markdown, HTML and SARIF output |
 | `cli` | Command line |
+
+The source of [hls-ai-analyzer.com](https://hls-ai-analyzer.com) is in [`site/`](site/README.md).
 
 ---
 

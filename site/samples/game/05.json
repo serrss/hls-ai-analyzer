@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "MEDIA_SEQUENCE_AFTER_SEGMENT",
+      "message": "EXT-X-MEDIA-SEQUENCE must appear before the first segment.",
+      "line": 6,
+      "reference": "RFC 8216 §4.3.3.2"
+    }
+  ]
+}

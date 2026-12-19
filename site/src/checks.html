@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<title>All {{total}} checks · HLS AI Analyzer</title>
+<meta name="description" content="Every check HLS AI Analyzer runs on an HLS stream, with its severity, what it means and the section of RFC 8216 it comes from.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/checks">
+<meta property="og:title" content="All {{total}} checks in HLS AI Analyzer">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-checks">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="colorbars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="wrap top-in">
+    <a class="mark" href="/"><span class="mark-logo">HLS</span>HLS AI Analyzer</a>
+    <nav class="nav" aria-label="Main"><a href="/#story">Story</a><a class="on" href="/checks">Checks</a><a href="/#start">Get started</a><a href="https://github.com/serrss/hls-ai-analyzer">GitHub</a></nav>
+  </div>
+</header>
+<main id="main" class="wrap">
+  <div class="ck-head">
+    <p class="kicker"><span class="live"></span>Version {{version}}</p>
+    <h1>All {{total}} checks</h1>
+    <p class="lede">Each code is stable, so you can search for it, ignore it with <code>--ignore</code> or link to it here. On the command line, <code>--explain CODE</code> prints the same text.</p>
+  </div>
+  <div class="tools">
+    <div class="seg" id="sev" role="group" aria-label="Severity">
+      <button type="button" data-s="" aria-pressed="true">All</button>
+      <button type="button" data-s="error" aria-pressed="false">Errors</button>
+      <button type="button" data-s="warning" aria-pressed="false">Warnings</button>
+      <button type="button" data-s="info" aria-pressed="false">Info</button>
+    </div>
+    <label class="search"><span class="sr">Search the checks</span><input type="search" id="q" placeholder="Search a code or a tag" autocomplete="off"><kbd>/</kbd></label>
+  </div>
+  <div class="seg groups" id="groups" role="group" aria-label="Section"><button type="button" data-g="" aria-pressed="true">Everything</button>{{groupButtons}}</div>
+  <p class="count" id="count" aria-live="polite">{{total}} checks</p>
+  {{checkRows}}
+  <p class="empty" id="empty" hidden>No check matches that. Try a tag name such as EXT-X-KEY.</p>
+</main>
+{{foot}}
+</body>
+</html>

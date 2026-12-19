@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "KEY_MISSING_URI",
+      "message": "EXT-X-KEY with METHOD SAMPLE-AES requires URI.",
+      "line": 6,
+      "reference": "RFC 8216 §4.3.2.4"
+    }
+  ]
+}

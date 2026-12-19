@@ -1,0 +1,53 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 5,
+    "warnings": 1,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "MEDIA_DEFAULT_WITHOUT_AUTOSELECT",
+      "message": "When DEFAULT=YES, AUTOSELECT (if present) must be YES.",
+      "line": 4,
+      "reference": "RFC 8216 §4.3.4.1"
+    },
+    {
+      "severity": "ERROR",
+      "code": "MEDIA_SUBTITLES_WITHOUT_URI",
+      "message": "SUBTITLES renditions require URI.",
+      "line": 5,
+      "reference": "RFC 8216 §4.3.4.1"
+    },
+    {
+      "severity": "ERROR",
+      "code": "GROUP_NOT_FOUND",
+      "message": "AUDIO=\"surround\" does not match the GROUP-ID of any EXT-X-MEDIA tag with TYPE=AUDIO.",
+      "line": 6,
+      "reference": "RFC 8216 §4.3.4.2"
+    },
+    {
+      "severity": "ERROR",
+      "code": "BANDWIDTH_MISSING",
+      "message": "EXT-X-STREAM-INF requires BANDWIDTH.",
+      "line": 8,
+      "reference": "RFC 8216 §4.3.4.2"
+    },
+    {
+      "severity": "ERROR",
+      "code": "RESOLUTION_INVALID",
+      "message": "RESOLUTION must be <width>x<height>.",
+      "line": 10,
+      "reference": "RFC 8216 §4.3.4.2"
+    },
+    {
+      "severity": "WARNING",
+      "code": "CODECS_MISSING",
+      "message": "EXT-X-STREAM-INF should include CODECS so players can skip variants they cannot decode.",
+      "line": 10,
+      "reference": "RFC 8216 §4.3.4.2"
+    }
+  ]
+}

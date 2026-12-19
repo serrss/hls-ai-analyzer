@@ -1,0 +1,25 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "info": 1
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "KEY_INVALID_IV",
+      "message": "IV must be a 128-bit hexadecimal-sequence (0x + 32 hex digits).",
+      "line": 5,
+      "reference": "RFC 8216 §4.3.2.4"
+    },
+    {
+      "severity": "INFO",
+      "code": "SEC_KEY_IV_REUSED",
+      "message": "2 segments share one key and one IV. Segments that begin with the same bytes then begin with the same ciphertext. Leave IV out (the media sequence number is used instead) or change it per segment.",
+      "line": 5,
+      "reference": "RFC 8216 §5.2"
+    }
+  ]
+}

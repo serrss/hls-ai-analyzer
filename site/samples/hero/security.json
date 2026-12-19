@@ -1,0 +1,49 @@
+{
+  "version": "0.2.0",
+  "status": "WARN",
+  "counts": {
+    "errors": 0,
+    "warnings": 4,
+    "info": 2
+  },
+  "findings": [
+    {
+      "severity": "WARNING",
+      "code": "SEC_KEY_OVER_HTTP",
+      "message": "1 decryption key(s) are delivered over plain http. Anyone on the network path can read them and decrypt the stream.",
+      "line": 5,
+      "reference": "RFC 8216 §10"
+    },
+    {
+      "severity": "WARNING",
+      "code": "SEC_TOKEN_EXPIRED",
+      "message": "2 signed URI(s) have a token that has already expired, so the requests should be refused. Is this playlist cached for longer than its tokens live?",
+      "line": 7
+    },
+    {
+      "severity": "WARNING",
+      "code": "SEC_PASSWORD_IN_URL",
+      "message": "1 URI(s) contain a user name or password (user:password@host), which every viewer can read.",
+      "line": 11
+    },
+    {
+      "severity": "WARNING",
+      "code": "SEC_SECRET_IN_PLAYLIST",
+      "message": "This line contains what looks like a secret (an API key, client secret or password parameter). Everyone who can play the stream can read it. Remove it and replace the secret.",
+      "line": 14
+    },
+    {
+      "severity": "INFO",
+      "code": "SEC_KEY_IV_REUSED",
+      "message": "3 segments share one key and one IV. Segments that begin with the same bytes then begin with the same ciphertext. Leave IV out (the media sequence number is used instead) or change it per segment.",
+      "line": 5,
+      "reference": "RFC 8216 §5.2"
+    },
+    {
+      "severity": "INFO",
+      "code": "SEC_PARTLY_ENCRYPTED",
+      "message": "1 of 4 segments are not encrypted. That is normal for ads; check that it's not your content.",
+      "line": 14
+    }
+  ]
+}
