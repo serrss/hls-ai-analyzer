@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.testutil.Reports;
 import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
 import java.util.ArrayList;
 import java.util.List;
@@ -81,5 +82,37 @@ class AnalysisReportTest {
     assertEquals(base.counts(), r.counts());
     assertEquals(base.status(), r.status());
     assertNull(base.withAi(null, List.of()).ai());
+  }
+
+  @Test
+  void withoutDropsFindingsRecountsAndSaysSo() {
+    Finding error = new Finding(Severity.ERROR, "EXTINF_INVALID", "m", "a", 1, null);
+    Finding warning = new Finding(Severity.WARNING, "SEC_MIXED_CONTENT", "m", "a", 2, null);
+    Finding tag = new Finding(Severity.INFO, "UNKNOWN_TAG", "m", "a", 3, null);
+    Finding otherTag = new Finding(Severity.INFO, "UNKNOWN_TAG", "m", "b", 3, null);
+    AnalysisReport base = Reports.report(List.of(error, warning, tag, otherTag), List.of(Reports.master()),
+        Reports.ai("s"), List.of("first note"));
+
+    AnalysisReport r = base.without(IgnoreRules.parse(List.of("unknown_tag,EXTINF_INVALID")));
+    assertEquals(List.of(warning), r.findings());
+    assertEquals(new AnalysisReport.Counts(0, 1, 0), r.counts());
+    assertEquals(AnalysisReport.Status.WARN, r.status());
+    assertFalse(r.hasAtLeast(Severity.ERROR));
+    assertEquals(List.of("first note", "Ignored by --ignore: EXTINF_INVALID (1), UNKNOWN_TAG (2)."), r.notes());
+    assertEquals(base.playlists(), r.playlists());
+    assertEquals(base.excerpts(), r.excerpts());
+    assertSame(base.ai(), r.ai());
+    assertEquals(4, base.findings().size(), "the original is unchanged");
+
+    AnalysisReport nothing = base.without(IgnoreRules.parse(List.of("*")));
+    assertEquals(List.of(), nothing.findings());
+    assertEquals(AnalysisReport.Status.OK, nothing.status());
+  }
+
+  @Test
+  void withoutIsTheSameReportWhenNothingMatches() {
+    AnalysisReport base = Reports.report(new Finding(Severity.INFO, "UNKNOWN_TAG", "m", "a", 3, null));
+    assertSame(base, base.without(IgnoreRules.parse(List.of())));
+    assertSame(base, base.without(IgnoreRules.parse(List.of("SEC_*"))), "no note about checks that found nothing");
   }
 }

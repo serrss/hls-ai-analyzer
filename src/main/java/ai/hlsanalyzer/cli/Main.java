@@ -283,7 +283,7 @@ public final class Main implements Callable<Integer> {
     String rendered = ReportRenderer.of(format, useColor(), workingDir).render(report);
     if (output != null) {
       try {
-        Files.writeString(output, rendered, StandardCharsets.UTF_8);
+        write(output, rendered);
         if (!quiet) {
           err.println("· Report written to " + output);
         }
@@ -321,13 +321,18 @@ public final class Main implements Callable<Integer> {
     }
   }
 
+  /** Unlike {@code Files.writeString}, this replaces broken Unicode (a model may send it) instead of failing. */
+  private static void write(Path file, String text) throws IOException {
+    Files.write(file, text.getBytes(StandardCharsets.UTF_8));
+  }
+
   /** Writes one of the additional report files; false when that failed. */
   private boolean writeExtra(Path file, ReportRenderer.Format as, AnalysisReport report, PrintWriter err) {
     if (file == null) {
       return true;
     }
     try {
-      Files.writeString(file, ReportRenderer.of(as, false, workingDir).render(report), StandardCharsets.UTF_8);
+      write(file, ReportRenderer.of(as, false, workingDir).render(report));
       return true;
     } catch (IOException e) {
       err.println("hls-analyzer: cannot write " + file + ": " + e.getMessage());

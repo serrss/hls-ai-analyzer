@@ -71,7 +71,7 @@ class RedactedReportTest {
   void noFormatShowsTheCredential(String template) {
     AnalysisReport r = report(template.replace("SECRET", SECRET)).redacted();
     for (ReportRenderer.Format format : ReportRenderer.Format.values()) {
-      String out = ReportRenderer.of(format, false).render(r);
+      String out = ReportRenderer.of(format, false, java.nio.file.Path.of(".")).render(r);
       assertFalse(out.contains(SECRET), format + ":\n" + out);
       assertTrue(out.contains("REDACTED"), format + ":\n" + out);
     }

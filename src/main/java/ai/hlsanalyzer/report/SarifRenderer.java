@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,10 +24,10 @@ public final class SarifRenderer implements ReportRenderer {
   private static final String INFORMATION_URI = "https://hls-ai-analyzer.com";
   private static final ObjectMapper JSON = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
-  private final URI workingDir;
+  private final String workingDir;
 
   public SarifRenderer(Path workingDir) {
-    this.workingDir = workingDir.toAbsolutePath().normalize().toUri();
+    this.workingDir = workingDir.toAbsolutePath().normalize().toUri().toASCIIString();
   }
 
   @Override
@@ -92,14 +93,21 @@ public final class SarifRenderer implements ReportRenderer {
   }
 
   private void locate(String source, ObjectNode artifact) {
-    if (source.startsWith("file:")) {
-      String path = URI.create(source.replaceFirst("^file:/+", "file:///")).toString();
-      if (path.startsWith(workingDir.toString())) {
-        artifact.put("uri", path.substring(workingDir.toString().length()));
-        artifact.put("uriBaseId", "%SRCROOT%");
-        return;
-      }
+    String uri = ascii(source.startsWith("file:") ? source.replaceFirst("^file:/+", "file:///") : source);
+    if (uri.startsWith(workingDir)) {
+      artifact.put("uri", uri.substring(workingDir.length()));
+      artifact.put("uriBaseId", "%SRCROOT%");
+    } else {
+      artifact.put("uri", uri);
     }
-    artifact.put("uri", source);
+  }
+
+  /** Percent-encodes what RFC 3986 doesn't allow in a URI, as SARIF requires. */
+  private static String ascii(String uri) {
+    try {
+      return new URI(uri).toASCIIString();
+    } catch (URISyntaxException e) {
+      return uri;
+    }
   }
 }
