@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "VERSION_TOO_LOW",
+      "message": "Uses features that need EXT-X-VERSION 4 but declares 3: EXT-X-BYTERANGE (line 6).",
+      "line": 2,
+      "reference": "RFC 8216 §7"
+    }
+  ]
+}

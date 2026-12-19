@@ -1,0 +1,15 @@
+#EXTM3U
+#EXT-X-VERSION:3
+#EXT-X-TARGETDURATION:6
+#EXT-X-PLAYLIST-TYPE:VOD
+#EXT-X-KEY:METHOD=AES-128,URI="http://keys.example.com/movie.key",IV=0x00000000000000000000000000000000
+#EXTINF:6.0,
+https://cdn.example.com/movie-1.ts?Expires=1700000000&Signature=c2FtcGxl
+#EXTINF:6.0,
+https://cdn.example.com/movie-2.ts?Expires=1700000000&Signature=c2FtcGxl
+#EXTINF:6.0,
+https://encoder:sample-pw@origin.example.com/movie-3.ts
+#EXT-X-KEY:METHOD=NONE
+#EXTINF:6.0,
+https://cdn.example.com/movie-4.ts?api_key=sample-value
+#EXT-X-ENDLIST

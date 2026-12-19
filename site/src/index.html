@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<title>HLS AI Analyzer: check an HLS stream against the spec</title>
+<meta name="description" content="Open-source command-line tool and GitHub Action that checks HLS playlists, segments, encryption and security against RFC 8216. {{total}} checks find the problems; an AI model of your choice can explain them.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="HLS AI Analyzer">
+<meta property="og:title" content="HLS AI Analyzer">
+<meta property="og:description" content="{{total}} checks find what's wrong in an HLS stream, with the line and the RFC section. An AI model can explain it.">
+<meta property="og:url" content="https://hls-ai-analyzer.com/">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="colorbars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="wrap top-in">
+    <a class="mark" href="/"><span class="mark-logo">HLS</span>HLS AI Analyzer</a>
+    <nav class="nav" aria-label="Main">
+      <a href="#story"><span>01</span>Story</a><a href="#how"><span>02</span>How</a><a href="#checks"><span>03</span>Checks</a><a href="#security"><span>04</span>Security</a><a href="#ai"><span>05</span>AI</a><a href="#play"><span>06</span>Play</a><a href="#start"><span>07</span>Start</a>
+    </nav>
+    <a class="btn small" href="https://github.com/serrss/hls-ai-analyzer">GitHub</a>
+  </div>
+  <div class="scrub" aria-hidden="true"><span class="scrub-fill" id="scrub"></span></div>
+</header>
+
+<main id="main">
+<section class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="kicker"><span class="live"></span>Open source · version {{version}}</p>
+      <h1 class="name"><span class="ln"><span>HLS <em>AI</em></span></span><span class="ln"><span>Analyzer</span></span></h1>
+      <p class="role">Finds what's wrong in an HLS stream, shows you the line and names the RFC section.</p>
+      <p class="lede">A command-line tool and GitHub Action for people who package, deliver or play video. {{total}} checks read the playlists, segments, encryption and security of a whole stream. Then an AI model of your choice can explain the findings in plain words.</p>
+      <p class="cta"><a class="btn primary" href="#start">Check a stream</a><a class="btn" href="#play">Find the bug yourself</a></p>
+      <ul class="facts"><li>Apache 2.0</li><li>Runs on your machine</li><li>No account</li><li>Works without AI</li></ul>
+    </div>
+    <div class="rig">
+      <div class="seg tabs" role="tablist" aria-label="Sample playlists">{{heroTabs}}</div>
+      {{heroPanels}}
+      <p class="rig-cap">Real output of version {{sampleVersion}} for five sample playlists</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec wrap" id="story">
+  <div class="sh rv"><div><p class="sh-ch"><b>CH 01</b> 00:01:00:00</p><h2>The checks decide.<br>The AI explains.</h2></div>
+    <p class="sub">It started the other way round, and that's why it was rewritten.</p></div>
+  <ol class="story">
+    <li class="rv"><time>January 2025</time><h3>Ask ChatGPT</h3><p>The first version downloaded a playlist, sent it to ChatGPT and printed the reply. It was quick to build and pleasant to read. But the answer could change between two runs of the same stream, and nothing in it could be traced back to the specification.</p></li>
+    <li class="rv"><time>December 2026 · 0.2</time><h3>Read the specification instead</h3><p>Version 0.2 was written from scratch. It parses the playlist itself, follows every variant and rendition, downloads segments and compares them with what the playlist promises. Every rule has a fixed code, a severity and, where there is one, its section in RFC 8216. The model moved to the end of the line, where it puts the findings in order and explains them.</p></li>
+    <li class="rv now"><time>Now · {{version}}</time><h3>Your model, your pipeline</h3><p>The review works with OpenAI, Claude, Gemini or a model on your own machine. {{security}} security checks look for exposed keys and expired tokens. Findings can show up on the lines of a pull request.</p></li>
+  </ol>
+</section>
+
+<section class="sec wrap" id="how">
+  <div class="sh rv"><div><p class="sh-ch"><b>CH 02</b> 00:02:00:00</p><h2>One command, the whole stream</h2></div>
+    <p class="sub">Give it a master playlist. It finds the rest.</p></div>
+  <ol class="steps rv">
+    <li><b>Fetch</b><p>The playlist, then every variant, audio track, subtitle track and I-frame playlist in it, four at a time.</p></li>
+    <li><b>Check</b><p>Each tag and attribute against RFC 8216, and the Low-Latency rules of its successor. Then the variants against each other.</p></li>
+    <li><b>Probe</b><p>Segments are downloaded, decrypted when they use AES-128, and measured with ffprobe: duration, codecs, resolution, bitrate, key frames.</p></li>
+    <li><b>Watch</b><p>With <code>--watch 5m</code>, a live playlist is followed for stalls, rewritten history and jumps in the media sequence.</p></li>
+    <li class="opt"><b>Explain</b><p>Optional. A model gets the findings and writes what to fix first, and how. It can't add, remove or change a finding.</p></li>
+  </ol>
+  <div class="numbers rv">
+    <p><b>41</b><span>public test streams, from the hls.js test list and Apple's examples</span></p>
+    <p><b>26</b><span>of the 36 that still answer have at least one warning or error</span></p>
+    <p><b>10</b><span>are clean, or have only hints</span></p>
+    <p><b>2.6 s</b><span>is the median time for a whole stream, with three segments per playlist measured</span></p>
+    <small>Measured on December 19, 2026, from one laptop. Test streams are often broken on purpose, so this says little about streams in production.</small>
+  </div>
+</section>
+
+<section class="sec wrap" id="checks">
+  <div class="sh rv"><div><p class="sh-ch"><b>CH 03</b> 00:03:00:00</p><h2>{{total}} checks, each with a name</h2></div>
+    <p class="sub">{{errors}} can be errors, {{warnings}} warnings and {{infos}} hints. The same stream gives the same result every time.</p></div>
+  <div class="groups-grid rv">{{groupTiles}}
+  </div>
+  <div class="bento">
+    <article class="tile w6 rv"><p class="t-kick"><b>In the playlist</b></p><h3>Mistakes players forgive, until one doesn't</h3><p>A segment longer than the target duration, an audio group that doesn't exist, a feature that needs a higher version number.</p>
+      <p class="codes"><a data-check="EXTINF_EXCEEDS_TARGET" href="/checks#EXTINF_EXCEEDS_TARGET">EXTINF_EXCEEDS_TARGET</a><a data-check="GROUP_NOT_FOUND" href="/checks#GROUP_NOT_FOUND">GROUP_NOT_FOUND</a><a data-check="VERSION_TOO_LOW" href="/checks#VERSION_TOO_LOW">VERSION_TOO_LOW</a></p></article>
+    <article class="tile w6 rv"><p class="t-kick"><b>In the media</b></p><h3>What the playlist says and what the file holds</h3><p>The declared bandwidth is too low, sound and picture start apart, or the segment can't be decrypted with the key it names.</p>
+      <p class="codes"><a data-check="DECRYPTION_FAILED" href="/checks#DECRYPTION_FAILED">DECRYPTION_FAILED</a><a data-check="AV_START_OFFSET" href="/checks#AV_START_OFFSET">AV_START_OFFSET</a><a data-check="TS_SYNC_LOST" href="/checks#TS_SYNC_LOST">TS_SYNC_LOST</a></p></article>
+  </div>
+  <p class="more rv"><a class="btn" href="/checks">Browse all {{total}} checks</a></p>
+</section>
+
+<section class="sec wrap" id="security">
+  <div class="sh rv"><div><p class="sh-ch"><b>CH 04</b> 00:04:00:00</p><h2>Who else can read your stream?</h2></div>
+    <p class="sub">A stream can play perfectly and still hand its key to anyone. {{security}} checks look for that.</p></div>
+  <div class="bento">
+    <article class="tile w4 rv"><p class="t-kick"><b>On the way</b></p><h3>Plain http, where it hurts</h3><p>Keys or playlists without TLS, https that redirects to http, certificates about to expire.</p>
+      <p class="codes"><a data-check="SEC_KEY_OVER_HTTP" href="/checks#SEC_KEY_OVER_HTTP">SEC_KEY_OVER_HTTP</a><a data-check="SEC_MIXED_CONTENT" href="/checks#SEC_MIXED_CONTENT">SEC_MIXED_CONTENT</a></p></article>
+    <article class="tile w4 rv"><p class="t-kick"><b>The key</b></p><h3>Encryption with the key in the door</h3><p>Keys anyone can download, keys a shared cache may keep, or one variant left unencrypted.</p>
+      <p class="codes"><a data-check="SEC_KEY_PUBLIC" href="/checks#SEC_KEY_PUBLIC">SEC_KEY_PUBLIC</a><a data-check="SEC_VARIANTS_PARTLY_ENCRYPTED" href="/checks#SEC_VARIANTS_PARTLY_ENCRYPTED">SEC_VARIANTS_PARTLY_ENCRYPTED</a></p></article>
+    <article class="tile w4 rv"><p class="t-kick"><b>In plain sight</b></p><h3>Secrets in the playlist</h3><p>API keys and passwords in URLs, internal host names, and expired tokens the server still accepts.</p>
+      <p class="codes"><a data-check="SEC_SECRET_IN_PLAYLIST" href="/checks#SEC_SECRET_IN_PLAYLIST">SEC_SECRET_IN_PLAYLIST</a><a data-check="SEC_TOKEN_NOT_ENFORCED" href="/checks#SEC_TOKEN_NOT_ENFORCED">SEC_TOKEN_NOT_ENFORCED</a></p></article>
+    <article class="tile w7 rv"><p class="t-kick"><b>Passive</b></p><h3>It looks, it doesn't attack</h3><p>The security checks use only what the analysis downloads anyway. They send no extra requests, try no passwords and never repeat a secret they find. They are a first look, not a replacement for a security review.</p></article>
+    <article class="tile w5 rv"><p class="t-kick"><b>Careful by default</b></p><h3>Made for streams you don't trust</h3><p>A public playlist can't make it read your files or reach your internal network. With <code>--redact</code>, tokens stay out of the reports.</p></article>
+  </div>
+</section>
+
+<section class="sec wrap" id="ai">
+  <div class="sh rv"><div><p class="sh-ch"><b>CH 05</b> 00:05:00:00</p><h2>Pick the model,<br>or none</h2></div>
+    <p class="sub">All four get the same prompt and answer in the same format.</p></div>
+  <div class="bento">
+    <article class="tile w3 prov rv"><h3>OpenAI</h3><p><code>OPENAI_API_KEY</code></p><p>Also any server with an OpenAI-compatible API.</p></article>
+    <article class="tile w3 prov rv"><h3>Claude</h3><p><code>ANTHROPIC_API_KEY</code></p><p>From Anthropic. Haiku is the cheap choice, Opus the default.</p></article>
+    <article class="tile w3 prov rv"><h3>Gemini</h3><p><code>GEMINI_API_KEY</code></p><p>From Google, on the current Flash model.</p></article>
+    <article class="tile w3 prov local rv"><h3>Ollama</h3><p>no key</p><p>The model runs on your machine, so nothing leaves it.</p></article>
+    <article class="tile w6 rv"><p class="t-kick"><b>What it gets</b></p><h3>The findings and a short excerpt</h3><p>The first 80 lines of the master playlist, 40 lines of one variant and the ffprobe results. Tokens, signatures and passwords in URLs are removed first.</p></article>
+    <article class="tile w6 rv"><p class="t-kick"><b>What it can't do</b></p><h3>Change the result</h3><p>Status, findings and exit code are final before the model is asked. If it fails or refuses, you get a note and the full report.</p></article>
+  </div>
+</section>
+
+<section class="sec wrap" id="play">
+  <div class="sh rv"><div><p class="sh-ch"><b>CH 06</b> 00:06:00:00</p><h2>Find the bug</h2></div>
+    <p class="sub">{{roundCount}} playlists, one problem in each. Click the line you think is wrong.</p></div>
+  <div class="game rv" id="game">
+    <div class="g-top"><span id="g-round">Playlist 1 of {{roundCount}}</span><span id="g-score">0 found</span></div>
+    <div class="g-body">{{rounds}}
+      <div class="g-end" hidden><p class="big" id="g-total"></p><p>The analyzer takes less than a second for each of them, and it doesn't get tired at playlist nine hundred.</p></div>
+    </div>
+    <div class="g-bot"><p id="g-say" aria-live="polite">Every playlist here is invalid or unsafe in exactly one place.</p><button class="btn" type="button" id="g-next" hidden>Next playlist</button><button class="btn ghost" type="button" id="g-show">Show me</button></div>
+  </div>
+</section>
+
+<section class="sec wrap" id="start">
+  <div class="sh rv"><div><p class="sh-ch"><b>CH 07</b> 00:07:00:00</p><h2>Check your first stream</h2></div>
+    <p class="sub">You need Java 17. With FFmpeg installed, it checks the media too.</p></div>
+  <div class="start rv">
+    <div class="seg tabs" role="tablist" aria-label="Ways to run it">
+      <button role="tab" type="button" id="tab-jar" aria-controls="c-jar" aria-selected="true">Terminal</button>
+      <button role="tab" type="button" id="tab-gha" aria-controls="c-gha" aria-selected="false" tabindex="-1">GitHub Actions</button>
+      <button role="tab" type="button" id="tab-docker" aria-controls="c-docker" aria-selected="false" tabindex="-1">Docker</button>
+      <button role="tab" type="button" id="tab-ai" aria-controls="c-ai" aria-selected="false" tabindex="-1">With AI</button>
+    </div>
+    <div class="code" role="tabpanel" id="c-jar" aria-labelledby="tab-jar"><button class="copy" type="button">Copy</button><pre><code>curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
+java -jar hls-analyzer.jar --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8</code></pre></div>
+    <div class="code" role="tabpanel" id="c-gha" aria-labelledby="tab-gha" hidden><button class="copy" type="button">Copy</button><pre><code>- uses: serrss/hls-ai-analyzer@v{{version}}
+  id: hls
+  with:
+    url: out/master.m3u8   # or an https:// URL
+    fail-on: warning
+
+# shows the findings on the lines of a pull request
+# (needs permissions: security-events: write)
+- uses: github/codeql-action/upload-sarif@v3
+  if: always() &amp;&amp; steps.hls.outputs.sarif
+  with:
+    sarif_file: ${&#123; steps.hls.outputs.sarif }}</code></pre></div>
+    <div class="code" role="tabpanel" id="c-docker" aria-labelledby="tab-docker" hidden><button class="copy" type="button">Copy</button><pre><code>git clone https://github.com/serrss/hls-ai-analyzer.git
+docker build -t hls-analyzer hls-ai-analyzer
+docker run --rm -v "$PWD:/data:ro" hls-analyzer --no-ai /data/out/master.m3u8</code></pre></div>
+    <div class="code" role="tabpanel" id="c-ai" aria-labelledby="tab-ai" hidden><button class="copy" type="button">Copy</button><pre><code>export ANTHROPIC_API_KEY=...        # or OPENAI_API_KEY, GEMINI_API_KEY
+java -jar hls-analyzer.jar https://example.com/live/master.m3u8
+
+# a local model, no key
+java -jar hls-analyzer.jar --ai-provider ollama --model qwen3 out/master.m3u8</code></pre></div>
+    <p class="after">Exit code 0 means nothing serious was found, 1 means there are findings to fix. The <a href="https://github.com/serrss/hls-ai-analyzer#options">README</a> lists every option.</p>
+  </div>
+</section>
+</main>
+{{foot}}
+</body>
+</html>

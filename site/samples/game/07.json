@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "status": "WARN",
+  "counts": {
+    "errors": 0,
+    "warnings": 1,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "WARNING",
+      "code": "SEC_KEY_OVER_HTTP",
+      "message": "1 decryption key(s) are delivered over plain http. Anyone on the network path can read them and decrypt the stream.",
+      "line": 5,
+      "reference": "RFC 8216 §10"
+    }
+  ]
+}

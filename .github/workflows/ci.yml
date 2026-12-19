@@ -44,6 +44,52 @@ jobs:
           path: target/hls-analyzer.jar
           if-no-files-found: error
 
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Analyze a valid playlist
+        id: valid
+        uses: ./
+        with:
+          url: src/test/resources/media/valid-master.m3u8
+          fail-on: warning
+
+      - name: Analyze a broken one
+        id: broken
+        uses: ./
+        continue-on-error: true
+        with:
+          url: site/samples/hero/vod.m3u8
+          segments: '0'
+
+      - name: Check the outputs
+        env:
+          VALID: ${{ steps.valid.outputs.status }}
+          BROKEN: ${{ steps.broken.outputs.status }}
+          BROKEN_OUTCOME: ${{ steps.broken.outcome }}
+          SARIF: ${{ steps.broken.outputs.sarif }}
+        run: |
+          test "$VALID" = OK
+          test "$BROKEN" = FAIL
+          test "$BROKEN_OUTCOME" = failure
+          jq -e '.runs[0].results | map(.ruleId) | index("EXTINF_EXCEEDS_TARGET")' "$SARIF"
+
+  site:
+    name: Website
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Build the site
+        run: node site/tools/build.mjs
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest

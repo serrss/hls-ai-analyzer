@@ -1,0 +1,18 @@
+# hls-ai-analyzer.com: the static files in dist/, plus worker.js, which only redirects http:// and www.
+# Build and deploy:  node site/tools/build.mjs && npx wrangler deploy   (from site/)
+name = "hls-ai-analyzer"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "hls-ai-analyzer.com", custom_domain = true },
+  { pattern = "www.hls-ai-analyzer.com", custom_domain = true }
+]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+not_found_handling = "404-page"

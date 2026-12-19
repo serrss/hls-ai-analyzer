@@ -1,0 +1,38 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 3,
+    "warnings": 1,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "LL_PART_HOLD_BACK_TOO_SMALL",
+      "message": "PART-HOLD-BACK (0.6s) must be at least 2 x PART-TARGET (1s).",
+      "line": 4,
+      "reference": "RFC 8216bis, EXT-X-SERVER-CONTROL"
+    },
+    {
+      "severity": "ERROR",
+      "code": "LL_PART_EXCEEDS_TARGET",
+      "message": "1 partial segment(s) are longer than PART-TARGET 0.5s (first at line 11, longest 0.9s); each part's DURATION must be at most the part target.",
+      "line": 11,
+      "reference": "RFC 8216bis, EXT-X-PART"
+    },
+    {
+      "severity": "ERROR",
+      "code": "LL_PRELOAD_HINT_MISSING_URI",
+      "message": "EXT-X-PRELOAD-HINT requires URI.",
+      "line": 13,
+      "reference": "RFC 8216bis, EXT-X-PRELOAD-HINT"
+    },
+    {
+      "severity": "WARNING",
+      "code": "LIVE_WINDOW_TOO_SHORT",
+      "message": "Live playlist holds 4.0s of media, less than 3 x target duration (12s); servers must not shrink a live playlist below that.",
+      "reference": "RFC 8216 §6.2.2"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 1,
+    "warnings": 0,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "GROUP_NOT_FOUND",
+      "message": "AUDIO=\"acc\" does not match the GROUP-ID of any EXT-X-MEDIA tag with TYPE=AUDIO.",
+      "line": 7,
+      "reference": "RFC 8216 §4.3.4.2"
+    }
+  ]
+}

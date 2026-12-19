@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hls-ai-analyzer.com/sitemap.xml
