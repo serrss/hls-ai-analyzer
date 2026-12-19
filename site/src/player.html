@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/player.css">
+<script src="/vendor/hls-1.7.5.min.js" defer></script>
+<script src="/player.js" type="module"></script>
+<title>HLS player that records the session · HLS AI Analyzer</title>
+<meta name="description" content="Play an HLS stream in the browser with hls.js, see every request and every problem in plain words, and save the session for HLS AI Analyzer to check. Nothing is uploaded.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/player">
+<meta property="og:title" content="HLS player that records the session">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-player">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="colorbars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="wrap top-in">
+    <a class="mark" href="/"><span class="mark-logo">HLS</span>HLS AI Analyzer</a>
+    <nav class="nav" aria-label="Main"><a href="/#story">Story</a><a class="on" href="/player">Player</a><a href="/checks">Checks</a><a href="/#start">Get started</a><a href="https://github.com/serrss/hls-ai-analyzer">GitHub</a></nav>
+  </div>
+</header>
+<main id="main" class="wrap">
+  <div class="ck-head">
+    <p class="kicker"><span class="live"></span>Runs hls.js {{hlsjs}}</p>
+    <h1>Play it, save it, check it</h1>
+    <p class="lede">Paste the address of a stream. You see each request the player makes, and what goes wrong in plain words. Then save the session, and the analyzer checks exactly what the player received.</p>
+  </div>
+
+  <form class="p-form" id="form">
+    <label class="search"><span class="sr">Address of the playlist</span><input type="url" id="url" placeholder="https://example.com/master.m3u8" autocomplete="off" spellcheck="false" autocapitalize="off" required></label>
+    <button class="btn primary" type="submit">Play</button>
+    <button class="btn" type="button" id="stop" hidden>Stop</button>
+  </form>
+  <div class="p-samples"><span>No stream at hand?</span>
+    <button type="button" data-url="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8">Big Buck Bunny</button>
+    <button type="button" data-url="https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8">Apple's example</button>
+    <button type="button" data-url="https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8">Live, low latency</button>
+  </div>
+
+  <div class="p-grid">
+    <div class="p-left">
+      <div class="screen p-screen"><video id="video" controls playsinline muted></video></div>
+      <div class="p-choices" id="choices" hidden>
+        <label>Quality<select id="quality"></select></label>
+        <label hidden>Audio<select id="audio"></select></label>
+        <label hidden>Subtitles<select id="subtitles"></select></label>
+      </div>
+    </div>
+    <div class="p-right">
+      <dl class="p-facts">
+        <div><dt>Playing</dt><dd id="f-quality">–</dd></div>
+        <div><dt>Bandwidth</dt><dd id="f-bandwidth">–</dd></div>
+        <div><dt>Stalls</dt><dd id="f-stalls">–</dd></div>
+        <div><dt id="l-last">Dropped frames</dt><dd id="f-last">–</dd></div>
+      </dl>
+      <figure class="p-buffer">
+        <figcaption>Buffered ahead <b id="f-buffer">–</b></figcaption>
+        <svg id="graph" viewBox="0 0 300 90" preserveAspectRatio="none" role="img" aria-label="Seconds of media buffered ahead, over the last minute"><line x1="0" y1="89" x2="300" y2="89"/><polygon id="g-area"/><polyline id="g-line"/><line id="g-cross" class="cross" y1="0" y2="90" hidden/></svg>
+        <p><span>a minute ago</span><span id="g-read">now</span></p>
+      </figure>
+    </div>
+  </div>
+
+  <section class="p-panel" aria-labelledby="h-problems">
+    <h2 id="h-problems">What went wrong</h2>
+    <ul class="p-problems" id="problems" aria-live="polite"><li class="none">Nothing so far.</li></ul>
+  </section>
+
+  <section class="p-panel" aria-labelledby="h-requests">
+    <h2 id="h-requests">Requests <sup id="n-requests">0</sup></h2>
+    <div class="p-scroll" tabindex="0" role="region" aria-labelledby="h-requests">
+      <table><thead><tr><th scope="col">What</th><th scope="col">File</th><th scope="col">Status</th><th scope="col">Size</th><th scope="col">Time</th><th scope="col">Share of its playing time</th></tr></thead>
+      <tbody id="requests"><tr class="none"><td colspan="6">Requests show up here, the newest first.</td></tr></tbody></table>
+    </div>
+  </section>
+
+  <section class="tile p-save" aria-labelledby="h-save">
+    <div>
+      <h2 id="h-save">Check what the player received</h2>
+      <p>The file is a normal HAR recording. The analyzer reads it without the network and checks all reloads, failures and slow downloads along with the stream itself.</p>
+      <label class="p-check"><input type="checkbox" id="media" checked> Keep the first 64 MB of media, so codecs and timestamps can be checked too</label>
+      <p class="p-cta"><button class="btn primary" type="button" id="save" disabled>Save the recording</button> <span id="saved" role="status"></span></p>
+    </div>
+    <div class="code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar hls-session.har</code></pre></div>
+    <p class="p-note">Nothing is uploaded: your browser plays and records, and the stream's server sees the same requests as from any other player. The recording has the full addresses in it, with any tokens. Encryption keys are left out. Don't have the analyzer yet? <a href="/#start">It's one file.</a></p>
+  </section>
+
+  <p class="p-note">The player is <a href="https://github.com/video-dev/hls.js">hls.js</a>, an open-source project under the <a href="/vendor/hls-LICENSE.txt">Apache 2.0 license</a>. It is served from this site, not from a third party. If a stream plays elsewhere but not here, its server may not allow other websites to read it. The command line doesn't have this limit.</p>
+</main>
+{{foot}}
+</body>
+</html>

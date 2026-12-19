@@ -48,6 +48,17 @@ public record AnalysisReport(
         sorted, watchSummary == null ? watch : watchSummary, ai, List.copyOf(n), excerpts);
   }
 
+  /** Keeps the first {@code max} findings, which are the most severe. The counts still say how many there are. */
+  public AnalysisReport limitedTo(int max) {
+    if (findings.size() <= max) {
+      return this;
+    }
+    List<String> n = new java.util.ArrayList<>(notes);
+    n.add("Only the first " + max + " of " + findings.size() + " findings are listed.");
+    return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
+        findings.subList(0, max), watch, ai, List.copyOf(n), excerpts);
+  }
+
   /** Drops the findings {@code rules} ignore, with a note that says how many, so nothing vanishes unseen. */
   public AnalysisReport without(IgnoreRules rules) {
     Map<String, Integer> dropped = new java.util.TreeMap<>();

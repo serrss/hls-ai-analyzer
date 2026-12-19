@@ -4,7 +4,10 @@ import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
+import ai.hlsanalyzer.fetch.NotRecordedException;
+import ai.hlsanalyzer.fetch.Recording;
 import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.playlist.ByteRange;
 import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
@@ -16,9 +19,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -38,6 +44,8 @@ public final class LiveWatcher {
   }
 
   private static final double STALL_FACTOR = 3.0;
+  /** So many segments missing in a row are looked for. */
+  private static final int MAX_REMOVED = 50;
   /** Between two blocking reloads. Shorter than any part, so it costs no update. */
   private static final long BLOCKING_PAUSE_MILLIS = 100;
 
@@ -81,12 +89,20 @@ public final class LiveWatcher {
   private final Consumer<String> progress;
   private final Sleeper sleeper;
   private final LongSupplier clockMillis;
+  /** For a recording: whether it has more reloads. Null when the stream is watched now. */
+  private final BooleanSupplier more;
 
   public LiveWatcher(Fetcher fetcher, Consumer<String> progress) {
     this(fetcher, progress, Thread::sleep, System::currentTimeMillis);
   }
 
   public LiveWatcher(Fetcher fetcher, Consumer<String> progress, Sleeper sleeper, LongSupplier clockMillis) {
+    this(fetcher, progress, sleeper, clockMillis, null);
+  }
+
+  private LiveWatcher(Fetcher fetcher, Consumer<String> progress, Sleeper sleeper, LongSupplier clockMillis,
+                      BooleanSupplier more) {
+    this.more = more;
     this.fetcher = fetcher;
     this.progress = progress == null ? s -> { } : progress;
     this.sleeper = sleeper;
@@ -104,6 +120,28 @@ public final class LiveWatcher {
     return report.withExtra(r.findings(), List.of(r.note()), r.summary());
   }
 
+  /**
+   * Checks the reloads of a player that were recorded.
+   *
+   * @param loads at least one load of the same live playlist, in the order of the answers
+   */
+  public static Result replay(URI uri, List<Recording.Exchange> loads) {
+    Iterator<Recording.Exchange> next = loads.iterator();
+    long[] clock = {loads.get(0).answered().toEpochMilli()};
+    Fetcher player = (u, range, max) -> {
+      if (!next.hasNext()) {
+        throw new NotRecordedException(u);
+      }
+      Recording.Exchange e = next.next();
+      clock[0] = e.answered().toEpochMilli();
+      if (e.error() != null) {
+        throw new FetchException(u, e.error(), null, null);
+      }
+      return e.response();
+    };
+    return new LiveWatcher(player, null, ms -> { }, () -> clock[0], next::hasNext).watch(uri, Duration.ZERO);
+  }
+
   /** Outcome of watching one playlist. */
   public record Result(List<Finding> findings, AnalysisReport.WatchSummary summary, String note) {}
 
@@ -115,6 +153,7 @@ public final class LiveWatcher {
     long deadline = start + duration.toMillis();
 
     Playlist prev = null;
+    Long lastKnown = null; // the newest segment
     int reloads = 0;
     int failed = 0;
     int newSegments = 0;
@@ -162,7 +201,25 @@ public final class LiveWatcher {
       }
       long now = clockMillis.getAsLong();
 
-      if (cur != null && cur.isMedia()) {
+      // A delta update leaves out segments, so only the new ones at its end can be compared.
+      if (cur != null && cur.isMedia() && cur.skippedSegments() > 0) {
+        long last = Next.lastSequence(cur);
+        if (lastSeq != null && cur.mediaSequence() < lastSeq) {
+          once(findings, reported, "MEDIA_SEQUENCE_REGRESSED", regressed(lastSeq, cur.mediaSequence(), source));
+        }
+        if (lastKnown != null && last > lastKnown) {
+          newSegments += (int) Math.min(Integer.MAX_VALUE, last - lastKnown);
+          updateGaps.add(now - lastChange);
+          lastChange = now;
+          lastNewSegment = now;
+        }
+        if (!stallReported && stalled(cur, now - lastNewSegment)) {
+          stallReported = true;
+          findings.add(stall(cur, now - lastNewSegment, source));
+        }
+        lastKnown = newest(lastKnown, lastSeq, last);
+        lastSeq = cur.mediaSequence();
+      } else if (cur != null && cur.isMedia()) {
         if (prev == null && cur.hasEndList()) {
           notLive = true; // VOD from the first load: nothing to watch
           prev = cur;
@@ -173,11 +230,13 @@ public final class LiveWatcher {
         if (firstSeq == null) {
           firstSeq = cur.mediaSequence();
         }
+        Long before = lastSeq;
         lastSeq = cur.mediaSequence();
         // New validator findings that were not present at the start.
         Set<String> keys = new HashSet<>();
         for (Finding f : PlaylistValidator.validate(cur)) {
-          String key = f.code() + "|" + f.message();
+          // Lines move with the window.
+          String key = f.code() + "|" + f.message().replaceAll("\\(line \\d+\\)", "");
           keys.add(key);
           if (initialFindingKeys != null && !initialFindingKeys.contains(key) && reported.add("validator|" + f.code())) {
             findings.add(new Finding(f.severity(), f.code(), "Appeared while watching: " + f.message(), source,
@@ -190,8 +249,9 @@ public final class LiveWatcher {
 
         if (prev != null) {
           int appended = compare(prev, cur, source, findings, reported);
-          if (appended > 0) {
-            newSegments += appended;
+          long last = Next.lastSequence(cur); // delta updates may have had some of them already
+          if (appended > 0 && last > lastKnown) {
+            newSegments += (int) Math.min(Integer.MAX_VALUE, last - lastKnown);
             lastNewSegment = now;
           }
           if (!sameContent(prev, cur)) {
@@ -206,12 +266,9 @@ public final class LiveWatcher {
           prev = cur;
           break;
         }
-        Long td = cur.targetDuration();
-        if (!stallReported && td != null && now - lastNewSegment > STALL_FACTOR * td * 1000) {
+        if (!stallReported && stalled(cur, now - lastNewSegment)) {
           stallReported = true;
-          findings.add(new Finding(Severity.WARNING, "STREAM_STALLED", String.format("No new segment for %.0fs "
-              + "(more than %.0f x the %ds target duration).", (now - lastNewSegment) / 1000.0, STALL_FACTOR, td),
-              source, null, null));
+          findings.add(stall(cur, now - lastNewSegment, source));
         }
         if (asked != null && cur.startsWithExtM3u() && !asked.isIn(cur)) {
           blockingWorks = false;
@@ -220,13 +277,20 @@ public final class LiveWatcher {
               + (now - requested) + " ms with a playlist that doesn't have it yet. It must wait until it does.",
               source, null, "RFC 8216bis, EXT-X-SERVER-CONTROL"));
         }
-        if (blockingWorks && cur.first("EXT-X-SERVER-CONTROL").filter(t ->
+        if (more == null && blockingWorks && cur.first("EXT-X-SERVER-CONTROL").filter(t ->
             "YES".equals(t.attributes().getOrNull("CAN-BLOCK-RELOAD"))).isPresent()) {
           next = Next.after(cur);
         }
         prev = cur;
+        lastKnown = newest(lastKnown, before, Next.lastSequence(cur));
       }
 
+      if (more != null) {
+        if (!more.getAsBoolean()) {
+          break;
+        }
+        continue;
+      }
       long remaining = deadline - clockMillis.getAsLong();
       if (remaining <= 0) {
         break;
@@ -261,14 +325,31 @@ public final class LiveWatcher {
     return new Result(findings, summary, note);
   }
 
+  private static Finding regressed(long from, long to, String source) {
+    return new Finding(Severity.ERROR, "MEDIA_SEQUENCE_REGRESSED", "EXT-X-MEDIA-SEQUENCE went backwards from " + from + " to "
+        + to + ".", source, null, "RFC 8216 §6.2.2");
+  }
+
+  private static boolean stalled(Playlist p, long ms) {
+    return p.targetDuration() != null && ms > STALL_FACTOR * p.targetDuration() * 1000;
+  }
+
+  private static Finding stall(Playlist p, long ms, String source) {
+    return new Finding(Severity.WARNING, "STREAM_STALLED", String.format("No new segment for %.0fs (more than %.0f x the %ds "
+        + "target duration).", ms / 1000.0, STALL_FACTOR, p.targetDuration()), source, null, null);
+  }
+
+  /** The newest segment so far. An old answer from a cache doesn't change it, but a restart of the numbering does. */
+  private static long newest(Long known, Long firstBefore, long last) {
+    return known == null || firstBefore != null && last < firstBefore ? last : Math.max(known, last);
+  }
+
   /** Compares two snapshots; returns how many segments were appended. */
   static int compare(Playlist prev, Playlist cur, String source, List<Finding> findings, Set<String> reported) {
     long prevFirst = prev.mediaSequence();
     long curFirst = cur.mediaSequence();
     if (curFirst < prevFirst) {
-      once(findings, reported, "MEDIA_SEQUENCE_REGRESSED", new Finding(Severity.ERROR, "MEDIA_SEQUENCE_REGRESSED",
-          "EXT-X-MEDIA-SEQUENCE went backwards from " + prevFirst + " to " + curFirst + ".", source, null,
-          "RFC 8216 §6.2.2"));
+      once(findings, reported, "MEDIA_SEQUENCE_REGRESSED", regressed(prevFirst, curFirst, source));
       return 0;
     }
     if (prev.targetDuration() != null && cur.targetDuration() != null
@@ -291,37 +372,23 @@ public final class LiveWatcher {
       boolean uriChanged = !old.uri().equals(s.uri());
       boolean durationChanged = old.duration() != null && s.duration() != null
           && Math.abs(old.duration() - s.duration()) > 0.0005;
-      if (uriChanged || durationChanged) {
+      boolean rangeChanged = !uriChanged && otherRange(old.byteRange(), s.byteRange());
+      if (uriChanged || rangeChanged || durationChanged) {
         once(findings, reported, "SEGMENT_CHANGED", new Finding(Severity.ERROR, "SEGMENT_CHANGED", "Segment with media "
             + "sequence " + s.sequence() + " changed between reloads (" + (uriChanged ? old.uri() + " -> " + s.uri()
+            : rangeChanged ? "another byte range of " + s.uri()
             : old.duration() + "s -> " + s.duration() + "s") + "); published segments must not change.", source,
             s.line(), "RFC 8216 §6.2.2"));
       }
     }
-    // Segments may only disappear from the start. Sequence numbers are positional, so a removal from
-    // the middle is found by segment identity (URI + byte range): a segment of the previous snapshot
-    // that is gone while an earlier and a later one are both still there.
-    Set<String> curIds = new HashSet<>();
-    cur.segments().forEach(s -> curIds.add(identity(s)));
-    List<MediaSegment> ps = prev.segments();
-    int firstPresent = -1;
-    int lastPresent = -1;
-    for (int i = 0; i < ps.size(); i++) {
-      if (curIds.contains(identity(ps.get(i)))) {
-        if (firstPresent < 0) {
-          firstPresent = i;
-        }
-        lastPresent = i;
-      }
-    }
-    for (int i = firstPresent + 1; firstPresent >= 0 && i < lastPresent; i++) {
-      if (!curIds.contains(identity(ps.get(i)))) {
-        once(findings, reported, "SEGMENT_REMOVED_OUT_OF_ORDER", new Finding(Severity.ERROR,
-            "SEGMENT_REMOVED_OUT_OF_ORDER", "Segment " + ps.get(i).uri() + " (media sequence " + ps.get(i).sequence()
-            + ") disappeared from the middle of the playlist; segments may only be removed from the start.", source,
-            null, "RFC 8216 §6.2.2"));
-        break;
-      }
+    // Segments may only disappear from the start. Sequence numbers are positional, so when one is gone from the middle,
+    // all later ones have moved forward.
+    MediaSegment gone = removed(prev.segments().stream().filter(s -> s.sequence() >= curFirst).map(LiveWatcher::identity).toList(),
+        cur.segments().stream().map(LiveWatcher::identity).toList()).map(i -> before.get(curFirst + i)).orElse(null);
+    if (gone != null) {
+      once(findings, reported, "SEGMENT_REMOVED_OUT_OF_ORDER", new Finding(Severity.ERROR, "SEGMENT_REMOVED_OUT_OF_ORDER",
+          "Segment " + gone.uri() + " (media sequence " + gone.sequence() + ") disappeared from the middle of the playlist; "
+          + "segments may only be removed from the start.", source, null, "RFC 8216 §6.2.2"));
     }
     if (curLast < prevLast && !cur.hasEndList()) {
       once(findings, reported, "SEGMENTS_REMOVED_FROM_END", new Finding(Severity.ERROR, "SEGMENTS_REMOVED_FROM_END",
@@ -350,8 +417,33 @@ public final class LiveWatcher {
     return (int) Math.min(Integer.MAX_VALUE, Math.max(0, curLast - prevLast));
   }
 
+  /** An offset that isn't known says nothing. */
+  private static boolean otherRange(ByteRange a, ByteRange b) {
+    if (a == null || b == null) {
+      return a != b;
+    }
+    return a.length() != b.length() || a.resolvedOffset() != null && b.resolvedOffset() != null
+        && !a.resolvedOffset().equals(b.resolvedOffset());
+  }
+
   private static String identity(MediaSegment s) {
-    return s.uri() + "|" + (s.byteRange() == null ? "" : s.byteRange().raw());
+    ByteRange r = s.byteRange();
+    return s.uri() + "|" + (r == null ? "" : r.length() + "@" + (r.resolvedOffset() == null ? "?" : r.resolvedOffset()));
+  }
+
+  /** The index of the first segment that was removed although others before it are still there, if there is one. */
+  private static Optional<Integer> removed(List<String> before, List<String> after) {
+    int at = 0;
+    while (at < before.size() && at < after.size() && before.get(at).equals(after.get(at))) {
+      at++;
+    }
+    for (int n = 1; at > 0 && n <= MAX_REMOVED && at + n < before.size(); n++) {
+      int rest = Math.min(before.size() - at - n, after.size() - at);
+      if (rest > 0 && before.subList(at + n, at + n + rest).equals(after.subList(at, at + rest))) {
+        return Optional.of(at);
+      }
+    }
+    return Optional.empty();
   }
 
   private static boolean sameContent(Playlist a, Playlist b) {

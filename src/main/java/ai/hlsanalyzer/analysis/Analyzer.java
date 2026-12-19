@@ -3,6 +3,7 @@ package ai.hlsanalyzer.analysis;
 import ai.hlsanalyzer.Version;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
+import ai.hlsanalyzer.fetch.NotRecordedException;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.IFrameVariant;
 import ai.hlsanalyzer.playlist.MediaSegment;
@@ -32,6 +33,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Fetches a playlist (and, for a master playlist, its media playlists), validates them and probes segments. */
 public final class Analyzer {
@@ -94,8 +97,12 @@ public final class Analyzer {
       masterIndependent = false;
       SegmentChecker.Result seg = probe(root, null);
       findings.addAll(seg.findings());
+      findings.addAll(TimestampRules.continuity(new TimestampRules.Checked(root, seg.segments())));
+      checkCaching(top, root, findings);
       reports.add(summary("media", root, null, seg.segments(), null));
-      checkInterstitials(List.of(root), findings, reports, notes);
+      List<Playlist> all = new ArrayList<>(List.of(root));
+      all.addAll(versions(uri, Map.of()));
+      checkInterstitials(all, findings, reports, notes);
     }
 
     if (options.segmentsPerPlaylist() > 0 && !segments.canProbe()) {
@@ -165,13 +172,19 @@ public final class Analyzer {
     int found = checker.check(playlists, options.interstitials());
     findings.addAll(checker.findings());
     reports.addAll(checker.reports());
-    if (found > options.interstitials()) {
+    if (found > options.interstitials() && !fetcher.isRecorded()) {
       notes.add(found + " different interstitials are scheduled. " + options.interstitials() + " of them were loaded "
           + "(--interstitials N loads more).");
     }
   }
 
-  /** Returns the variants' media playlists. */
+  /** The other versions of a playlist that a recording has. An ad is often scheduled only after the first load. */
+  private List<Playlist> versions(URI uri, Map<String, String> variables) {
+    return fetcher.versions(uri).stream().filter(r -> r.text().contains("com.apple.hls.interstitial"))
+        .map(r -> PlaylistParser.parse(r.text(), r.finalUri(), variables)).toList();
+  }
+
+  /** Returns the variants' media playlists, in all versions. */
   private List<Playlist> analyzeMaster(Playlist master, List<Finding> findings, List<PlaylistReport> reports,
                                        Map<String, String> excerpts, List<String> notes) {
     // Collect the media playlists to visit, de-duplicated by URI, keeping the first role/label seen.
@@ -238,6 +251,13 @@ public final class Analyzer {
 
     // Merge in the original order so output doesn't depend on thread timing.
     List<Playlist> fetchedVariants = new ArrayList<>();
+    List<TimestampRules.Checked> checked = new ArrayList<>();
+    long missing = results.stream().filter(Objects::isNull).count();
+    if (missing > 0) {
+      notes.add(missing + " of " + results.size() + " media playlists are not in the recording, because the player didn't "
+          + "load them. They were not checked.");
+      results.removeIf(Objects::isNull);
+    }
     for (TargetResult r : results) {
       findings.addAll(r.findings());
       reports.add(r.report());
@@ -246,9 +266,17 @@ public final class Analyzer {
           excerpts.put(r.excerptKey(), excerpt(r.variantPlaylist(), MEDIA_EXCERPT_LINES));
         }
         fetchedVariants.add(r.variantPlaylist());
+        checked.add(new TimestampRules.Checked(r.variantPlaylist(), r.report().segments()));
       }
     }
-    crossCheckVariants(fetchedVariants, masterSource, findings);
+    crossCheckVariants(fetchedVariants, masterSource, findings, fetcher.isRecorded());
+    findings.addAll(TimestampRules.alignment(checked));
+    if (options.variants() != AnalysisOptions.VariantMode.NONE) {
+      findings.addAll(new SteeringChecker(fetcher, progress, master).check());
+    }
+    if (fetcher.isRecorded()) {
+      list.stream().filter(t -> t.role().equals("variant")).forEach(t -> fetchedVariants.addAll(versions(t.uri(), masterVariables)));
+    }
     return fetchedVariants;
   }
 
@@ -264,12 +292,15 @@ public final class Analyzer {
   private record TargetResult(List<Finding> findings, PlaylistReport report, Playlist variantPlaylist,
                               String excerptKey) {}
 
+  /** Returns null when a recording doesn't have the playlist. */
   private TargetResult process(Target t, int n, int total, String masterSource) {
     List<Finding> findings = new ArrayList<>();
     progress.accept("[" + n + "/" + total + "] " + t.role() + " " + t.uri());
     Response resp;
     try {
       resp = fetcher.get(t.uri());
+    } catch (NotRecordedException e) {
+      return null;
     } catch (FetchException e) {
       findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "Could not fetch " + t.role() + " playlist "
           + t.uri() + ": " + e.getMessage() + ".", masterSource, t.masterLine(), null));
@@ -292,6 +323,7 @@ public final class Analyzer {
           "not an HLS playlist (no #EXTM3U)"), null, null);
     }
     checkContentType(resp, findings);
+    checkCaching(resp, media, findings);
     findings.addAll(PlaylistValidator.validate(media));
     checkSecurity(resp, media, findings);
     if (!media.isMedia()) {
@@ -308,6 +340,7 @@ public final class Analyzer {
       SegmentChecker.Result r = probe(media, t.variant());
       findings.addAll(r.findings());
       segs = r.segments();
+      findings.addAll(TimestampRules.continuity(new TimestampRules.Checked(media, segs)));
     }
     boolean variant = t.role().equals("variant") && media.isMedia();
     return new TargetResult(findings, summary(t.role(), media, t.label(), segs, null), variant ? media : null,
@@ -315,7 +348,7 @@ public final class Analyzer {
   }
 
   private void checkSecurity(Response r, Playlist p, List<Finding> findings) {
-    Instant now = Instant.now();
+    Instant now = fetcher.now();
     findings.addAll(SecurityValidator.response(r, now, fetcher.sentOwnHeaders(r)));
     findings.addAll(SecurityValidator.playlist(p, now));
   }
@@ -336,14 +369,19 @@ public final class Analyzer {
   }
 
   /** Checks that need all variant playlists together. */
-  private static void crossCheckVariants(List<Playlist> variants, String masterSource, List<Finding> findings) {
+  private static void crossCheckVariants(List<Playlist> variants, String masterSource, List<Finding> findings,
+                                         boolean recorded) {
     if (variants.size() < 2) {
       return;
     }
-    findings.addAll(SecurityValidator.variants(variants, masterSource));
-    findings.addAll(DateRangeRules.variants(variants, masterSource));
     long live = variants.stream().filter(Playlist::isLive).count();
-    if (live > 0 && live < variants.size()) {
+    // A player loads another variant when it switches. A live stream may have changed a lot by then.
+    boolean comparable = live == 0 || !recorded;
+    if (comparable) {
+      findings.addAll(SecurityValidator.variants(variants, masterSource));
+      findings.addAll(DateRangeRules.variants(variants, masterSource));
+    }
+    if (comparable && live > 0 && live < variants.size()) {
       findings.add(new Finding(Severity.WARNING, "VARIANTS_LIVE_MISMATCH", live + " of " + variants.size()
           + " variant playlists are live (no EXT-X-ENDLIST) while the others are not.", masterSource, null,
           "RFC 8216 §4.3.4.2"));
@@ -397,11 +435,43 @@ public final class Analyzer {
     if (path.endsWith(".m3u8") || path.endsWith(".m3u")) {
       return;
     }
-    String type = r.contentType() == null ? "" : r.contentType().split(";")[0].trim().toLowerCase(Locale.ROOT);
+    String type = r.contentType() == null ? "" : r.contentType().split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
     if (!PLAYLIST_CONTENT_TYPES.contains(type)) {
       findings.add(new Finding(Severity.WARNING, "PLAYLIST_CONTENT_TYPE", "Playlist URI does not end in .m3u8 and the "
           + "Content-Type is '" + (type.isEmpty() ? "none" : type) + "'; use application/vnd.apple.mpegurl.",
           r.finalUri().toString(), null, "RFC 8216 §4"));
+    }
+  }
+
+  private static final Pattern MAX_AGE = Pattern.compile("(?:^|[,\\s])(s-maxage|max-age)\\s*=\\s*\"?(\\d{1,9})");
+
+  /** A live playlist that caches keep too long reaches the players when it is already out of date. */
+  static void checkCaching(Response r, Playlist p, List<Finding> findings) {
+    String query = r.requested().getRawQuery();
+    if (!p.isMedia() || !p.isLive() || p.targetDuration() == null || p.targetDuration() <= 0
+        || query != null && query.contains("_HLS_msn=")) { // the answer to a blocking reload never changes
+      return;
+    }
+    long target = p.targetDuration();
+    String cache = String.join(",", r.headers("cache-control")).toLowerCase(Locale.ROOT);
+    Long keep = null;
+    Matcher m = MAX_AGE.matcher(cache);
+    while (m.find()) {
+      if (keep == null || m.group(1).equals("s-maxage")) { // it overrides max-age for shared caches
+        keep = Long.valueOf(m.group(2));
+      }
+    }
+    if (cache.contains("no-store") || cache.replaceAll("no-cache\\s*=\\s*\"[^\"]*\"", "").contains("no-cache")) {
+      keep = null;
+    }
+    String age = r.header("age") == null ? "" : r.header("age").strip();
+    long old = age.matches("\\d{1,9}") ? Long.parseLong(age) : 0;
+    String problem = keep != null && keep > target ? "may be cached for " + keep + "s" : old > 1.5 * target
+        ? "was already " + old + "s old when it came out of a cache" : null;
+    if (problem != null) {
+      findings.add(new Finding(Severity.WARNING, "LIVE_PLAYLIST_CACHED", "This live playlist " + problem + ", but a new "
+          + "segment appears about every " + target + "s. Players get old copies and stall. Half the target duration is "
+          + "recommended.", r.finalUri().toString(), null, "RFC 8216bis, Appendix B.1"));
     }
   }
 

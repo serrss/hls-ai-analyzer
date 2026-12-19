@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.testutil.Fixtures;
+import ai.hlsanalyzer.testutil.Splices;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -106,8 +107,10 @@ class DateRangeRulesTest {
     /** RFC 8216bis §4.4.5.1.1 and Appendix F: other uses of date ranges, with attributes of their own. */
     @Test
     void spliceMarkersAndPreloadHints() {
-      assertEquals(List.of(), check(vod("ID=\"splice-6FFFFFF0\"," + START + ",PLANNED-DURATION=59.993,SCTE35-OUT=0xFC002F0000",
-          "ID=\"splice-6FFFFFF0\",DURATION=59.994,SCTE35-IN=0xFC002A0000", "ID=\"cmd\"," + START + ",SCTE35-CMD=0xFC00")));
+      assertEquals(List.of(), check(vod("ID=\"splice-6FFFFFF0\"," + START + ",PLANNED-DURATION=59.993,SCTE35-OUT="
+          + Splices.insert(0x6FFFFFF0, true, 59.993), "ID=\"splice-6FFFFFF0\",DURATION=59.994,SCTE35-IN="
+          + Splices.insert(0x6FFFFFF0, false, null), "ID=\"cmd\"," + START + ",SCTE35-CMD="
+          + Splices.signal(Splices.segmentation(1, 0x10, null)))));
       assertEquals(List.of(), check(vod("ID=\"early\",CLASS=\"com.apple.hls.preload\"," + START + ",DURATION=3,"
           + "X-URI=\"ads.json\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"com.apple.hls.interstitial\"", GOOD)));
     }
@@ -151,6 +154,102 @@ class DateRangeRulesTest {
         List<Finding> f = check(vod(range));
         assertEquals(1, f.size(), Fixtures.describe(f));
       }
+    }
+  }
+
+  @Nested
+  class SpliceMessages {
+    private static final String A = "ID=\"a\"," + START;
+
+    private static String out(int event, Double seconds) {
+      return ",SCTE35-OUT=" + Splices.insert(event, true, seconds);
+    }
+
+    private static String in(int event) {
+      return ",SCTE35-IN=" + Splices.insert(event, false, null);
+    }
+
+    @Test
+    void theExampleOfTheDraft() { // RFC 8216bis §9.10. Its checksums are zero
+      List<Finding> f = check(vod("ID=\"splice-6FFFFFF0\"," + START + ",PLANNED-DURATION=59.993,SCTE35-OUT=0xFC002F00000000000"
+          + "0FF000014056FFFFFF000E081622DCAFF000052636200000000000A0008029896F50000008700000000", "ID=\"splice-6FFFFFF0\",DURATION"
+          + "=59.993,SCTE35-IN=0xFC002A000000000000FF00000F056FFFFFF000408162802E6100000000000A0008029896F50000008700000000"));
+      assertEquals(List.of("SCTE35_CHECKSUM_WRONG", "SCTE35_CHECKSUM_WRONG"), Fixtures.codes(f), Fixtures.describe(f));
+      assertEquals(List.of(5, 6), f.stream().map(Finding::line).toList());
+    }
+
+    @Test
+    void valuesThatAreNotAMessage() {
+      assertOnly("SCTE35_INVALID", Severity.ERROR, "without quotes", vod(A + ",SCTE35-CMD=\"" + Splices.message(0, "", "")
+          + "\""));
+      assertOnly("SCTE35_INVALID", Severity.ERROR, "without quotes", vod(A + ",SCTE35-OUT=\"/DAvAAAA\""));
+      assertOnly("SCTE35_INVALID", Severity.ERROR, "it is Base64", vod(A + ",SCTE35-OUT=/DAvAAAA"));
+      assertOnly("SCTE35_INVALID", Severity.ERROR, "has 4 bytes, but its header says 50", vod(A + ",SCTE35-OUT=0xFC302F00"));
+      assertOnly("SCTE35_INVALID", Severity.ERROR, "SCTE35-IN is not", vod(A, "ID=\"a\",DURATION=1,SCTE35-IN=0x00"));
+    }
+
+    @Test
+    void startAndEndInTheWrongAttribute() {
+      assertOnly("SCTE35_WRONG_DIRECTION", Severity.ERROR, "SCTE35-OUT must contain the message that starts",
+          vod(A + ",SCTE35-OUT=" + Splices.insert(1, false, null)));
+      assertOnly("SCTE35_WRONG_DIRECTION", Severity.ERROR, "SCTE35-IN must contain the message that ends",
+          vod(A + ",DURATION=1,SCTE35-IN=" + Splices.insert(1, true, 5.0)));
+      assertOnly("SCTE35_WRONG_DIRECTION", Severity.ERROR, "this one ends it",
+          vod(A + ",SCTE35-OUT=" + Splices.signal(Splices.segmentation(1, 0x35, null))));
+    }
+
+    @Test
+    void messagesThatFitBothDirections() {
+      String both = Splices.signal(Splices.segmentation(1, 0x31, null), Splices.segmentation(2, 0x30, 15.0));
+      assertEquals(List.of(), check(vod(A + ",SCTE35-OUT=" + both, "ID=\"b\"," + START + ",DURATION=3,SCTE35-IN=" + both)));
+      String program = Splices.signal(Splices.segmentation(1, 0x10, null));
+      assertEquals(List.of(), check(vod(A + ",SCTE35-OUT=" + program, "ID=\"a\",DURATION=3,SCTE35-IN=" + program)));
+    }
+
+    @Test
+    void thePlannedDurationIsTheAnnouncedOne() {
+      assertEquals(List.of(), check(vod(A + ",PLANNED-DURATION=30" + out(1, 30.03))));
+      assertEquals(List.of(), check(vod(A + out(1, 30.0)))); // not given
+      assertEquals(List.of(), check(vod(A + ",PLANNED-DURATION=30" + out(1, null))));
+      assertEquals(List.of(), check(vod(A + ",DURATION=12" + out(1, 30.0)))); // the break really ended earlier
+      assertOnly("SCTE35_DURATION_MISMATCH", Severity.WARNING, "PLANNED-DURATION is 60.000s, but the message in SCTE35-OUT "
+          + "announces 30.000s", vod(A + ",PLANNED-DURATION=60" + out(1, 30.0)));
+    }
+
+    @Test
+    void aMessageForSeveralRangesMayHaveSeveralDurations() {
+      String m = ",SCTE35-OUT=" + Splices.signal(Splices.segmentation(1, 0x34, 120.0), Splices.segmentation(2, 0x30, 30.0));
+      assertEquals(List.of(), check(vod(A + ",PLANNED-DURATION=120" + m, "ID=\"b\"," + START + ",PLANNED-DURATION=30" + m)));
+      assertOnly("SCTE35_DURATION_MISMATCH", Severity.WARNING, "is 60.000s", vod(A + ",PLANNED-DURATION=60" + m));
+    }
+
+    @Test
+    void theEndSaysHowLongTheBreakWas() {
+      assertEquals(List.of(), check(vod(A + out(1, 5.0), "ID=\"a\",END-DATE=\"2026-01-01T00:00:09.000Z\"" + in(1))));
+      Playlist p = vod(A + out(1, 5.0), "ID=\"a\"" + in(1));
+      assertOnly("SCTE35_END_WITHOUT_DURATION", Severity.ERROR, "DURATION or END-DATE", p);
+      assertEquals(6, check(p).get(0).line());
+    }
+
+    @Test
+    void theEndHasTheIdOfTheStart() {
+      Playlist p = vod(A + out(7, 5.0), "ID=\"b\"," + START + ",DURATION=5" + in(7));
+      assertOnly("SCTE35_PAIR_SPLIT", Severity.WARNING, "starts in \"a\" (line 5), but has another ID, \"b\"", p);
+      assertEquals(6, check(p).get(0).line());
+      assertEquals(List.of(), check(vod(A + out(7, 5.0), "ID=\"b\"," + START + ",DURATION=5" + in(8))));
+      // the event ID is used again for the next break
+      assertEquals(List.of(), check(vod(A + ",DURATION=5" + out(7, 5.0) + in(7), "ID=\"b\"," + START + ",DURATION=5" + out(7, 5.0)
+          + in(7))));
+    }
+
+    @Test
+    void canceledBreaks() {
+      assertOnly("SCTE35_CANCELED", Severity.WARNING, "SCTE35-OUT cancels", vod(A + ",SCTE35-OUT=" + Splices.cancel(1)));
+    }
+
+    @Test
+    void theSameTagAgainIsReportedOnce() {
+      assertEquals(1, check(vod(A + ",SCTE35-CMD=0x00", A + ",SCTE35-CMD=0x00")).size());
     }
   }
 

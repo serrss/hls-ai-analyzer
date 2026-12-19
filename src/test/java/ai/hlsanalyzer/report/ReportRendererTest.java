@@ -154,6 +154,21 @@ class ReportRendererTest {
     }
 
     @Test
+    void longLinesAreWrappedInATerminalOnly() {
+      String words = "word ".repeat(40).trim();
+      AnalysisReport r = Reports.report(List.of(new Finding(Severity.ERROR, "X", words, Reports.URL, 3, "RFC 8216 §4.3.3.1")),
+          List.of(Reports.master()), null, List.of("note " + words));
+      String whole = new TextRenderer(false).render(r);
+      assertTrue(whole.contains("           " + words + " (RFC 8216 §4.3.3.1)" + NL), whole);
+      assertTrue(whole.contains("note: note " + words + NL), whole);
+      String coloured = new TextRenderer(true).render(r);
+      assertTrue(coloured.contains(" " + ESC + "[2m(RFC 8216 §4.3.3.1)" + ESC + "[0m" + NL), "the reference stays in one piece");
+      String seen = coloured.replaceAll("\u001b\\[[0-9;]*m", "");
+      seen.lines().forEach(l -> assertTrue(l.length() <= 96, l));
+      assertEquals(whole.replaceAll("\\s+", " "), seen.replaceAll("\\s+", " "));
+    }
+
+    @Test
     void hostileStringsNeverReachTheTerminalRaw() {
       String plain = new TextRenderer(false).render(hostile());
       assertFalse(plain.contains(ESC), plain);

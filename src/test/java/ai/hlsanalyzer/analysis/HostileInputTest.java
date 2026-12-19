@@ -8,12 +8,16 @@ import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
+import ai.hlsanalyzer.testutil.Splices;
 import ai.hlsanalyzer.validate.Finding;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -60,6 +64,46 @@ class HostileInputTest {
         + "\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n");
     long problems = r.findings().stream().map(Finding::code).filter("ATTRIBUTE_LIST_MALFORMED"::equals).count();
     assertTrue(problems <= 21, problems + " findings about one line");
+  }
+
+  private static final String RANGE = "\",START-DATE=\"2026-01-01T00:00:00Z\"";
+
+  /** The findings about the line that has the most. */
+  private long mostForOneLine(String ranges) {
+    AnalysisReport r = analyze("#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXT-X-PROGRAM-DATE-TIME:2026-01-01T00:00:00Z\n" + ranges
+        + "#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n");
+    return r.findings().stream().map(Finding::line).filter(Objects::nonNull)
+        .collect(Collectors.groupingBy(l -> l, Collectors.counting())).values().stream().mapToLong(n -> n).max().orElse(0);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"0", "0x,", "FC"})
+  void aLongSpliceMessage(String part) {
+    long most = mostForOneLine("#EXT-X-DATERANGE:ID=\"a" + RANGE + ",SCTE35-OUT=0xFC" + part.repeat(SIZE / part.length()) + "\n");
+    assertTrue(most >= 1 && most <= 5, most + " findings about one line");
+  }
+
+  @Test
+  void manySpliceMessagesThatCannotBeRead() {
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < 20_000; i++) {
+      b.append("#EXT-X-DATERANGE:ID=\"").append(i).append(RANGE).append(",SCTE35-OUT=0x00,SCTE35-IN=0x00,SCTE35-CMD=0x00\n");
+    }
+    long most = mostForOneLine(b.toString());
+    assertTrue(most >= 1 && most <= 5, most + " findings about one line");
+  }
+
+  @Test
+  void spliceMessagesWithManyDescriptors() {
+    String out = Splices.signal(IntStream.range(0, 200).mapToObj(i -> Splices.segmentation(i, 0x30, null)).toArray(String[]::new));
+    String in = Splices.signal(IntStream.range(0, 200).mapToObj(i -> Splices.segmentation(i, 0x31, null)).toArray(String[]::new));
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < 500; i++) {
+      b.append("#EXT-X-DATERANGE:ID=\"out").append(i).append(RANGE).append(",SCTE35-OUT=").append(out).append('\n');
+      b.append("#EXT-X-DATERANGE:ID=\"in").append(i).append(RANGE).append(",DURATION=1,SCTE35-IN=").append(in).append('\n');
+    }
+    long most = mostForOneLine(b.toString());
+    assertTrue(most <= 5, most + " findings about one line");
   }
 
   @Test

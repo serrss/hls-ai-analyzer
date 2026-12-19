@@ -22,7 +22,7 @@
   <div class="wrap top-in">
     <a class="mark" href="/"><span class="mark-logo">HLS</span>HLS AI Analyzer</a>
     <nav class="nav" aria-label="Main">
-      <a href="#story"><span>01</span>Story</a><a href="#how"><span>02</span>How</a><a href="#checks"><span>03</span>Checks</a><a href="#security"><span>04</span>Security</a><a href="#ai"><span>05</span>AI</a><a href="#play"><span>06</span>Play</a><a href="#start"><span>07</span>Start</a>
+      <a href="#story"><span>01</span>Story</a><a href="#how"><span>02</span>How</a><a href="#checks"><span>03</span>Checks</a><a href="#security"><span>04</span>Security</a><a href="#ai"><span>05</span>AI</a><a href="#play"><span>06</span>Play</a><a href="#start"><span>07</span>Start</a><a href="/player">Player</a>
     </nav>
     <a class="btn small" href="https://github.com/serrss/hls-ai-analyzer">GitHub</a>
   </div>
@@ -37,7 +37,7 @@
       <h1 class="name"><span class="ln"><span>HLS <em>AI</em></span></span><span class="ln"><span>Analyzer</span></span></h1>
       <p class="role">Finds what's wrong in an HLS stream, shows you the line and names the RFC section.</p>
       <p class="lede">A command-line tool and GitHub Action for people who package, deliver or play video. {{total}} checks read the playlists, segments, encryption and security of a whole stream. Then an AI model of your choice can explain the findings in plain words.</p>
-      <p class="cta"><a class="btn primary" href="#start">Check a stream</a><a class="btn" href="#play">Find the bug yourself</a></p>
+      <p class="cta"><a class="btn primary" href="#start">Check a stream</a><a class="btn" href="/player">Open the player</a></p>
       <ul class="facts"><li>Apache 2.0</li><li>Runs on your machine</li><li>No account</li><li>Works without AI</li></ul>
     </div>
     <div class="rig">
@@ -68,6 +68,15 @@
     <li><b>Watch</b><p>With <code>--watch 5m</code>, a live playlist is followed for stalls, rewritten history and jumps in the media sequence. A low-latency server must hold back each answer until the next part is there.</p></li>
     <li class="opt"><b>Explain</b><p>Optional. A model gets the findings and writes what to fix first, and how. It can't add, remove or change a finding.</p></li>
   </ol>
+  <figure class="demo rv">
+    <div class="screen"><video src="/demo.mp4" poster="/demo.webp" width="1600" height="1000" muted loop playsinline controls preload="none" aria-describedby="demo-cap"></video></div>
+    <figcaption id="demo-cap">Version {{sampleVersion}} finds three mistakes in a stream, explains one, and passes the stream once they are fixed. The output is real; the pauses are there for reading.</figcaption>
+  </figure>
+  <div class="bento replay">
+    <article class="tile w7 rv"><p class="t-kick"><b>From a viewer's browser</b></p><h3>It works for you. What did they get?</h3><p>Every browser can save what a page loaded as a HAR file. Pass that file in, and the analyzer checks what the player really received: each reload of the live playlist, each failed request, each segment that came too late. Nothing is requested from the network.</p>
+      <p class="codes"><a data-check="RECORDED_REQUEST_FAILED" href="/checks#RECORDED_REQUEST_FAILED">RECORDED_REQUEST_FAILED</a><a data-check="RECORDED_SEGMENTS_SLOW" href="/checks#RECORDED_SEGMENTS_SLOW">RECORDED_SEGMENTS_SLOW</a><a data-check="MEDIA_SEQUENCE_REGRESSED" href="/checks#MEDIA_SEQUENCE_REGRESSED">MEDIA_SEQUENCE_REGRESSED</a></p></article>
+    <article class="tile w5 rv"><p class="t-kick"><b>Three steps</b></p><ol class="three"><li><span>Play the stream in <a href="/player">the player on this site</a>, or in any page with the developer tools open.</span></li><li>When the problem shows, save the session as a HAR file.</li><li><span>Run <code>hls-analyzer session.har</code></span></li></ol><p>A HAR file can hold cookies and tokens, so treat it like a password.</p></article>
+  </div>
   <div class="numbers rv">
     <p><b>{{evalStreams}}</b><span>public test streams, from the hls.js test list and Apple's examples</span></p>
     <p><b>{{evalProblems}}</b><span>of the {{evalAnalyzed}} that still answer have at least one warning or error</span></p>
@@ -83,12 +92,14 @@
   <div class="groups-grid rv">{{groupTiles}}
   </div>
   <div class="bento">
-    <article class="tile w4 rv"><p class="t-kick"><b>In the playlist</b></p><h3>Mistakes players forgive, until one doesn't</h3><p>A segment longer than the target duration, an audio group that doesn't exist, a feature that needs a higher version number.</p>
+    <article class="tile w6 rv"><p class="t-kick"><b>In the playlist</b></p><h3>Mistakes players forgive, until one doesn't</h3><p>A segment longer than the target duration, an audio group that doesn't exist, a feature that needs a higher version number.</p>
       <p class="codes"><a data-check="EXTINF_EXCEEDS_TARGET" href="/checks#EXTINF_EXCEEDS_TARGET">EXTINF_EXCEEDS_TARGET</a><a data-check="GROUP_NOT_FOUND" href="/checks#GROUP_NOT_FOUND">GROUP_NOT_FOUND</a><a data-check="VERSION_TOO_LOW" href="/checks#VERSION_TOO_LOW">VERSION_TOO_LOW</a></p></article>
-    <article class="tile w4 rv"><p class="t-kick"><b>In the media</b></p><h3>What the playlist says and what the file holds</h3><p>The declared bandwidth is too low, sound and picture start apart, or the segment can't be decrypted with the key it names.</p>
-      <p class="codes"><a data-check="DECRYPTION_FAILED" href="/checks#DECRYPTION_FAILED">DECRYPTION_FAILED</a><a data-check="AV_START_OFFSET" href="/checks#AV_START_OFFSET">AV_START_OFFSET</a><a data-check="TS_SYNC_LOST" href="/checks#TS_SYNC_LOST">TS_SYNC_LOST</a></p></article>
-    <article class="tile w4 rv"><p class="t-kick"><b>In the ad break</b></p><h3>The ad is part of your stream, too</h3><p>The ad server's list is empty or malformed, the ad runs longer than its slot, or one variant doesn't have the break at all.</p>
-      <p class="codes"><a data-check="INTERSTITIAL_LIST_INVALID" href="/checks#INTERSTITIAL_LIST_INVALID">INTERSTITIAL_LIST_INVALID</a><a data-check="INTERSTITIAL_DURATION_MISMATCH" href="/checks#INTERSTITIAL_DURATION_MISMATCH">INTERSTITIAL_DURATION_MISMATCH</a><a data-check="VARIANT_DATERANGES_DIFFER" href="/checks#VARIANT_DATERANGES_DIFFER">VARIANT_DATERANGES_DIFFER</a></p></article>
+    <article class="tile w6 rv"><p class="t-kick"><b>In the media</b></p><h3>What the playlist says and what the file holds</h3><p>The declared bandwidth is too low, the timestamps jump between two segments, or a segment can't be decrypted with the key it names.</p>
+      <p class="codes"><a data-check="DECRYPTION_FAILED" href="/checks#DECRYPTION_FAILED">DECRYPTION_FAILED</a><a data-check="TIMESTAMPS_JUMP" href="/checks#TIMESTAMPS_JUMP">TIMESTAMPS_JUMP</a><a data-check="BANDWIDTH_EXCEEDED" href="/checks#BANDWIDTH_EXCEEDED">BANDWIDTH_EXCEEDED</a></p></article>
+    <article class="tile w6 rv"><p class="t-kick"><b>In the ad break</b></p><h3>The ad is part of your stream, too</h3><p>The ad server's list is empty or malformed, the SCTE-35 signal announces another length, or one variant doesn't have the break at all.</p>
+      <p class="codes"><a data-check="INTERSTITIAL_LIST_INVALID" href="/checks#INTERSTITIAL_LIST_INVALID">INTERSTITIAL_LIST_INVALID</a><a data-check="SCTE35_DURATION_MISMATCH" href="/checks#SCTE35_DURATION_MISMATCH">SCTE35_DURATION_MISMATCH</a><a data-check="VARIANT_DATERANGES_DIFFER" href="/checks#VARIANT_DATERANGES_DIFFER">VARIANT_DATERANGES_DIFFER</a></p></article>
+    <article class="tile w6 rv"><p class="t-kick"><b>Between the CDNs</b></p><h3>A backup that was never tried</h3><p>The steering server names a pathway that doesn't exist, the second CDN doesn't answer, or a cache hands out a live playlist from a minute ago.</p>
+      <p class="codes"><a data-check="STEERING_PRIORITY_UNKNOWN" href="/checks#STEERING_PRIORITY_UNKNOWN">STEERING_PRIORITY_UNKNOWN</a><a data-check="STEERING_CLONE_UNREACHABLE" href="/checks#STEERING_CLONE_UNREACHABLE">STEERING_CLONE_UNREACHABLE</a><a data-check="LIVE_PLAYLIST_CACHED" href="/checks#LIVE_PLAYLIST_CACHED">LIVE_PLAYLIST_CACHED</a></p></article>
   </div>
   <p class="more rv"><a class="btn" href="/checks">Browse all {{total}} checks</a></p>
 </section>
@@ -116,8 +127,9 @@
     <article class="tile w3 prov rv"><h3>Claude</h3><p><code>ANTHROPIC_API_KEY</code></p><p>From Anthropic. Haiku is the cheap choice, Opus the default.</p></article>
     <article class="tile w3 prov rv"><h3>Gemini</h3><p><code>GEMINI_API_KEY</code></p><p>From Google, on the current Flash model.</p></article>
     <article class="tile w3 prov local rv"><h3>Ollama</h3><p>no key</p><p>The model runs on your machine, so nothing leaves it.</p></article>
-    <article class="tile w6 rv"><p class="t-kick"><b>What it gets</b></p><h3>The findings and a short excerpt</h3><p>The first 80 lines of the master playlist, 40 lines of one variant and the ffprobe results. Tokens, signatures and passwords in URLs are removed first.</p></article>
-    <article class="tile w6 rv"><p class="t-kick"><b>What it can't do</b></p><h3>Change the result</h3><p>Status, findings and exit code are final before the model is asked. If it fails or refuses, you get a note and the full report.</p></article>
+    <article class="tile w4 rv"><p class="t-kick"><b>What it gets</b></p><h3>The findings and a short excerpt</h3><p>The first 80 lines of the master playlist, 40 lines of one variant and the ffprobe results. Tokens, signatures and passwords in URLs are removed first.</p></article>
+    <article class="tile w4 rv"><p class="t-kick"><b>What it can't do</b></p><h3>Change the result</h3><p>Status, findings and exit code are final before the model is asked. If it fails or refuses, you get a note and the full report.</p></article>
+    <article class="tile w4 rv"><p class="t-kick"><b>The other way round</b></p><h3>Your assistant runs it</h3><p>With <code>--mcp</code>, the analyzer is a tool for Claude, Cursor and other assistants that speak the Model Context Protocol. Ask "why does this stream stall?" and the answer starts from a real report.</p></article>
   </div>
 </section>
 
@@ -141,6 +153,7 @@
       <button role="tab" type="button" id="tab-jar" aria-controls="c-jar" aria-selected="true">Terminal</button>
       <button role="tab" type="button" id="tab-gha" aria-controls="c-gha" aria-selected="false" tabindex="-1">GitHub Actions</button>
       <button role="tab" type="button" id="tab-docker" aria-controls="c-docker" aria-selected="false" tabindex="-1">Docker</button>
+      <button role="tab" type="button" id="tab-mcp" aria-controls="c-mcp" aria-selected="false" tabindex="-1">In an assistant</button>
       <button role="tab" type="button" id="tab-ai" aria-controls="c-ai" aria-selected="false" tabindex="-1">With AI</button>
     </div>
     <div class="code" role="tabpanel" id="c-jar" aria-labelledby="tab-jar"><button class="copy" type="button">Copy</button><pre><code>curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
@@ -157,6 +170,11 @@ java -jar hls-analyzer.jar --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.
   if: always() &amp;&amp; steps.hls.outputs.sarif
   with:
     sarif_file: ${&#123; steps.hls.outputs.sarif }}</code></pre></div>
+    <div class="code" role="tabpanel" id="c-mcp" aria-labelledby="tab-mcp" hidden><button class="copy" type="button">Copy</button><pre><code># Claude Code
+claude mcp add hls -- java -jar /path/to/hls-analyzer.jar --mcp
+
+# others, in their list of MCP servers
+{ "mcpServers": { "hls": { "command": "java", "args": ["-jar", "/path/to/hls-analyzer.jar", "--mcp"] } } }</code></pre></div>
     <div class="code" role="tabpanel" id="c-docker" aria-labelledby="tab-docker" hidden><button class="copy" type="button">Copy</button><pre><code>git clone https://github.com/serrss/hls-ai-analyzer.git
 docker build -t hls-analyzer hls-ai-analyzer
 docker run --rm -v "$PWD:/data:ro" hls-analyzer --no-ai /data/out/master.m3u8</code></pre></div>

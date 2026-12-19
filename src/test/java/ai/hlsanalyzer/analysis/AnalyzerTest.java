@@ -138,6 +138,8 @@ class AnalyzerTest {
       MapFetcher m3u = new MapFetcher().ok(D + "a.m3u", MEDIA.getBytes(StandardCharsets.UTF_8), null);
       assertTrue(withCode(analyze(m3u, D + "a.m3u").findings(), "PLAYLIST_CONTENT_TYPE").isEmpty());
 
+      MapFetcher odd = new MapFetcher().ok(D + "live", MEDIA.getBytes(StandardCharsets.UTF_8), ";");
+      single(analyze(odd, D + "live").findings(), "PLAYLIST_CONTENT_TYPE");
       MapFetcher bad = new MapFetcher().ok(D + "live", MEDIA.getBytes(StandardCharsets.UTF_8), null);
       Finding f = single(analyze(bad, D + "live").findings(), "PLAYLIST_CONTENT_TYPE");
       assertEquals(Severity.WARNING, f.severity());

@@ -11,9 +11,13 @@ import ai.hlsanalyzer.analysis.Analyzer;
 import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.fetch.FetchException;
+import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.fetch.RequestHeaders;
+import ai.hlsanalyzer.mcp.AnalyzerTools;
+import ai.hlsanalyzer.mcp.McpServer;
+import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffprobe;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
@@ -24,7 +28,10 @@ import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.LiveWatcher;
+import ai.hlsanalyzer.watch.RecordedStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -82,7 +89,8 @@ public final class Main implements Callable<Integer> {
   static final int EXIT_FETCH = 3;
   static final int EXIT_ERROR = 4;
 
-  @Parameters(index = "0", arity = "0..1", paramLabel = "URL", description = "Playlist URL (http, https or file:) or a local file path.")
+  @Parameters(index = "0", arity = "0..1", paramLabel = "URL", description = "Playlist URL (http, https or file:), "
+      + "a local file path, or a recording of a player's requests (a .har file, as browsers export it).")
   String input;
 
   @Option(names = {"-f", "--format"}, defaultValue = "text", paramLabel = "FORMAT",
@@ -159,6 +167,11 @@ public final class Main implements Callable<Integer> {
       description = "Also watch a live playlist for DURATION (e.g. 90s, 5m) and check that it updates correctly.")
   String watch;
 
+  @Option(names = "--stream", paramLabel = "TEXT",
+      description = "With a .har file that has several streams: check the one with TEXT in its URL (default: the one with "
+          + "the most requests).")
+  String stream;
+
   @Option(names = {"-j", "--jobs"}, defaultValue = "4", paramLabel = "N",
       description = "Media playlists to check in parallel (default: ${DEFAULT-VALUE}).")
   int jobs;
@@ -185,6 +198,10 @@ public final class Main implements Callable<Integer> {
   @Option(names = "--explain", paramLabel = "CODE", description = "Describe one check and exit.")
   String explain;
 
+  @Option(names = "--mcp",
+      description = "Run as an MCP server on stdin and stdout, so that AI assistants can call the analyzer. Takes no URL.")
+  boolean mcp;
+
   @Option(names = {"-q", "--quiet"}, description = "Don't print progress to stderr.")
   boolean quiet;
 
@@ -194,6 +211,8 @@ public final class Main implements Callable<Integer> {
   /** Environment, injectable for tests. */
   Map<String, String> env = System.getenv();
   Path workingDir = Path.of("").toAbsolutePath();
+  InputStream stdin = System.in;
+  OutputStream stdout = System.out;
 
   public static void main(String[] args) {
     System.exit(commandLine(new Main()).execute(args));
@@ -234,6 +253,9 @@ public final class Main implements Callable<Integer> {
     if (explain != null) {
       return explain(explain, out, err);
     }
+    if (mcp) {
+      return serve(err);
+    }
     if (input == null) {
       err.println("hls-analyzer: give a playlist URL or path (--help shows the options)");
       return EXIT_USAGE;
@@ -268,15 +290,37 @@ public final class Main implements Callable<Integer> {
     }
     URI uri;
     try {
-      uri = toUri(input, workingDir);
+      uri = Uris.ofInput(input, workingDir);
     } catch (IllegalArgumentException e) {
       err.println("hls-analyzer: not a valid URL or path: " + Sanitize.text(clean(input)));
       return EXIT_USAGE;
     }
 
+    RecordedStream recorded = null;
+    if (RecordedStream.isRecording(uri)) {
+      if (watchFor != null || !headers.isEmpty()) {
+        err.println("hls-analyzer: " + (watchFor != null ? "--watch" : "--header") + " doesn't go with a recording: nothing is "
+            + "requested from the network" + (watchFor != null ? ", and recorded reloads are always checked" : ""));
+        return EXIT_USAGE;
+      }
+      try {
+        recorded = RecordedStream.open(uri, stream);
+      } catch (IOException e) {
+        err.println("hls-analyzer: cannot use " + Sanitize.text(clean(input)) + ": " + Sanitize.text(firstLine(e)));
+        return EXIT_USAGE;
+      } catch (FetchException e) {
+        err.println("hls-analyzer: " + Sanitize.text(clean(e.getMessage())));
+        return EXIT_FETCH;
+      }
+      uri = recorded.uri();
+    } else if (stream != null) {
+      err.println("hls-analyzer: --stream only goes with a recording (a .har file)");
+      return EXIT_USAGE;
+    }
+
     RequestHeaders ownHeaders;
     try {
-      List<String> lines = new ArrayList<>(env.getOrDefault("HLS_HEADERS", "").lines().toList());
+      List<String> lines = new ArrayList<>(recorded != null ? List.of() : env.getOrDefault("HLS_HEADERS", "").lines().toList());
       lines.addAll(headers);
       ownHeaders = RequestHeaders.parse(lines, uri);
     } catch (IllegalArgumentException e) {
@@ -299,7 +343,7 @@ public final class Main implements Callable<Integer> {
     // file: URIs are only followed when the input itself is a local file, and a public input can't
     // send requests to private or loopback addresses.
     boolean localInput = "file".equalsIgnoreCase(uri.getScheme());
-    HttpFetcher fetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), localInput,
+    Fetcher fetcher = recorded != null ? recorded.recording() : new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), localInput,
         NetworkPolicy.forInput(uri), ownHeaders);
     Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
     boolean probe = segments > 0 && ffprobe.available();
@@ -315,6 +359,9 @@ public final class Main implements Callable<Integer> {
       return EXIT_FETCH;
     }
 
+    if (recorded != null) {
+      report = recorded.check(report);
+    }
     if (watchFor != null) {
       report = new LiveWatcher(fetcher, progress).watch(report, watchFor);
     }
@@ -359,6 +406,24 @@ public final class Main implements Callable<Integer> {
     }
     return report.hasAtLeast(failOn) ? EXIT_FINDINGS : EXIT_OK;
   }
+
+  private int serve(PrintWriter err) {
+    if (input != null || !headers.isEmpty() || timeoutSeconds <= 0) {
+      err.println("hls-analyzer: --mcp takes no URL and no --header: the assistant gives the URL with each call");
+      return EXIT_USAGE;
+    }
+    try {
+      new McpServer(new AnalyzerTools(workingDir, ffprobePath, Duration.ofSeconds(timeoutSeconds)), AnalyzerTools.INSTRUCTIONS,
+          stdout).run(stdin, MCP_GRACE_SECONDS);
+      return EXIT_OK;
+    } catch (IOException e) {
+      err.println("hls-analyzer: cannot read stdin: " + Sanitize.text(firstLine(e)));
+      return EXIT_ERROR;
+    }
+  }
+
+  /** For calls that still run when the client closes the connection. */
+  private static final int MCP_GRACE_SECONDS = 2;
 
   /** Reasoning models think before they answer, and local models can be slow. */
   private static final Duration AI_TIMEOUT = Duration.ofMinutes(3);
@@ -439,17 +504,6 @@ public final class Main implements Callable<Integer> {
   private boolean useColor() {
     return format == ReportRenderer.Format.TEXT && output == null && System.console() != null
         && env.get("NO_COLOR") == null;
-  }
-
-  static URI toUri(String input, Path workingDir) {
-    if (input.matches("^[a-zA-Z][a-zA-Z0-9+.-]*://.*") || input.startsWith("file:")) {
-      URI u = URI.create(input);
-      if (u.getScheme() == null) {
-        throw new IllegalArgumentException(input);
-      }
-      return u;
-    }
-    return workingDir.resolve(input).toAbsolutePath().normalize().toUri();
   }
 
   private static final Pattern DURATION = Pattern.compile("(\\d{1,6})\\s*(ms|s|m|h)?");

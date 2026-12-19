@@ -14,6 +14,8 @@ The analyzer reads playlists, segments and server responses that may be hostile.
 - A playlist, a server or an AI model puts working escape sequences, markup or scripts into a report.
 - A credential shows up where it shouldn't: in a report made with `--redact`, in an error message, or at an AI provider.
 - Text in a playlist changes findings, the status or the exit code through the AI review.
+- With `--mcp`, an assistant that was tricked gets more out of the analyzer than a redacted report: the text of a file that isn't a playlist, a credential, or an answer from a cloud metadata address (link-local, `fd00:ec2::254`, `100.100.100.200`), which it must not even request.
+- The [player](https://hls-ai-analyzer.com/player) sends a stream, its address or a recording anywhere else than to the stream's own servers.
 - A small input makes the analyzer use unreasonable time or memory.
 
 [Safety with untrusted streams](README.md#safety-with-untrusted-streams) describes the protections.

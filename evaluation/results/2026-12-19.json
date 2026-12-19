@@ -1,6 +1,6 @@
 {
   "date": "2026-12-19",
-  "version": "0.3.0",
+  "version": "0.8.0",
   "arguments": "--no-ai -q --redact --segments 3 --sample spread",
   "streams": 41,
   "analyzed": 36,
@@ -9,15 +9,15 @@
   "playlists": 257,
   "status": {
     "OK": 10,
-    "WARN": 23,
-    "FAIL": 3
+    "WARN": 24,
+    "FAIL": 2
   },
   "findings": {
-    "ERROR": 9,
-    "WARNING": 75,
-    "INFO": 59
+    "ERROR": 7,
+    "WARNING": 76,
+    "INFO": 52
   },
-  "medianSeconds": 2.6,
+  "medianSeconds": 2.7,
   "codes": {
     "DEPRECATED_TAG": {
       "severity": "INFO",
@@ -31,8 +31,8 @@
     },
     "TS_PAT_NOT_FIRST": {
       "severity": "WARNING",
-      "streams": 6,
-      "findings": 6
+      "streams": 7,
+      "findings": 7
     },
     "TAB_CHARACTER": {
       "severity": "INFO",
@@ -94,11 +94,6 @@
       "streams": 1,
       "findings": 6
     },
-    "PLAYLIST_UNREACHABLE": {
-      "severity": "ERROR",
-      "streams": 1,
-      "findings": 2
-    },
     "PROGRAM_DATE_TIME_DRIFT": {
       "severity": "WARNING",
       "streams": 1,
@@ -118,11 +113,6 @@
       "severity": "INFO",
       "streams": 1,
       "findings": 1
-    },
-    "SEC_TOKEN_LONG_LIVED": {
-      "severity": "INFO",
-      "streams": 1,
-      "findings": 7
     },
     "UNKNOWN_TAG": {
       "severity": "INFO",

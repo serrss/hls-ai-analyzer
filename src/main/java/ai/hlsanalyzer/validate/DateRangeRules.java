@@ -4,15 +4,19 @@ import ai.hlsanalyzer.playlist.AttributeList;
 import ai.hlsanalyzer.playlist.DateRange;
 import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
+import ai.hlsanalyzer.playlist.SpliceInfo;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.security.Secrets;
 import java.net.URI;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 /** Checks of EXT-X-DATERANGE and of the interstitials (ads and other inserted content) it can schedule. */
@@ -21,6 +25,9 @@ public final class DateRangeRules {
   private static final String RFC = "RFC 8216 §4.3.2.7";
   private static final String BIS = "RFC 8216bis, EXT-X-DATERANGE";
   public static final String APPENDIX = "RFC 8216bis, Appendix D";
+  private static final String SPLICES = "RFC 8216 §4.3.2.7.1";
+  private static final String SPLICE_OUT = "SCTE35-OUT";
+  private static final String SPLICE_IN = "SCTE35-IN";
 
   private static final Pattern DECIMAL_INTEGER = Pattern.compile("\\d{1,20}");
   private static final Pattern DECIMAL_FLOAT = Pattern.compile("\\d+(\\.\\d+)?");
@@ -28,6 +35,8 @@ public final class DateRangeRules {
   private static final Pattern LABEL_ID = Pattern.compile("[A-Za-z_\\-]+");
   /** Dates usually have milliseconds and durations sometimes fewer digits. */
   private static final double ROUNDING = 0.1;
+  /** Some packagers round the planned duration of an ad break. */
+  private static final double ROUNDED_TO_SECONDS = 1;
   /** How much of a value a message quotes. */
   private static final int MAX_QUOTED = 80;
 
@@ -56,6 +65,7 @@ public final class DateRangeRules {
           + "contain at least one EXT-X-PROGRAM-DATE-TIME.", ranges.get(0).line(), RFC);
     }
     ranges.forEach(this::checkRange);
+    checkSplices(ranges);
     List<DateRange> interstitials = ranges.stream().filter(DateRange::isInterstitial).toList();
     if (!interstitials.isEmpty()) {
       interstitials.forEach(this::checkInterstitial);
@@ -134,6 +144,120 @@ public final class DateRangeRules {
       add(Severity.WARNING, code, name + " contains '" + shorten(unknown.get(0)) + "', which players ignore. Known are "
           + String.join(", ", known.stream().sorted().toList()) + ".", r.line(), reference);
     }
+  }
+
+  // ---------------------------------------------------------------- SCTE-35
+
+  /** RFC 8216 §4.3.2.7.1: the signals of broadcasters for the start and the end of an ad break. */
+  private void checkSplices(List<DateRange> ranges) {
+    Map<String, TreeMap<Instant, DateRange>> open = openBreaks(ranges);
+    for (DateRange r : ranges) {
+      SpliceInfo out = splice(r, SPLICE_OUT);
+      SpliceInfo in = splice(r, SPLICE_IN);
+      splice(r, "SCTE35-CMD");
+      if (out != null) {
+        checkSpliceOut(r, out);
+      }
+      if (in != null && in.ends().isEmpty() && !in.starts().isEmpty()) {
+        add(Severity.ERROR, "SCTE35_WRONG_DIRECTION", "SCTE35-IN must contain the message that ends the ad break, but this "
+            + "one starts it.", r.line(SPLICE_IN), SPLICES);
+      }
+      if (r.has(SPLICE_IN) && !r.has("DURATION") && !r.has("END-DATE") && !"YES".equals(r.get("END-ON-NEXT"))) {
+        add(Severity.ERROR, "SCTE35_END_WITHOUT_DURATION", "The tag with SCTE35-IN must also say how long the ad break was, "
+            + "with DURATION or END-DATE. Players don't read the message itself.", r.line(SPLICE_IN), SPLICES);
+      }
+      if (in != null && in.ends().size() == 1 && canBePaired(r) && !r.has(SPLICE_OUT)) {
+        TreeMap<Instant, DateRange> starts = open.getOrDefault(event(in, in.ends()), new TreeMap<>());
+        Map.Entry<Instant, DateRange> start = starts.floorEntry(startOf(r));
+        if (start != null) {
+          starts.remove(start.getKey());
+          DateRange s = start.getValue();
+          add(Severity.WARNING, "SCTE35_PAIR_SPLIT", "This ends the ad break that starts in \"" + shorten(s.id())
+              + "\" (line " + s.line(SPLICE_OUT) + "), but has another ID, \"" + shorten(r.id()) + "\". With the same ID, "
+              + "players would know that both belong together.", r.line(SPLICE_IN), SPLICES);
+        }
+      }
+    }
+  }
+
+  /** The breaks that nothing in their own date range ends, by event and time. */
+  private Map<String, TreeMap<Instant, DateRange>> openBreaks(List<DateRange> ranges) {
+    Map<String, TreeMap<Instant, DateRange>> open = new HashMap<>();
+    for (DateRange r : ranges) {
+      if (!r.has(SPLICE_OUT) || r.has(SPLICE_IN) || r.has("DURATION") || r.has("END-DATE") || !canBePaired(r)) {
+        continue;
+      }
+      try {
+        SpliceInfo out = SpliceInfo.parse(r.get(SPLICE_OUT));
+        // A message that starts several events opens a break and its first ad. Only the break has the ID of this tag.
+        if (out.starts().size() == 1) {
+          open.computeIfAbsent(event(out, out.starts()), k -> new TreeMap<>()).put(startOf(r), r);
+        }
+      } catch (IllegalArgumentException e) {
+        // reported with the other messages
+      }
+    }
+    return open;
+  }
+
+  /** Each interstitial needs its own ID, even when several fill one break. */
+  private static boolean canBePaired(DateRange r) {
+    return r.id() != null && !r.isInterstitial() && startOf(r) != null;
+  }
+
+  private static Instant startOf(DateRange r) {
+    OffsetDateTime start = PlaylistValidator.parseDateTime(r.get("START-DATE"));
+    return start == null ? null : start.toInstant();
+  }
+
+  /** The two commands count their events separately. */
+  private static String event(SpliceInfo s, List<Long> events) {
+    return s.command() + "/" + events.get(0);
+  }
+
+  private void checkSpliceOut(DateRange r, SpliceInfo out) {
+    if (out.starts().isEmpty() && !out.ends().isEmpty()) {
+      add(Severity.ERROR, "SCTE35_WRONG_DIRECTION", "SCTE35-OUT must contain the message that starts the ad break, but this "
+          + "one ends it.", r.line(SPLICE_OUT), SPLICES);
+    }
+    Double planned = seconds(r.get("PLANNED-DURATION"));
+    if (planned != null && !out.durations().isEmpty()
+        && out.durations().stream().noneMatch(d -> Math.abs(d - planned) <= ROUNDED_TO_SECONDS)) {
+      add(Severity.WARNING, "SCTE35_DURATION_MISMATCH", String.format("PLANNED-DURATION is %.3fs, but the message in "
+          + "SCTE35-OUT announces %.3fs.", planned, out.durations().get(0)), r.line(SPLICE_OUT), SPLICES);
+    }
+  }
+
+  /** Returns null when the attribute is missing, or after reporting that it can't be read. */
+  private SpliceInfo splice(DateRange r, String name) {
+    String value = r.get(name);
+    if (value == null || hasUnknownVariable(value)) {
+      return null;
+    }
+    int line = r.line(name);
+    if (r.isQuoted(name)) {
+      add(Severity.ERROR, "SCTE35_INVALID", name + " must be a hexadecimal number, without quotes.", line, SPLICES);
+    }
+    SpliceInfo s;
+    try {
+      s = SpliceInfo.parse(value);
+    } catch (IllegalArgumentException e) {
+      if (!r.isQuoted(name)) {
+        add(Severity.ERROR, "SCTE35_INVALID", name + " is not a complete SCTE-35 message: " + e.getMessage() + ".", line,
+            SPLICES);
+      }
+      return null;
+    }
+    if (!s.checksumOk()) {
+      add(Severity.WARNING, "SCTE35_CHECKSUM_WRONG", "The checksum (CRC_32) of the SCTE-35 message in " + name + " is wrong. "
+          + "The message was changed or cut, or its checksum was never set. Ad servers may reject it.", line,
+          "ANSI/SCTE 35");
+    }
+    if (s.canceled()) {
+      add(Severity.WARNING, "SCTE35_CANCELED", "The message in " + name + " cancels an ad break. A canceled break should not "
+          + "be in the playlist.", line, SPLICES);
+    }
+    return s;
   }
 
   // ---------------------------------------------------------------- interstitials

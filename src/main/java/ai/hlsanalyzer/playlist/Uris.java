@@ -2,6 +2,7 @@ package ai.hlsanalyzer.playlist;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.Path;
 
 /** URI helpers. */
 public final class Uris {
@@ -130,6 +131,18 @@ public final class Uris {
 
   private static String nullToEmpty(String s) {
     return s == null ? "" : s;
+  }
+
+  /** What somebody typed: a URL, or a path that may be relative. */
+  public static URI ofInput(String input, Path workingDir) {
+    if (input.matches("^[a-zA-Z][a-zA-Z0-9+.-]*://.*") || input.startsWith("file:")) {
+      URI u = URI.create(input);
+      if (u.getScheme() == null) {
+        throw new IllegalArgumentException(input);
+      }
+      return u;
+    }
+    return workingDir.resolve(input).toAbsolutePath().normalize().toUri();
   }
 
   /** The last path element of a URI, for compact display. */

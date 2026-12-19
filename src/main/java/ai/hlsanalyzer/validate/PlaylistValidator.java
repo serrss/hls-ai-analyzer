@@ -754,6 +754,7 @@ public final class PlaylistValidator {
     checkVariants();
     checkIFrameVariants();
     checkSessionData();
+    findings.addAll(SteeringRules.check(p));
     p.sessionKeys().forEach(k -> checkKey(k, true));
   }
 

@@ -7,6 +7,7 @@ import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /** Human-readable terminal output. */
 public final class TextRenderer implements ReportRenderer {
@@ -30,7 +31,7 @@ public final class TextRenderer implements ReportRenderer {
     StringBuilder out = new StringBuilder();
     String nl = System.lineSeparator();
     out.append(c(BOLD, "hls-analyzer " + r.version())).append("  ").append(Sanitize.text(r.url())).append(nl);
-    out.append(overview(r)).append(nl).append(nl);
+    out.append(lines(overview(r), "", null)).append(nl).append(nl);
 
     if (r.playlists().size() > 1 || hasSegments(r)) {
       out.append(c(BOLD, "Playlists")).append(nl);
@@ -38,7 +39,7 @@ public final class TextRenderer implements ReportRenderer {
         out.append(String.format("  %-9s %s%n", Sanitize.text(p.role()), Sanitize.text(ReportRenderer.shortSource(p.uri(), r.url()))));
         String details = details(p);
         if (!details.isEmpty()) {
-          out.append("            ").append(c(DIM, Sanitize.text(details))).append(nl);
+          out.append(dimmed(Sanitize.text(details), "            ")).append(nl);
         }
       }
       out.append(nl);
@@ -52,11 +53,7 @@ public final class TextRenderer implements ReportRenderer {
         String where = ReportRenderer.shortSource(f.source(), r.url()) + (f.line() == null ? "" : ":" + f.line());
         out.append("  ").append(severity(f.severity())).append(' ').append(c(BOLD, f.code()))
             .append("  ").append(c(CYAN, Sanitize.text(where))).append(nl);
-        out.append("           ").append(Sanitize.text(f.message()));
-        if (f.reference() != null) {
-          out.append(' ').append(c(DIM, "(" + f.reference() + ")"));
-        }
-        out.append(nl);
+        out.append(lines(Sanitize.text(f.message()), "           ", f.reference())).append(nl);
       }
     }
     out.append(nl).append(resultLine(r)).append(nl);
@@ -66,21 +63,21 @@ public final class TextRenderer implements ReportRenderer {
       out.append(nl).append(c(BOLD, "AI review")).append(c(DIM, " (" + Sanitize.text(ai.model()) + ")")).append(": ")
           .append(statusWord(Sanitize.text(ai.status()))).append(nl);
       if (!ai.summary().isBlank()) {
-        out.append(wrap(Sanitize.text(ai.summary()), "  ")).append(nl);
+        out.append(lines(Sanitize.text(ai.summary()), "  ", null)).append(nl);
       }
       int n = 1;
       for (AiSummary.Issue i : ai.issues()) {
         out.append("  ").append(n++).append(". [").append(Sanitize.text(i.severity())).append("] ").append(c(BOLD, Sanitize.text(i.title()))).append(nl);
-        out.append(wrap(Sanitize.text(i.explanation()), "     ")).append(nl);
+        out.append(lines(Sanitize.text(i.explanation()), "     ", null)).append(nl);
         if (!i.recommendation().isBlank()) {
-          out.append(wrap("Fix: " + Sanitize.text(i.recommendation()), "     ")).append(nl);
+          out.append(lines("Fix: " + Sanitize.text(i.recommendation()), "     ", null)).append(nl);
         }
       }
     }
     if (r.notes() != null && !r.notes().isEmpty()) {
       out.append(nl);
       for (String note : r.notes()) {
-        out.append(c(DIM, "note: " + Sanitize.text(note))).append(nl);
+        out.append(dimmed("note: " + Sanitize.text(note), "")).append(nl);
       }
     }
     return out.toString();
@@ -171,6 +168,26 @@ public final class TextRenderer implements ReportRenderer {
 
   private String c(String code, String text) {
     return color ? code + text + RESET : text;
+  }
+
+  private String dimmed(String text, String indent) {
+    return lines(text, indent, null).lines().map(l -> c(DIM, l)).collect(Collectors.joining(System.lineSeparator()));
+  }
+
+  /**
+   * Text, followed by a dimmed reference if there is one. In a terminal, long lines are wrapped. Everywhere else
+   * they stay whole, so that other programs can search them.
+   */
+  private String lines(String text, String indent, String reference) {
+    if (!color) {
+      return indent + text + (reference == null ? "" : " (" + reference + ")");
+    }
+    if (reference == null) {
+      return wrap(text, indent);
+    }
+    String end = "(" + reference.replace(' ', '\u00A0') + ")"; // in one piece
+    String wrapped = wrap(text + " " + end, indent);
+    return wrapped.substring(0, wrapped.length() - end.length()) + c(DIM, "(" + reference + ")");
   }
 
   static String wrap(String text, String indent) {

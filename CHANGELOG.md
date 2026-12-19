@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.0 (2026-12-19)
+
+### Added
+- **Recordings**: `hls-analyzer session.har` checks what a player really got, from a HAR file that any browser exports. Every reload of a live playlist is compared with the one before, the recorded segments are measured, and failed or slow requests are reported. It requests nothing from the network. 2 new checks, `RECORDED_*`.
+- `--stream TEXT` chooses the stream when a recording has several.
+- **A player that records**: [hls-ai-analyzer.com/player](https://hls-ai-analyzer.com/player) plays a stream with hls.js, shows every request and explains errors, and saves the session for the analyzer. Nothing is uploaded.
+- **MCP**: with `--mcp`, AI assistants such as Claude or Cursor can call the analyzer as a tool. Reports are always redacted.
+- **Content steering**: the tag, the pathways, the manifest from the steering server and the clones in it. 8 new checks, `STEERING_*`.
+- **Timestamps**: `TIMESTAMPS_JUMP` when the media of one segment doesn't go on where the one before ended, and `VARIANT_TIMESTAMPS_DIFFER` when variants don't start at the same time.
+- `LIVE_PLAYLIST_CACHED`: a live playlist that caches may keep, or did keep, longer than a new segment takes.
+- **SCTE-35**: the ad signals in `SCTE35-OUT`, `SCTE35-IN` and `SCTE35-CMD` are decoded and compared with their date range. The analyzer reports messages that are cut, quoted or Base64, wrong checksums, a start where the end belongs, a `PLANNED-DURATION` that differs from the announced one, an end without a duration, an end that has another `ID` than its start, and canceled breaks. 7 new checks, `SCTE35_*`.
+
+### Changed
+- In a terminal, long lines of the report are wrapped between words.
+
+### Fixed
+- `--watch` reported `SEGMENT_REMOVED_OUT_OF_ORDER` when the same ad or filler segment was used twice.
+- `--watch` could report a finding as new only because its line number had moved.
+- `--watch` missed a stalled stream and a media sequence that goes backwards when the server sends delta updates, and a byte range that changes.
+- A playlist with the header `Content-Type: ;` ended the program with an error.
+
 ## 0.7.0 (2026-12-19)
 
 ### Added

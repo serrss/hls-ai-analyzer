@@ -4,7 +4,9 @@
 [![Java](https://img.shields.io/badge/java-17+-red.svg)](https://jdk.java.net/)
 [![Maven](https://img.shields.io/badge/maven-build-blue.svg)](https://maven.apache.org/)
 
-**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [all checks](https://hls-ai-analyzer.com/checks) · [changelog](CHANGELOG.md)
+**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [all checks](https://hls-ai-analyzer.com/checks) · [player](https://hls-ai-analyzer.com/player) · [changelog](CHANGELOG.md)
+
+![The analyzer finds three mistakes in a stream, explains one, and passes the stream once they are fixed](docs/demo.gif)
 
 ## Overview
 
@@ -18,11 +20,14 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 
 - **Playlist rules**: `#EXTM3U`, BOM and control characters, attribute-list syntax, quoted vs. enumerated values, protocol version requirements (§7), target duration vs. every `EXTINF`, sequence tags, `EXT-X-KEY`, `EXT-X-MAP`, `EXT-X-BYTERANGE`, `EXT-X-DATERANGE`, `EXT-X-START`, live window length (§6.2.2).
 - **Master playlists**: `BANDWIDTH`/`CODECS`/`RESOLUTION`/`FRAME-RATE` on every variant, `AUDIO`/`VIDEO`/`SUBTITLES`/`CLOSED-CAPTIONS` group references, `EXT-X-MEDIA` rendition rules (names, defaults, `INSTREAM-ID`), I-frame playlists, session data.
-- **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
-- **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, WebVTT headers and `X-TIMESTAMP-MAP` (§3.5). **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
+- **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations and media timestamps that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
+- **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, timestamps that jump from one segment to the next, WebVTT headers and `X-TIMESTAMP-MAP` (§3.5). **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
-- **Live streams** (`--watch`): segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls. Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
+- **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
+- **Live streams**: a playlist that caches keep too long. With `--watch`: segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls. Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
 - **Interstitials** (ads and other content that `EXT-X-DATERANGE` inserts, RFC 8216bis draft): the tag's attributes, the schedule, and the same breaks in every variant. The asset list is requested from the ad server and the playlist of each asset is loaded and checked like any other: it must be complete and as long as declared.
+- **SCTE-35** ad signals in `EXT-X-DATERANGE`: `SCTE35-OUT`, `SCTE35-IN` and `SCTE35-CMD` are decoded. The message must be complete, with a correct checksum, in the attribute for its direction, and agree with `PLANNED-DURATION`.
+- **Recordings** (`.har` files): what a player really got, [see below](#recordings-of-a-player). Every reload of a live playlist against the one before, failed requests, and segments that took longer to download than to play.
 - **Security**: content and keys delivered over plain `http` or redirected to it, decryption keys anyone can download or that caches may keep, expired tokens the CDN still accepts, signed URLs that live too long, secrets and internal hosts in playlists, `file:` and `concat:` URIs, variants left unencrypted, TLS certificates about to expire. The checks are passive: they only look at what the analysis fetches anyway.
 
 Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the RFC section. See [docs/CHECKS.md](docs/CHECKS.md) for the full list.
@@ -79,7 +84,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.7.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.8.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -98,11 +103,46 @@ Result: WARN — 0 error(s), 1 warning(s), 1 info
 
 Local files work too, including their segments: `java -jar target/hls-analyzer.jar ./out/master.m3u8`.
 
+### Recordings of a player
+
+A stream can be fine now and still have failed for a viewer an hour ago. Browsers save what a page loaded as a HAR file, and the analyzer checks that:
+
+```sh
+java -jar target/hls-analyzer.jar --no-ai --redact session.har
+```
+
+1. Open the developer tools on the *Network* tab, then load the page and play until the problem shows.
+2. Export the list as a HAR file. Chrome, Edge, Firefox and Safari can all do that, and so can proxies such as Charles or mitmproxy.
+
+Nothing is requested from the network. The report covers the playlists and segments in the recording, and all reloads of live playlists with their real times. It lists failed requests, segments that arrived too slowly, and which quality the player loaded when. Without the content of the segments (browsers drop it when there is much), the media checks are skipped and the rest still works.
+
+No page at hand? The [player on the website](https://hls-ai-analyzer.com/player) plays any stream that allows it (hls.js), shows each request and saves the session as a HAR file. Nothing is uploaded.
+
+When a page plays several streams, such as an ad first, the one with the most requests is checked. `--stream TEXT` chooses the one with `TEXT` in its URL.
+
+> A HAR file can contain cookies and tokens of the person who recorded it. Handle it like a password. `--redact` keeps the ones it recognizes out of the report.
+
+### In an AI assistant
+
+With `--mcp`, the analyzer is an [MCP](https://modelcontextprotocol.io) server on stdin and stdout, so assistants such as Claude, Cursor or VS Code can call it. No API key is needed. In Claude Code:
+
+```sh
+claude mcp add hls -- java -jar /path/to/hls-analyzer.jar --mcp
+```
+
+Other assistants take the same command in their list of servers:
+
+```json
+{ "mcpServers": { "hls": { "command": "java", "args": ["-jar", "/path/to/hls-analyzer.jar", "--mcp"] } } }
+```
+
+Three tools: `analyze_stream` (a URL, a local path or a recording, also with `watch_seconds` for live streams), `explain_check` and `list_checks`. They only read. Since the assistant picks the URL, reports are always redacted, a file that isn't a playlist is never quoted, and the addresses where cloud servers keep credentials (link-local and two others) are refused, also when a playlist or a redirect leads there. Local files and your own network can be reached, as from the command line.
+
 ### Options
 
 | Option | Description |
 |---|---|
-| `URL` | Playlist URL (`http`, `https`, `file:`) or a local path. |
+| `URL` | Playlist URL (`http`, `https`, `file:`), a local path, or a [recording](#recordings-of-a-player) (`.har`). |
 | `-f, --format text\|json\|markdown\|html\|sarif\|junit` | Output format (default `text`). |
 | `-o, --output FILE` | Write the report to a file instead of stdout. |
 | `--json FILE` | Also write the full JSON report to a file, whatever `--format` is. |
@@ -112,6 +152,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `--ignore CODE` | Leave findings with this code out of the report, the AI review and the exit code. Repeatable and comma-separated; `SEC_*` ignores every code that starts with `SEC_`. The report notes what was ignored. |
 | `--baseline FILE` | Report only what's new since an earlier JSON report, [see below](#only-new-findings). |
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
+| `--mcp` | Run as a server for [AI assistants](#in-an-ai-assistant). Takes no URL. |
 | `--list-checks` | List every check and exit. |
 | `--explain CODE` | Describe one check and exit. |
 | `--redact` | Replace tokens, signatures and passwords in URLs with `REDACTED` in every report. They are recognized by their names and formats, so a token that is just a part of the path stays. |
@@ -123,6 +164,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `--interstitials N` | Interstitials (scheduled ads) to load; the first N of a recording, the last N of a live playlist. This sends requests to the ad server; `0` sends none (default `3`). |
 | `--sample first\|spread` | Probe the first N segments, or N spread from first to last (default `first`). |
 | `-j, --jobs N` | Media playlists to check in parallel, 1–32 (default `4`). |
+| `--stream TEXT` | With a recording that has several streams: check the one with `TEXT` in its URL. |
 | `--watch DURATION` | Also watch a live playlist for e.g. `90s` or `5m`. |
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
 | `--timeout SECONDS` | How long to wait for an answer, and for more data once it has begun (default `15`). A response may take 10 times as long in all. |
@@ -145,7 +187,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.7.0
+- uses: serrss/hls-ai-analyzer@v0.8.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -206,7 +248,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.7.0
+- uses: serrss/hls-ai-analyzer@v0.8.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
