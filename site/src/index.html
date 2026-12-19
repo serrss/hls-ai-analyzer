@@ -69,11 +69,11 @@
     <li class="opt"><b>Explain</b><p>Optional. A model gets the findings and writes what to fix first, and how. It can't add, remove or change a finding.</p></li>
   </ol>
   <div class="numbers rv">
-    <p><b>41</b><span>public test streams, from the hls.js test list and Apple's examples</span></p>
-    <p><b>26</b><span>of the 36 that still answer have at least one warning or error</span></p>
-    <p><b>10</b><span>are clean, or have only hints</span></p>
-    <p><b>2.6 s</b><span>is the median time for a whole stream, with three segments per playlist measured</span></p>
-    <small>Measured on December 19, 2026, from one laptop. Test streams are often broken on purpose, so this says little about streams in production.</small>
+    <p><b>{{evalStreams}}</b><span>public test streams, from the hls.js test list and Apple's examples</span></p>
+    <p><b>{{evalProblems}}</b><span>of the {{evalAnalyzed}} that still answer have at least one warning or error</span></p>
+    <p><b>{{evalClean}}</b><span>are clean, or have only hints</span></p>
+    <p><b>{{evalSeconds}} s</b><span>is the median time for a whole stream, with three segments per playlist measured</span></p>
+    <small>Version {{evalVersion}}, measured on {{evalDate}} from one laptop. Test streams are often broken on purpose, so this says little about streams in production. <a href="https://github.com/serrss/hls-ai-analyzer/tree/main/evaluation">Method, results and limits</a></small>
   </div>
 </section>
 

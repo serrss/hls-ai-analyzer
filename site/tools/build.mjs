@@ -1,4 +1,4 @@
-// Builds site/dist from site/src, docs/CHECKS.md and the saved analyzer results. No dependencies.
+// Builds site/dist from site/src, docs/CHECKS.md, evaluation/results and the saved analyzer results. No dependencies.
 //   node site/tools/build.mjs
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -96,7 +96,14 @@ const version = read(repo, "pom.xml").match(/<artifactId>hls-analyzer<\/artifact
 const versions = new Set([...HERO, ...ROUNDS].map((s) => s.version));
 if (versions.size !== 1) fail(`samples come from different versions: ${[...versions]}`);
 
+// ---- the latest evaluation
+const results = join(repo, "evaluation", "results");
+const run = JSON.parse(read(results, readdirSync(results).filter((f) => f.endsWith(".json")).sort().at(-1)));
+
 const values = {
+  evalStreams: run.streams, evalAnalyzed: run.analyzed, evalProblems: run.status.WARN + run.status.FAIL, evalClean: run.status.OK,
+  evalSeconds: run.medianSeconds, evalVersion: run.version,
+  evalDate: new Date(`${run.date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" }),
   version, total, errors: count("ERROR"), warnings: count("WARNING"), infos: count("INFO"),
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   sampleVersion: [...versions][0], heroTabs, heroPanels, rounds, roundCount: ROUNDS.length, groupTiles, checkRows,

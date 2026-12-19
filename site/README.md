@@ -4,6 +4,7 @@ A static site without dependencies. The numbers, the list of checks and the samp
 
 - the checks and their count: [`docs/CHECKS.md`](../docs/CHECKS.md)
 - the version: `pom.xml`
+- the numbers from public test streams: [`evaluation/results`](../evaluation/README.md)
 - the playlists in the header and in the game: `samples/`, with what the analyzer really reports for them
 
 ```sh

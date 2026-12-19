@@ -237,7 +237,7 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | `report` | Text, JSON, Markdown, HTML and SARIF output |
 | `cli` | Command line |
 
-The source of [hls-ai-analyzer.com](https://hls-ai-analyzer.com) is in [`site/`](site/README.md).
+The source of [hls-ai-analyzer.com](https://hls-ai-analyzer.com) is in [`site/`](site/README.md). [`evaluation/`](evaluation/README.md) has what the analyzer finds in 41 public test streams, and the script to measure it again.
 
 ---
 
