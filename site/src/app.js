@@ -123,6 +123,7 @@ if ($("#game")) {
       $("#g-total").textContent = found === rounds.length ? "You found every one." : `You found ${found} of ${rounds.length}.`;
       $(".g-end").hidden = false;
       $("#g-round").textContent = "Done";
+      $("#g-done").hidden = false;
       say.textContent = "";
     }
   });

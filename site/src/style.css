@@ -292,7 +292,7 @@ button { font: inherit; color: inherit; }
 .reveal .r-code { font-family: var(--mono); font-size: 14px; color: var(--sev); } .r-code span { color: var(--faint); }
 .g-bot { border-top: 1px solid var(--line); min-height: 88px; } .g-bot p { margin: 0 auto 0 0; color: var(--muted); }
 .btn.ghost { border-color: transparent; color: var(--muted); }
-.g-end { padding: 40px 34px; } .g-end .big { margin: 0 0 14px; font-size: clamp(32px, 4.4vw, 58px); font-weight: 750; line-height: 1.05; letter-spacing: -.04em; } .g-end p { margin: 0; color: var(--muted); max-width: 56ch; }
+.g-end { padding: 40px 34px; } .g-end .big { margin: 0 0 14px; color: var(--text); font-size: clamp(32px, 4.4vw, 58px); font-weight: 750; line-height: 1.05; letter-spacing: -.04em; } .g-end p { margin: 0; color: var(--muted); max-width: 56ch; }
 
 /* ---------- Start ---------- */
 .code { position: relative; border-radius: var(--r); border: 1px solid var(--line); background: #0c0c0f; }
