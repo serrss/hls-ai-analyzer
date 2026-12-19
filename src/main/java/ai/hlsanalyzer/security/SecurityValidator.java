@@ -49,6 +49,9 @@ public final class SecurityValidator {
       "(file|ftp|gopher|smb|javascript|vbscript|concat|concatf|subfile|crypto|pipe|fd|tcp|udp|unix|rtp):.*",
       Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
+  /** {@code scheme://user:password@} or {@code //user@}. */
+  private static final Pattern USER_INFO = Pattern.compile("^\\s*(?:[A-Za-z][A-Za-z0-9+.\\-]*:)?//[^/?#\\s\"<>]+@");
+
   private static final Map<String, Pattern> SECRET_FORMATS = secretFormats();
   /** Parameters that are long-lived secrets, as opposed to the per-viewer tokens CDNs sign. */
   private static final Pattern SECRET_PARAM = Pattern.compile("(?<![A-Za-z0-9_\\-])(api[_-]?key|x-api-key|client_secret"
@@ -95,11 +98,12 @@ public final class SecurityValidator {
               + "addresses.", source, line, null));
     }
     if (remote) {
-      group(refs, r -> DANGEROUS_SCHEME.matcher(r.raw()).matches(), out, (n, line) -> warning("SEC_DANGEROUS_SCHEME",
+      group(refs, r -> DANGEROUS_SCHEME.matcher(r.raw().strip()).matches(), out, (n, line) -> warning("SEC_DANGEROUS_SCHEME",
           n + " URI(s) use a scheme such as file:, concat: or javascript:. Attackers plant these in playlists to make "
               + "players and media servers read local files or reach internal services.", source, line, RFC));
     }
-    group(refs, r -> r.resolved() != null && r.resolved().getRawUserInfo() != null, out, (n, line) -> warning(
+    // Only what the playlist itself says: relative URIs inherit a password from the playlist's own URL.
+    group(refs, r -> USER_INFO.matcher(r.raw()).find(), out, (n, line) -> warning(
         "SEC_PASSWORD_IN_URL", n + " URI(s) contain a user name or password (user:password@host), which every viewer "
             + "can read.", source, line, null));
     checkSecrets(p, source, out);
@@ -186,16 +190,21 @@ public final class SecurityValidator {
           + "not encrypted. That is normal for ads; check that it's not your content.", source, line, null));
     }
 
-    Map<Key, Integer> uses = new LinkedHashMap<>();
+    // Packagers often repeat the key tag before every segment, so compare what the tags say.
+    Map<String, Integer> uses = new LinkedHashMap<>();
+    Map<String, Integer> firstLine = new LinkedHashMap<>();
     for (MediaSegment s : p.segments()) {
       if (s.encrypted() && "AES-128".equals(s.key().method()) && s.key().attributes().has("IV")) {
-        uses.merge(s.key(), 1, Integer::sum);
+        String keyAndIv = s.key().attributes().get("URI").orElse("") + " "
+            + s.key().attributes().get("IV").orElse("").toLowerCase(Locale.ROOT);
+        uses.merge(keyAndIv, 1, Integer::sum);
+        firstLine.putIfAbsent(keyAndIv, s.key().line());
       }
     }
     uses.entrySet().stream().filter(e -> e.getValue() > 1).findFirst().ifPresent(e -> out.add(new Finding(Severity.INFO,
         "SEC_KEY_IV_REUSED", e.getValue() + " segments share one key and one IV. Segments that begin with the same bytes "
         + "then begin with the same ciphertext. Leave IV out (the media sequence number is used instead) or change it "
-        + "per segment.", source, e.getKey().line(), "RFC 8216 §5.2")));
+        + "per segment.", source, firstLine.get(e.getKey()), "RFC 8216 §5.2")));
   }
 
   /** A key that is delivered in the clear by its URI, unlike DRM systems that have their own KEYFORMAT. */
@@ -261,7 +270,7 @@ public final class SecurityValidator {
       out.add(warning("SEC_KEY_PUBLIC", "The decryption key can be downloaded without a token or cookie, so anyone who "
           + "finds the playlist can decrypt the stream.", source, null, RFC));
     }
-    String cache = r.header("cache-control") == null ? "" : r.header("cache-control").toLowerCase(Locale.ROOT);
+    String cache = String.join(",", r.headers("cache-control")).toLowerCase(Locale.ROOT);
     if (!cache.contains("no-store") && !cache.contains("private") && !cache.contains("no-cache")) {
       out.add(new Finding(Severity.INFO, "SEC_KEY_CACHEABLE", "The decryption key is served without Cache-Control: "
           + "no-store, so shared caches may keep it and hand it to others.", source, null, RFC));

@@ -188,7 +188,7 @@ public final class Main implements Callable<Integer> {
     try {
       uri = toUri(input, workingDir);
     } catch (IllegalArgumentException e) {
-      err.println("hls-analyzer: not a valid URL or path: " + input);
+      err.println("hls-analyzer: not a valid URL or path: " + Sanitize.text(clean(input)));
       return EXIT_USAGE;
     }
 

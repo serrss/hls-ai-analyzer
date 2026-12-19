@@ -97,6 +97,9 @@ public final class NetworkPolicy {
       return false;
     }
     String h = host.toLowerCase(Locale.ROOT).replace("[", "").replace("]", "");
+    if (h.endsWith(".")) {
+      h = h.substring(0, h.length() - 1); // "localhost." is the same name, written as fully qualified
+    }
     if (h.matches("[0-9.]+") || h.contains(":")) {
       try {
         return isPrivate(InetAddress.getByName(h)); // a literal address: no lookup

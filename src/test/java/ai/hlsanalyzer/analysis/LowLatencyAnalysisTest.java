@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 /** PlaylistReport's partTarget component and how the Analyzer fills it in for LL-HLS media playlists. */
 class LowLatencyAnalysisTest {
 
-  private static final String D = "http://example.com/stream/";
+  private static final String D = "https://example.com/stream/";
 
   private static AnalysisReport analyze(MapFetcher f, String uri) throws FetchException {
     return new Analyzer(f, new SegmentChecker(f, null), new AnalysisOptions(AnalysisOptions.VariantMode.ALL, 0, 1),
