@@ -65,7 +65,7 @@
     <li><b>Fetch</b><p>The playlist, then every variant, audio track, subtitle track and I-frame playlist in it, four at a time.</p></li>
     <li><b>Check</b><p>Each tag and attribute against RFC 8216, and the Low-Latency rules of its successor. Then the variants against each other.</p></li>
     <li><b>Probe</b><p>Segments are downloaded, decrypted when they use AES-128, and measured with ffprobe: duration, codecs, resolution, bitrate, key frames.</p></li>
-    <li><b>Watch</b><p>With <code>--watch 5m</code>, a live playlist is followed for stalls, rewritten history and jumps in the media sequence.</p></li>
+    <li><b>Watch</b><p>With <code>--watch 5m</code>, a live playlist is followed for stalls, rewritten history and jumps in the media sequence. A low-latency server must hold back each answer until the next part is there.</p></li>
     <li class="opt"><b>Explain</b><p>Optional. A model gets the findings and writes what to fix first, and how. It can't add, remove or change a finding.</p></li>
   </ol>
   <div class="numbers rv">

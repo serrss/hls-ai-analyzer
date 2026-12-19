@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-188 checks in total.
+190 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -180,6 +180,8 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 
 | Code | Severity | Reference | Meaning |
 |---|---|---|---|
+| `BLOCKING_RELOAD_FAILED` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | The playlist has CAN-BLOCK-RELOAD=YES, but a blocking reload (`_HLS_msn`) returned an HTTP error. |
+| `BLOCKING_RELOAD_IGNORED` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | The playlist has CAN-BLOCK-RELOAD=YES, but the server answered a blocking reload before the playlist had the requested segment or part. |
 | `DISCONTINUITY_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE went backwards between reloads. |
 | `DISCONTINUITY_SEQUENCE_WRONG` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE doesn't match the number of discontinuity tags removed between reloads. |
 | `MEDIA_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §6.2.2 | EXT-X-MEDIA-SEQUENCE went backwards between reloads. |

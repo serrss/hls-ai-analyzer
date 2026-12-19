@@ -26,6 +26,9 @@ import java.util.function.LongSupplier;
  * Reloads a live media playlist for a while and checks that it changes the way RFC 8216 §6.2.2
  * allows: segments are only appended at the end and removed from the start, existing segments keep
  * their URI and duration, sequence numbers never go backwards, and the target duration stays put.
+ *
+ * <p>A server that advertises CAN-BLOCK-RELOAD=YES is asked the way Low-Latency players do (RFC 8216bis
+ * §6.2.5.2): for the next segment or part, which it must hold back its answer for.
  */
 public final class LiveWatcher {
 
@@ -35,6 +38,44 @@ public final class LiveWatcher {
   }
 
   private static final double STALL_FACTOR = 3.0;
+  /** Between two blocking reloads. Shorter than any part, so it costs no update. */
+  private static final long BLOCKING_PAUSE_MILLIS = 100;
+
+  /** The next segment, or the next part of it, that a blocking reload waits for. */
+  record Next(long sequence, Integer part) {
+
+    static Next after(Playlist p) {
+      return new Next(lastSequence(p) + 1, p.parts().isEmpty() ? null : (int) partsInProduction(p));
+    }
+
+    URI addTo(URI uri) {
+      String u = uri.toString();
+      int fragment = u.indexOf('#');
+      u = fragment < 0 ? u : u.substring(0, fragment);
+      return URI.create(u + (u.indexOf('?') < 0 ? "?" : "&") + "_HLS_msn=" + sequence
+          + (part == null ? "" : "&_HLS_part=" + part));
+    }
+
+    /** Whether {@code p} has what was asked for, or something later. */
+    boolean isIn(Playlist p) {
+      long last = lastSequence(p);
+      return last >= sequence || (part != null && last == sequence - 1 && partsInProduction(p) > part);
+    }
+
+    @Override
+    public String toString() {
+      return "media sequence " + sequence + (part == null ? "" : ", part " + part);
+    }
+
+    private static long lastSequence(Playlist p) {
+      List<MediaSegment> s = p.segments();
+      return s.isEmpty() ? p.mediaSequence() + p.skippedSegments() - 1 : s.get(s.size() - 1).sequence();
+    }
+
+    private static long partsInProduction(Playlist p) {
+      return p.parts().stream().filter(x -> x.parentIndex() == null).count();
+    }
+  }
 
   private final Fetcher fetcher;
   private final Consumer<String> progress;
@@ -86,24 +127,40 @@ public final class LiveWatcher {
     boolean notLive = false;
     boolean stallReported = false;
     Set<String> initialFindingKeys = null;
+    Next next = null; // what to wait for in the next reload, or null to reload at intervals
+    boolean blockingWorks = true;
+    int blocking = 0;
 
     progress.accept("Watching " + uri + " for " + duration.toSeconds() + "s");
     while (true) {
-      long now = clockMillis.getAsLong();
       Playlist cur = null;
       boolean changedThisRound = false;
+      Next asked = next;
+      next = null;
+      long requested = clockMillis.getAsLong();
       try {
-        Response resp = fetcher.get(uri);
+        Response resp = fetcher.get(asked == null ? uri : asked.addTo(uri));
         reloads++;
+        blocking += asked == null ? 0 : 1;
         if (resp.ok()) {
           cur = PlaylistParser.parse(resp.text(), resp.finalUri());
         } else {
           failed++;
+          // After three target durations without news, 503 is the right answer.
+          boolean stalled = resp.status() == 503 && prev != null && prev.targetDuration() != null
+              && clockMillis.getAsLong() - requested >= STALL_FACTOR * prev.targetDuration() * 1000;
+          if (asked != null && !stalled) {
+            blockingWorks = false;
+            findings.add(new Finding(Severity.ERROR, "BLOCKING_RELOAD_FAILED", "The playlist has CAN-BLOCK-RELOAD=YES, "
+                + "but a blocking reload (for " + asked + ") returned HTTP " + resp.status() + ". Low-latency players "
+                + "can't follow the stream.", source, null, "RFC 8216bis, EXT-X-SERVER-CONTROL"));
+          }
         }
       } catch (FetchException e) {
         reloads++;
         failed++;
       }
+      long now = clockMillis.getAsLong();
 
       if (cur != null && cur.isMedia()) {
         if (prev == null && cur.hasEndList()) {
@@ -156,6 +213,17 @@ public final class LiveWatcher {
               + "(more than %.0f x the %ds target duration).", (now - lastNewSegment) / 1000.0, STALL_FACTOR, td),
               source, null, null));
         }
+        if (asked != null && cur.startsWithExtM3u() && !asked.isIn(cur)) {
+          blockingWorks = false;
+          findings.add(new Finding(Severity.ERROR, "BLOCKING_RELOAD_IGNORED", "The playlist has CAN-BLOCK-RELOAD=YES, "
+              + "but the server answered a blocking reload for " + asked + " after "
+              + (now - requested) + " ms with a playlist that doesn't have it yet. It must wait until it does.",
+              source, null, "RFC 8216bis, EXT-X-SERVER-CONTROL"));
+        }
+        if (blockingWorks && cur.first("EXT-X-SERVER-CONTROL").filter(t ->
+            "YES".equals(t.attributes().getOrNull("CAN-BLOCK-RELOAD"))).isPresent()) {
+          next = Next.after(cur);
+        }
         prev = cur;
       }
 
@@ -166,7 +234,7 @@ public final class LiveWatcher {
       // RFC 8216 §6.3.4: after a first load or a change, wait one target duration; when the
       // playlist hasn't changed (or couldn't be loaded), retry after half of it.
       long td = prev != null && prev.targetDuration() != null ? prev.targetDuration() : 6;
-      long wait = Math.max(1000, changedThisRound ? td * 1000 : td * 500);
+      long wait = next != null ? BLOCKING_PAUSE_MILLIS : Math.max(1000, changedThisRound ? td * 1000 : td * 500);
       try {
         sleeper.sleep(Math.min(wait, remaining));
       } catch (InterruptedException e) {
@@ -187,8 +255,8 @@ public final class LiveWatcher {
     Double avg = updateGaps.isEmpty() ? null : updateGaps.stream().mapToLong(Long::longValue).average().orElse(0) / 1000.0;
     AnalysisReport.WatchSummary summary = new AnalysisReport.WatchSummary(source, seconds, reloads, failed, newSegments,
         firstSeq, lastSeq, avg, ended);
-    String note = String.format("Watched %s for %.0fs: %d reloads, %d new segment(s)%s%s.", source, seconds, reloads,
-        newSegments, firstSeq != null && lastSeq != null ? ", media sequence " + firstSeq + " -> " + lastSeq : "",
+    String note = String.format("Watched %s for %.0fs: %d reloads%s, %d new segment(s)%s%s.", source, seconds, reloads,
+        blocking > 0 ? " (" + blocking + " blocking)" : "", newSegments, firstSeq != null && lastSeq != null ? ", media sequence " + firstSeq + " -> " + lastSeq : "",
         avg != null ? String.format(", updated every %.1fs on average", avg) : "");
     return new Result(findings, summary, note);
   }

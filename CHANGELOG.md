@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 (2026-12-19)
+
+### Added
+- **Blocking playlist reloads.** With `--watch`, a server that advertises `CAN-BLOCK-RELOAD=YES` is asked for the next segment or part, the way low-latency players do it (`_HLS_msn`, `_HLS_part`). `BLOCKING_RELOAD_IGNORED` reports an answer that comes too early, `BLOCKING_RELOAD_FAILED` an HTTP error. The stream is followed part by part, so the report shows how often it really updates.
+
 ## 0.5.1 (2026-12-19)
 
 ### Security
