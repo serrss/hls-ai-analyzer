@@ -15,7 +15,9 @@ inputs:
     description: Segments to download and probe per media playlist (0 disables).
     default: '1'
   args:
-    description: Extra command-line arguments, e.g. "--variants first --sample spread".
+    description: >-
+      Extra command-line arguments, on one line or several, e.g. "--variants first --sample spread". They win over
+      the other inputs. The action itself sets -f, -o, --json and --sarif.
     default: ''
   openai-api-key:
     description: Optional OpenAI API key for the AI review. Without any key, only the deterministic checks run.

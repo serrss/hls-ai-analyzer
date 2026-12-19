@@ -4,19 +4,26 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.Analyzer;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.probe.SegmentReport;
+import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.testutil.Reports;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Redaction and the schema. The evidence in the prompt is covered by {@link OpenAiExplainerTest}. */
 class ReviewPromptTest {
@@ -65,6 +72,58 @@ class ReviewPromptTest {
         excerpts))).path("playlistExcerpts");
     assertEquals("first", sent.path("https://h.example.com/a.m3u8?token=REDACTED").asText());
     assertEquals("second", sent.path("https://h.example.com/a.m3u8?token=REDACTED (2)").asText());
+  }
+
+  private static String promptFor(String playlist) throws Exception {
+    MapFetcher fetcher = new MapFetcher().ok(Reports.URL, playlist);
+    return ReviewPrompt.userContent(new Analyzer(fetcher, new SegmentChecker(fetcher, null),
+        new AnalysisOptions(AnalysisOptions.VariantMode.ALL, 1, 1), null).analyze(URI.create(Reports.URL)));
+  }
+
+  /** HUGE stands for three megabytes, in each place that a finding, a label or a URL quotes. */
+  @ParameterizedTest
+  @ValueSource(strings = {"#EXT-X-DATERANGE:HUGE=1,HUGE=2\n#EXTINF:6,\na.ts", "#EXT-X-HUGE\n#EXTINF:6,\na.ts",
+      "#EXT-X-KEY:METHOD=HUGE,URI=\"k\"\n#EXTINF:6,\na.ts", "#EXTINF:6,\nHUGE",
+      "#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"HUGE\",CODECS=\"HUGE\",HUGE=1\nHUGE"})
+  void aHugeNameGivesASmallPrompt(String body) throws Exception {
+    String huge = "A".repeat(3_000_000);
+    String content = promptFor("#EXTM3U\n#EXT-X-TARGETDURATION:6\n" + body.replace("HUGE", huge) + "\n");
+    assertTrue(content.length() < 50_000, content.length() + " characters");
+    JsonNode c = JSON.readTree(content);
+    assertTrue(c.path("findings").size() > 0 && c.path("playlistExcerpts").size() > 0, content);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"https://h.example.com/a?token=", "https://h.example.com/hdntl=exp=1~acl=/*~hmac=",
+      "https://h.example.com/a?hdnts=exp=1~hmac=", "/sig=", "https://h.example.com/a?url=https%3A%2F%2Fo%2F%3Ftoken%3D"})
+  void noNamedCredentialSurvivesTheCut(String before) throws Exception {
+    String secret = before + "canary".repeat(50);
+    for (int start : new int[] {1990 - before.length(), 3990 - before.length()}) { // of a finding and of the prompt
+      String text = "x".repeat(start - 1) + " " + secret;
+      String content = ReviewPrompt.userContent(report(text, List.of(new Finding(Severity.ERROR, "X", text, text, 1,
+          null)), List.of(), Map.of(text, text)));
+      assertFalse(content.contains("canary"), content);
+      JSON.readTree(content);
+    }
+  }
+
+  /** The end of these credentials is what gives them away, so they must be hidden before the cut. */
+  @ParameterizedTest
+  @ValueSource(strings = {"https://user:canaryCANARY@h.example.com/", "NAME=\"token\",VALUE=\"canaryCANARY\""})
+  void noCredentialWithoutItsEndSurvivesTheCutOfAMessage(String secret) {
+    String message = "x".repeat(1999 - secret.indexOf("CANARY")) + " " + secret + " " + "y".repeat(400);
+    String content = ReviewPrompt.userContent(report(Reports.URL, List.of(new Finding(Severity.ERROR, "X", message,
+        Reports.URL, 1, null)), List.of(), Map.of()));
+    assertFalse(content.contains("canary"), "the start of the password is in the prompt");
+  }
+
+  /** The same with the 2,000 characters that an excerpt keeps of a playlist line. */
+  @ParameterizedTest
+  @ValueSource(strings = {"https://user:canaryCANARY@h.example.com/", "#EXT-X-DEFINE:NAME=\"token\",VALUE=\"canaryCANARY\""})
+  void noCredentialWithoutItsEndSurvivesTheCutOfAnExcerpt(String secret) throws Exception {
+    String line = "#" + "x".repeat(1998 - secret.indexOf("CANARY")) + " " + secret;
+    String content = promptFor("#EXTM3U\n#EXT-X-TARGETDURATION:6\n" + line + "\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n");
+    assertFalse(content.contains("canary"), "the start of the password is in the prompt");
   }
 
   @Test

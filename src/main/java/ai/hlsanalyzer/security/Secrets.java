@@ -30,7 +30,8 @@ public final class Secrets {
 
   /** Endings of names that services make up themselves, such as {@code cdn_token}. Hidden, never reported. */
   private static final List<String> CREDENTIAL_ENDINGS =
-      List.of("token", "signature", "password", "secret", "apikey", "api_key", "api-key");
+      List.of("token", "tokenhash", "signature", "password", "passphrase", "secret", "apikey", "_key", "-key",
+          "secretkey", "accesskey", "privatekey");
 
   // The text comes from playlists nobody vouches for. Possessive quantifiers (++ and *+) keep every
   // pattern linear and free of recursion, so a long line can't hang or overflow the matcher.
@@ -42,9 +43,10 @@ public final class Secrets {
       Pattern.CASE_INSENSITIVE);
   /** An HMAC that is left when the token around it has another form. */
   private static final Pattern HMAC = Pattern.compile("(?<=~)hmac=[^/?#&;\\s\"<>]++", Pattern.CASE_INSENSITIVE);
-  /** {@code name=value} in a query string or fragment. A semicolon separates only when a name follows. */
-  private static final Pattern QUERY_PARAM =
-      Pattern.compile("(?<=[?&;#])" + NAME + "=((?:[^&;#\\s\"<>]++|;(?!" + NAME + "=))++)");
+  /** The name of a parameter in a query string or fragment, also in the query of a URL that is itself a value. */
+  private static final Pattern QUERY_NAME = Pattern.compile("(?<=[?&;#])" + NAME + "=");
+  /** Its value. A semicolon separates only when a name follows. */
+  private static final Pattern QUERY_VALUE = Pattern.compile("(?:[^&;#\\s\"<>]++|;(?!" + NAME + "=))++");
   /** {@code /name=value} as a path segment, where some CDNs put the token. */
   private static final Pattern PATH_PARAM = Pattern.compile("(?<=/)" + NAME + "=([^/?#\\s\"<>]++)");
   /** The same at the start of a relative URI: {@code name=value/} on its own line or after a quote. */
@@ -62,6 +64,14 @@ public final class Secrets {
   private static final Pattern ENCODED_USER_INFO =
       Pattern.compile("(?<=%2F%2F)(?:(?!%2F|%3F|%23|%40)[^/?#&\\s\"<>])++(?=%40)", Pattern.CASE_INSENSITIVE);
 
+  /**
+   * A signed or encrypted JSON Web Token. Some CDNs put it in the path, where it has no name. What stands
+   * before it ({@code %2F}, {@code v-}) is matched too, because only the start of a word is a starting point:
+   * with one at every {@code eyJ}, a line of them would take quadratic time.
+   */
+  private static final Pattern JWT = Pattern.compile(
+      "(?<![A-Za-z0-9_\\-])(?>([A-Za-z0-9_\\-]*?)eyJ)[A-Za-z0-9_\\-]++(?:\\.eyJ[A-Za-z0-9_\\-]++\\.[A-Za-z0-9_\\-]*+|(?:\\.[A-Za-z0-9_\\-]*+){4})");
+
   private Secrets() {}
 
   /** True when a URL parameter with this name holds a credential. */
@@ -74,11 +84,11 @@ public final class Secrets {
     if (text == null || text.isEmpty()) {
       return text;
     }
-    String out = text;
+    String out = text.contains("eyJ") ? JWT.matcher(text).replaceAll("$1" + REDACTED) : text;
     if (out.indexOf('=') >= 0) {
       out = AKAMAI.matcher(out).replaceAll("$1=" + REDACTED);
       out = HMAC.matcher(out).replaceAll("hmac=" + REDACTED);
-      out = hide(QUERY_PARAM, out, name -> name + "=" + REDACTED);
+      out = hideQueryValues(out);
       out = hide(PATH_PARAM, out, name -> name + "=" + REDACTED);
       out = hide(LEADING_PATH_PARAM, out, name -> name + "=" + REDACTED);
       out = hide(DEFINE_NAME_FIRST, out, name -> "NAME=\"" + name + "\",VALUE=\"" + REDACTED + "\"");
@@ -89,6 +99,22 @@ public final class Secrets {
       out = ENCODED_USER_INFO.matcher(out).replaceAll(REDACTED);
     }
     return out.contains("//") ? USER_INFO.matcher(out).replaceAll(REDACTED) : out;
+  }
+
+  private static String hideQueryValues(String text) {
+    Matcher name = QUERY_NAME.matcher(text);
+    Matcher value = QUERY_VALUE.matcher(text);
+    StringBuilder out = new StringBuilder();
+    int done = 0;
+    while (name.find()) {
+      // Inside a hidden value, anything that looks like a parameter is part of the credential.
+      if (name.start() >= done && mayBeCredential(name.group(1).toLowerCase(Locale.ROOT))
+          && value.region(name.end(), text.length()).lookingAt()) {
+        out.append(text, done, name.end()).append(REDACTED);
+        done = value.end();
+      }
+    }
+    return done == 0 ? text : out.append(text, done, text.length()).toString();
   }
 
   private static boolean mayBeCredential(String name) {

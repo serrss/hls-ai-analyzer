@@ -37,6 +37,9 @@ final class ReviewPrompt {
       + "recommendation}).";
 
   private static final int MAX_FINDINGS = 80;
+  /** Longer strings are cut. Real URLs and messages are shorter, and so are excerpts as a whole. */
+  private static final int MAX_STRING = 4_000;
+  private static final int MAX_EXCERPT = 20_000;
   private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
 
   private ReviewPrompt() {}
@@ -85,33 +88,40 @@ final class ReviewPrompt {
     for (Map.Entry<String, String> e : report.excerpts().entrySet()) {
       excerpts.put(e.getKey(), e.getValue());
     }
-    return redacted(root).toString();
+    root.remove("playlistExcerpts");
+    ObjectNode out = (ObjectNode) redacted(root, MAX_STRING);
+    out.set("playlistExcerpts", redacted(excerpts, MAX_EXCERPT));
+    return out.toString();
   }
 
-  /** A copy of {@code node} with credentials removed from every string and field name. */
-  private static JsonNode redacted(JsonNode node) {
+  /** A copy of {@code node} with credentials removed from every string and field name, and long strings cut. */
+  private static JsonNode redacted(JsonNode node, int max) {
     if (node.isTextual()) {
-      return JSON.getNodeFactory().textNode(Secrets.redact(node.asText()));
+      return JSON.getNodeFactory().textNode(cut(Secrets.redact(node.asText()), max));
     }
     if (node.isArray()) {
       ArrayNode out = JSON.createArrayNode();
-      node.forEach(n -> out.add(redacted(n)));
+      node.forEach(n -> out.add(redacted(n, max)));
       return out;
     }
     if (node.isObject()) {
       ObjectNode out = JSON.createObjectNode();
       node.fields().forEachRemaining(e -> {
         // Playlists whose URLs differ only in a token must not replace each other.
-        String name = Secrets.redact(e.getKey());
+        String name = cut(Secrets.redact(e.getKey()), MAX_STRING);
         String unique = name;
         for (int n = 2; out.has(unique); n++) {
           unique = name + " (" + n + ")";
         }
-        out.set(unique, redacted(e.getValue()));
+        out.set(unique, redacted(e.getValue(), max));
       });
       return out;
     }
     return node;
+  }
+
+  private static String cut(String s, int max) {
+    return s.length() <= max ? s : s.substring(0, max) + "… (cut)";
   }
 
   /** JSON Schema of the answer, within the subset every provider accepts. */

@@ -3,7 +3,10 @@ package ai.hlsanalyzer.playlist;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -29,6 +32,11 @@ public final class Playlist {
   public static final Set<String> COMMON_TAGS = Set.of(
       "EXTM3U", "EXT-X-VERSION", "EXT-X-INDEPENDENT-SEGMENTS", "EXT-X-START", "EXT-X-DEFINE");
 
+  /** True for a tag that means something to a player; others are ignored, whatever they contain. */
+  static boolean isKnownTag(String name) {
+    return MEDIA_TAGS.contains(name) || MASTER_TAGS.contains(name) || COMMON_TAGS.contains(name);
+  }
+
   final URI uri;
   final List<String> lines;
   boolean bom;
@@ -51,6 +59,10 @@ public final class Playlist {
   final List<Part> parts = new ArrayList<>();
   long skippedSegments;
   Integer firstSegmentLine;
+  private Map<String, String> variables = Map.of();
+  private Map<String, Integer> unavailableVariables = Map.of();
+  private Map<Integer, String> variableProblems = Map.of();
+  private Map<String, List<Integer>> undefinedVariables = Map.of();
 
   Playlist(URI uri, List<String> lines) {
     this.uri = uri;
@@ -85,6 +97,34 @@ public final class Playlist {
   /** SKIPPED-SEGMENTS of an EXT-X-SKIP tag (a playlist delta update), or 0. */
   public long skippedSegments() { return skippedSegments; }
   public Optional<Integer> firstSegmentLine() { return Optional.ofNullable(firstSegmentLine); }
+
+  /** Takes over what the parser found out about EXT-X-DEFINE variables. */
+  void setVariables(Variables v) {
+    variables = v.values();
+    unavailableVariables = Collections.unmodifiableMap(v.unavailable());
+    variableProblems = Collections.unmodifiableMap(v.problems());
+    // Before version 8, {$x} in a quoted string is just text. In a URI it is wrong in every version.
+    boolean substitutes = has("EXT-X-DEFINE") || effectiveVersion() >= 8;
+    Set<Integer> invalid = new HashSet<>(invalidUriLines);
+    Map<String, List<Integer>> undefined = new LinkedHashMap<>();
+    v.undefined().forEach((name, at) -> {
+      List<Integer> counted = at.stream().filter(line -> substitutes || invalid.contains(line)).distinct().toList();
+      if (!counted.isEmpty()) {
+        undefined.put(name, counted);
+      }
+    });
+    undefinedVariables = Collections.unmodifiableMap(undefined);
+    invalidUriLines.removeIf(v.unresolvedLines()::contains);
+  }
+
+  /** Values of the EXT-X-DEFINE variables by name. */
+  public Map<String, String> variables() { return variables; }
+  /** Variables defined outside this playlist whose value isn't known, with the line that declares them. */
+  public Map<String, Integer> unavailableVariables() { return unavailableVariables; }
+  /** What is wrong with EXT-X-DEFINE tags, by line. */
+  public Map<Integer, String> variableProblems() { return variableProblems; }
+  /** Variables that are used but not defined before, with the lines that use them. */
+  public Map<String, List<Integer>> undefinedVariables() { return undefinedVariables; }
 
   public List<Tag> tags(String name) {
     return tags.stream().filter(t -> t.name().equals(name)).toList();

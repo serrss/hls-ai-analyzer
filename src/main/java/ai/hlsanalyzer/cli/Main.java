@@ -197,6 +197,7 @@ public final class Main implements Callable<Integer> {
   static CommandLine commandLine(Main main) {
     CommandLine cl = new CommandLine(main);
     cl.setCaseInsensitiveEnumValuesAllowed(true);
+    cl.setOverwrittenOptionsAllowed(true); // the last one wins, so a script can append to its defaults
     cl.setExecutionExceptionHandler((ex, commandLine, parseResult) -> {
       commandLine.getErr().println("hls-analyzer: unexpected error: " + Sanitize.text(String.valueOf(ex)));
       return EXIT_ERROR;

@@ -78,7 +78,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.5.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.5.1  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -123,7 +123,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `-j, --jobs N` | Media playlists to check in parallel, 1–32 (default `4`). |
 | `--watch DURATION` | Also watch a live playlist for e.g. `90s` or `5m`. |
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
-| `--timeout SECONDS` | Network timeout per request (default `15`). |
+| `--timeout SECONDS` | How long to wait for an answer, and for more data once it has begun (default `15`). A response may take 10 times as long in all. |
 | `--config FILE` | Properties file with AI settings. |
 | `--ffprobe PATH` | `ffprobe` executable (default `ffprobe`). |
 | `-q, --quiet` | No progress output on stderr. |
@@ -143,7 +143,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.5.0
+- uses: serrss/hls-ai-analyzer@v0.5.1
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -202,7 +202,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.5.0
+- uses: serrss/hls-ai-analyzer@v0.5.1
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"

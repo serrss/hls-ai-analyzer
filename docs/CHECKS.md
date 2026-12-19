@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-186 checks in total.
+188 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -126,7 +126,9 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `TARGETDURATION_DUPLICATE` | ERROR | RFC 8216 §4.3.3.1 | EXT-X-TARGETDURATION must appear exactly once. |
 | `TARGETDURATION_INVALID` | ERROR | RFC 8216 §4.3.3.1 | EXT-X-TARGETDURATION must be a decimal integer number of seconds. |
 | `TARGETDURATION_MISSING` | ERROR | RFC 8216 §4.3.3.1 | Media playlists must contain EXT-X-TARGETDURATION. |
+| `UNDEFINED_VARIABLE` | ERROR | RFC 8216bis, EXT-X-DEFINE | `{$name}` is used, but no EXT-X-DEFINE before it defines it, or its definition refers to a variable or query parameter that doesn't exist. Players must refuse the playlist. |
 | `UNKNOWN_TAG` | INFO | RFC 8216 §4.1 | A tag is not in the specification; standard clients ignore it. |
+| `VARIABLE_NOT_AVAILABLE` | INFO | RFC 8216bis, EXT-X-DEFINE | A variable comes from the master playlist or the playlist's URL, which this analysis doesn't have. URIs that use it were not checked. |
 | `VERSION_DUPLICATE` | ERROR | RFC 8216 §4.3.1.2 | EXT-X-VERSION appears more than once. |
 | `VERSION_INVALID` | ERROR | RFC 8216 §4.3.1.2 | EXT-X-VERSION must be a decimal integer. |
 | `VERSION_TOO_LOW` | ERROR | RFC 8216 §7 | The playlist uses features that need a higher EXT-X-VERSION than it declares. |

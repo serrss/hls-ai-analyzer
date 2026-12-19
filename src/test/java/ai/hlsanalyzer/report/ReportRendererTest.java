@@ -199,6 +199,15 @@ class ReportRendererTest {
     }
 
     @Test
+    void textFromAPlaylistCantAddLinksImagesOrHtml() {
+      Finding f = new Finding(Severity.WARNING, "X", "[a](http://evil) ![b](http://evil/i.png) <img src=x> a <= b \\| c",
+          "http://example.com/stream/`a`.m3u8", null, null);
+      String out = new MarkdownRenderer().render(Reports.report(f));
+      assertTrue(out.contains("| `%60a%60.m3u8` | [a]\\(http://evil) ![b]\\(http://evil/i.png) &lt;img src=x> a <= b "
+          + "\\&#124; c |"), out);
+    }
+
+    @Test
     void tableCellsEscapePipesAndFlattenNewlines() {
       Finding f = new Finding(Severity.WARNING, "X", "a | b\nc", "http://example.com/stream/a|b.m3u8", null, null);
       String out = new MarkdownRenderer().render(Reports.report(f));

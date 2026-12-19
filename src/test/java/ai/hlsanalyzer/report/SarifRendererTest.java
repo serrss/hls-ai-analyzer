@@ -193,6 +193,17 @@ class SarifRendererTest {
           .get(0).path("results").get(0).path("message").path("text").asText());
     }
 
+    /** In a SARIF message, [text](target) is a link, with a URL or the number of a related location as target. */
+    @ParameterizedTest
+    @CsvSource({"[a](http://x), [a]\\(http://x)", "[a](1) and ![b](2), [a]\\(1) and ![b]\\(2)",
+        "[a]\\](http://x), [a]\\]\\(http://x)", "a[0] (b), a[0] (b)", "[a], [a]"})
+    void textFromAPlaylistCantBecomeALink(String message, String expected) throws IOException {
+      String text = run(new Finding(Severity.INFO, "UNKNOWN_TAG", message, MEDIA, 1, "RFC 8216 §4.1")).path("results")
+          .get(0).path("message").path("text").asText();
+      assertEquals(expected + " (RFC 8216 §4.1)", text);
+      assertFalse(text.contains("]("), text);
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = {"null, 1", "0, 1", "-3, 1", "1, 1", "42, 42"})
     void startLineIsAtLeastOne(Integer line, int expected) throws IOException {

@@ -11,6 +11,7 @@ import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.playlist.Rendition;
 import ai.hlsanalyzer.playlist.Variant;
 import ai.hlsanalyzer.probe.SegmentChecker;
+import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.security.SecurityValidator;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.PlaylistValidator;
@@ -43,6 +44,7 @@ public final class Analyzer {
   private final Consumer<String> progress;
   /** Set once per run before media playlists are processed; read-only while workers run. */
   private volatile boolean masterIndependent;
+  private volatile Map<String, String> masterVariables = Map.of();
 
   public Analyzer(Fetcher fetcher, SegmentChecker segments, AnalysisOptions options, Consumer<String> progress) {
     this.fetcher = fetcher;
@@ -84,6 +86,7 @@ public final class Analyzer {
       reports.add(errorSummary("input", top.finalUri(), null, "not an HLS playlist (no #EXTM3U)"));
     } else if (root.isMaster()) {
       masterIndependent = root.has("EXT-X-INDEPENDENT-SEGMENTS");
+      masterVariables = root.variables();
       reports.add(summary("master", root, null, List.of(), null));
       analyzeMaster(root, findings, reports, excerpts, notes);
     } else {
@@ -133,9 +136,17 @@ public final class Analyzer {
   /** Long enough for any real tag or signed URL; a longer line would only fill up the prompt. */
   private static final int EXCERPT_LINE_LENGTH = 2_000;
 
+  private static String shorten(String line) {
+    if (line.length() <= EXCERPT_LINE_LENGTH) {
+      return line;
+    }
+    String hidden = Secrets.redact(line); // before the cut: without its end, a credential isn't recognized
+    return hidden.substring(0, Math.min(hidden.length(), EXCERPT_LINE_LENGTH));
+  }
+
   private static String excerpt(Playlist p, int maxLines) {
     List<String> lines = p.excerpt(maxLines).stream()
-        .map(l -> l.length() > EXCERPT_LINE_LENGTH ? l.substring(0, EXCERPT_LINE_LENGTH) : l).toList();
+        .map(Analyzer::shorten).toList();
     String text = String.join("\n", lines);
     return p.lines().size() > maxLines ? text + "\n# ... " + (p.lines().size() - maxLines) + " more lines" : text;
   }
@@ -251,7 +262,7 @@ public final class Analyzer {
       return new TargetResult(findings, errorSummary(t.role(), t.uri(), t.label(), "HTTP " + resp.status()), null,
           null);
     }
-    Playlist media = PlaylistParser.parse(resp.text(), resp.finalUri());
+    Playlist media = PlaylistParser.parse(resp.text(), resp.finalUri(), masterVariables);
     if (!media.startsWithExtM3u()) {
       // Something other than a playlist (an error page, or a URI aimed at some other service).
       // Report that, and keep everything derived from its body out of the report and the AI prompt.

@@ -53,7 +53,7 @@ public final class SarifRenderer implements ReportRenderer {
       result.put("ruleId", f.code());
       result.put("ruleIndex", codes.indexOf(f.code()));
       result.put("level", level(f.severity()));
-      result.putObject("message").put("text", Sanitize.text(f.message())
+      result.putObject("message").put("text", Sanitize.text(f.message()).replace("](", "]\\(") // SARIF reads [text](url) as a link
           + (f.reference() == null ? "" : " (" + f.reference() + ")"));
       ObjectNode physical = result.putArray("locations").addObject().putObject("physicalLocation");
       ObjectNode artifact = physical.putObject("artifactLocation");

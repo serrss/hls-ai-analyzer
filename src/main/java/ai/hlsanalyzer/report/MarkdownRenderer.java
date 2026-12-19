@@ -12,7 +12,7 @@ public final class MarkdownRenderer implements ReportRenderer {
   public String render(AnalysisReport r) {
     StringBuilder md = new StringBuilder();
     md.append("# HLS analysis: ").append(r.status()).append("\n\n");
-    md.append("`").append(Sanitize.text(r.url())).append("`\n\n");
+    md.append("`").append(code(r.url())).append("`\n\n");
     var c = r.counts();
     md.append(TextRenderer.overview(r)).append(" **").append(c.errors()).append("** error(s), **")
         .append(c.warnings()).append("** warning(s), ").append(c.info()).append(" info.\n\n");
@@ -20,7 +20,7 @@ public final class MarkdownRenderer implements ReportRenderer {
     if (r.playlists().size() > 1) {
       md.append("## Playlists\n\n| Role | Playlist | Details |\n|---|---|---|\n");
       for (PlaylistReport p : r.playlists()) {
-        md.append("| ").append(cell(p.role())).append(" | `").append(cell(ReportRenderer.shortSource(p.uri(), r.url())))
+        md.append("| ").append(cell(p.role())).append(" | `").append(code(ReportRenderer.shortSource(p.uri(), r.url())))
             .append("` | ").append(cell(TextRenderer.details(p))).append(" |\n");
       }
       md.append('\n');
@@ -34,21 +34,21 @@ public final class MarkdownRenderer implements ReportRenderer {
       for (Finding f : r.findings()) {
         String where = ReportRenderer.shortSource(f.source(), r.url()) + (f.line() == null ? "" : ":" + f.line());
         String msg = f.message() + (f.reference() == null ? "" : " (" + f.reference() + ")");
-        md.append("| ").append(f.severity()).append(" | `").append(f.code()).append("` | `").append(cell(where))
+        md.append("| ").append(f.severity()).append(" | `").append(f.code()).append("` | `").append(code(where))
             .append("` | ").append(cell(msg)).append(" |\n");
       }
     }
 
     AiSummary ai = r.ai();
     if (ai != null) {
-      md.append("\n## AI review (").append(Sanitize.text(ai.model())).append("): ").append(Sanitize.text(ai.status())).append("\n\n");
-      md.append(Sanitize.text(ai.summary())).append("\n\n");
+      md.append("\n## AI review (").append(inline(ai.model())).append("): ").append(inline(ai.status())).append("\n\n");
+      md.append(inline(ai.summary())).append("\n\n");
       int n = 1;
       for (AiSummary.Issue i : ai.issues()) {
-        md.append(n++).append(". **").append(Sanitize.text(i.title())).append("** _(").append(Sanitize.text(i.severity())).append(")_  \n   ")
-            .append(Sanitize.text(i.explanation()));
+        md.append(n++).append(". **").append(inline(i.title())).append("** _(").append(inline(i.severity())).append(")_  \n   ")
+            .append(inline(i.explanation()));
         if (!i.recommendation().isBlank()) {
-          md.append("  \n   Fix: ").append(Sanitize.text(i.recommendation()));
+          md.append("  \n   Fix: ").append(inline(i.recommendation()));
         }
         md.append('\n');
       }
@@ -56,13 +56,23 @@ public final class MarkdownRenderer implements ReportRenderer {
     if (r.notes() != null && !r.notes().isEmpty()) {
       md.append('\n');
       for (String note : r.notes()) {
-        md.append("> ").append(Sanitize.text(note)).append('\n');
+        md.append("> ").append(inline(note)).append('\n');
       }
     }
     return md.toString();
   }
 
+  /** Text as it is: a playlist or a model must not put links, images or HTML of its own into the report. */
+  private static String inline(String s) {
+    return Sanitize.text(s).replace("](", "]\\(").replaceAll("<(?=[A-Za-z/!?])", "&lt;").replace("\n", " ");
+  }
+
   private static String cell(String s) {
-    return Sanitize.text(s).replace("|", "\\|").replace("\n", " ");
+    return inline(s).replace("\\|", "\\&#124;").replace("|", "\\|");
+  }
+
+  /** Text between backticks, where only the pipe of a table can be escaped. */
+  private static String code(String s) {
+    return Sanitize.text(s).replace("`", "%60").replace("\\|", "%5C%7C").replace("|", "\\|").replace("\n", " ");
   }
 }

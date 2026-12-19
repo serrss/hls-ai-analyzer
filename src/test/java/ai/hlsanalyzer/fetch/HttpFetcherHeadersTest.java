@@ -117,6 +117,14 @@ class HttpFetcherHeadersTest {
   }
 
   @Test
+  void aRedirectThatOnlyChangesTheQueryKeepsIt() throws Exception {
+    origin.route("/r/live.m3u8", ex -> ("session=1".equals(ex.getRequestURI().getQuery())
+        ? TestServer.text(200, "text/plain", "#EXTM3U\n") : TestServer.redirect(302, "?session=1")).handle(ex));
+    assertEquals(origin.uri("/r/live.m3u8?session=1"), fetcher.get(origin.uri("/r/live.m3u8")).finalUri());
+    assertSent(origin.requests("/r/live.m3u8"), 2);
+  }
+
+  @Test
   void aChainThatLeavesAndComesBackIsCheckedOnEveryHop() throws Exception {
     origin.route("/1", TestServer.redirect(302, other.uri("/2").toString()))
         .route("/3", TestServer.redirect(302, byName("/4").toString()))
