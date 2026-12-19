@@ -135,6 +135,30 @@ class SecretsTest {
     }
   }
 
+  /** Playlists are untrusted: a line made to be slow must not hang or crash the analyzer. */
+  @Nested
+  class HostileInput {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"hdnts=", "/hdntl=a~", "hdnts=a=b~", "/hdnts=x=1~hdnts=x=1~", "?token=", ";", "a;", "&sig=x;",
+        "%3Ftoken%3D", "%3Ftoken%3Da", "//", "//a", "//a:b", "https://u:p", "VALUE=\"", "VALUE=\"a\",NAME=\"", "=", "~hmac=",
+        "/token=a", "\"token=a"})
+    void longLinesAreHandledInLinearTime(String piece) {
+      for (String start : new String[] {"", "?token=", "/hdntl=exp=1~", "%3Ftoken%3D", "https://"}) {
+        String line = start + piece.repeat(1_000_000 / piece.length());
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+            () -> Secrets.redact(line), start);
+      }
+    }
+
+    @Test
+    void longTokensAreHiddenCompletely() {
+      String token = "a;b".repeat(100_000);
+      assertEquals("https://h.example.com/a?token=REDACTED&x=1",
+          Secrets.redact("https://h.example.com/a?token=" + token + "&x=1"));
+    }
+  }
+
   @Nested
   class Unchanged {
 

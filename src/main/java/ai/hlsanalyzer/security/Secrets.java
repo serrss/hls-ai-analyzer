@@ -27,21 +27,27 @@ public final class Secrets {
       "auth", "awsaccesskeyid", "hash", "key", "key-pair-id", "md5", "pass", "policy", "session", "session_id", "sessionid",
       "sid", "sign", "ticket", "urlprefix", "verify", "x-amz-credential", "x-goog-credential");
 
+  // The text comes from playlists nobody vouches for. Possessive quantifiers (++ and *+) keep every
+  // pattern linear and free of recursion, so a long line can't hang or overflow the matcher.
+
   private static final String NAME = "([A-Za-z0-9_.\\-]{1,64})";
   /** Akamai tokens. Their ACL may contain slashes, so the value runs up to the end of the HMAC. */
   private static final Pattern AKAMAI = Pattern.compile(
-      "(?<![A-Za-z0-9_\\-])(hdntl|hdnea|hdnts)=[^\\s\"?#&;]*?~hmac=[^/?#&;\\s\"<>]+", Pattern.CASE_INSENSITIVE);
+      "(?<![A-Za-z0-9_\\-])(hdntl|hdnea|hdnts)=(?:(?!hmac=)[A-Za-z]{1,16}=[^~=\\s\"?#&;]*+~)*+hmac=[^/?#&;\\s\"<>]++",
+      Pattern.CASE_INSENSITIVE);
+  /** An HMAC that is left when the token around it has another form. */
+  private static final Pattern HMAC = Pattern.compile("(?<=~)hmac=[^/?#&;\\s\"<>]++", Pattern.CASE_INSENSITIVE);
   /** {@code name=value} in a query string or fragment. A semicolon separates only when a name follows. */
   private static final Pattern QUERY_PARAM =
-      Pattern.compile("(?<=[?&;#])" + NAME + "=((?:[^&;#\\s\"<>]|;(?!" + NAME + "=))+)");
+      Pattern.compile("(?<=[?&;#])" + NAME + "=((?:[^&;#\\s\"<>]++|;(?!" + NAME + "=))++)");
   /** {@code /name=value} as a path segment, where some CDNs put the token. */
-  private static final Pattern PATH_PARAM = Pattern.compile("(?<=/)" + NAME + "=([^/?#\\s\"<>]+)");
+  private static final Pattern PATH_PARAM = Pattern.compile("(?<=/)" + NAME + "=([^/?#\\s\"<>]++)");
   /** The same at the start of a relative URI: {@code name=value/} on its own line or after a quote. */
   private static final Pattern LEADING_PATH_PARAM =
-      Pattern.compile("(?:(?<=[\\s\"])|^)" + NAME + "=([^/?#\\s\"<>]+)(?=/)", Pattern.MULTILINE);
+      Pattern.compile("(?:(?<=[\\s\"])|^)" + NAME + "=([^/?#\\s\"<>]++)(?=/)", Pattern.MULTILINE);
   /** A parameter of a URL that is itself percent-encoded inside another URL. */
   private static final Pattern ENCODED_PARAM = Pattern.compile(
-      "(?<=%3F|%26)" + NAME + "%3D((?:(?!%26|%23)[^&;#\\s\"<>])+)", Pattern.CASE_INSENSITIVE);
+      "(?<=%3F|%26)" + NAME + "%3D((?:(?!%26|%23)[^&;#\\s\"<>])++)", Pattern.CASE_INSENSITIVE);
   private static final Pattern DEFINE_NAME_FIRST = Pattern.compile("NAME=\"" + NAME + "\",\\s*VALUE=\"[^\"]*\"");
   private static final Pattern DEFINE_VALUE_FIRST = Pattern.compile("VALUE=\"[^\"]*\",\\s*NAME=\"" + NAME + "\"");
   /** Up to the last @ before the path, because a careless password may contain one. */
@@ -62,6 +68,7 @@ public final class Secrets {
     String out = text;
     if (out.indexOf('=') >= 0) {
       out = AKAMAI.matcher(out).replaceAll("$1=" + REDACTED);
+      out = HMAC.matcher(out).replaceAll("hmac=" + REDACTED);
       out = hide(QUERY_PARAM, out, name -> name + "=" + REDACTED);
       out = hide(PATH_PARAM, out, name -> name + "=" + REDACTED);
       out = hide(LEADING_PATH_PARAM, out, name -> name + "=" + REDACTED);

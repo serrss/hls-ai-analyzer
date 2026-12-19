@@ -130,8 +130,12 @@ public final class Analyzer {
   private static final int MASTER_EXCERPT_LINES = 80;
   private static final int MEDIA_EXCERPT_LINES = 40;
 
+  /** Long enough for any real tag or signed URL; a longer line would only fill up the prompt. */
+  private static final int EXCERPT_LINE_LENGTH = 2_000;
+
   private static String excerpt(Playlist p, int maxLines) {
-    List<String> lines = p.excerpt(maxLines);
+    List<String> lines = p.excerpt(maxLines).stream()
+        .map(l -> l.length() > EXCERPT_LINE_LENGTH ? l.substring(0, EXCERPT_LINE_LENGTH) : l).toList();
     String text = String.join("\n", lines);
     return p.lines().size() > maxLines ? text + "\n# ... " + (p.lines().size() - maxLines) + " more lines" : text;
   }
