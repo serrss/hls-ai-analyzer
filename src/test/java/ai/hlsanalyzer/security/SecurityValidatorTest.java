@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.validate.Finding;
@@ -390,6 +391,16 @@ class SecurityValidatorTest {
       assertClean(SecurityValidator.key(response("http://10.0.0.5/k")));
     }
 
+    /** A key that came with the user's own login says nothing about what others get; its caching still matters. */
+    @Test
+    void aKeyFetchedWithOwnHeadersIsNotCalledPublic() {
+      Response r = response("https://example.com/k.bin");
+      assertEquals(List.of("SEC_KEY_PUBLIC", "SEC_KEY_CACHEABLE"), codes(SecurityValidator.key(r, false)));
+      assertEquals(SecurityValidator.key(r), SecurityValidator.key(r, false));
+      assertEquals(List.of("SEC_KEY_CACHEABLE"), codes(SecurityValidator.key(r, true)));
+      assertClean(SecurityValidator.key(response("https://example.com/k.bin", "cache-control", "no-store"), true));
+    }
+
     @Test
     void everyCacheControlHeaderLineCounts() {
       // Several lines of one header mean the same as one comma-separated line (RFC 9110 §5.3).
@@ -460,6 +471,17 @@ class SecurityValidatorTest {
         "cloudfront-theme=dark", "", ";", "="})
     void protectedOrOrdinaryCookies(String cookie) {
       assertClean(checkResponse(HTTPS, "set-cookie", cookie));
+    }
+
+    @Test
+    void ownHeadersSilenceOnlyTheTokenCheck() {
+      Response r = response(HTTPS + "?" + akamai(NOW.minus(Duration.ofDays(1))), HTTP, 200, NOW.plus(Duration.ofDays(3)),
+          "access-control-allow-origin", "*", "access-control-allow-credentials", "true", "set-cookie", "hdntl=x");
+      List<Finding> without = SecurityValidator.response(r, NOW, false);
+      assertEquals(List.of("SEC_REDIRECT_TO_HTTP", "SEC_CERT_EXPIRES_SOON", "SEC_CORS_WILDCARD_CREDENTIALS",
+          "SEC_COOKIE_NOT_PROTECTED", "SEC_TOKEN_NOT_ENFORCED"), codes(without), describe(without));
+      assertEquals(without, SecurityValidator.response(r, NOW));
+      assertEquals(without.subList(0, 4), SecurityValidator.response(r, NOW, true));
     }
 
     @Test

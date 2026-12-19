@@ -7,6 +7,7 @@
 #   INPUT_SEGMENTS   segments to probe per media playlist
 #   INPUT_ARGS       extra command-line arguments (word-split on purpose)
 #   INPUT_REDACT     "false" to keep tokens in URLs readable in the reports
+#   HLS_HEADERS      optional request headers, one per line; the analyzer reads them itself
 #   INPUT_SUMMARY    "true" to append the Markdown report to the job summary
 #   OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY
 #                    optional; without any of them the AI review is skipped

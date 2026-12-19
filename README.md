@@ -78,7 +78,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.3.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.4.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -108,6 +108,8 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `--html FILE` | Also write a self-contained HTML report: one page, no scripts, loads nothing. |
 | `--sarif FILE` | Also write a SARIF 2.1.0 report, for [GitHub code scanning](#in-ci) and other dashboards. |
 | `--ignore CODE` | Leave findings with this code out of the report, the AI review and the exit code. Repeatable and comma-separated; `SEC_*` ignores every code that starts with `SEC_`. The report notes what was ignored. |
+| `--baseline FILE` | Report only what's new since an earlier JSON report, [see below](#only-new-findings). |
+| `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
 | `--list-checks` | List every check and exit. |
 | `--explain CODE` | Describe one check and exit. |
 | `--redact` | Replace tokens, signatures and passwords in URLs with `REDACTED` in every report. |
@@ -140,7 +142,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.3.0
+- uses: serrss/hls-ai-analyzer@v0.4.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -170,6 +172,28 @@ To see findings on the lines of your playlists in pull requests, upload the SARI
   with:
     sarif_file: ${{ steps.hls.outputs.sarif }}
 ```
+
+#### Only new findings
+
+An existing stream often has findings nobody will fix today. Save a report once and compare later runs with it:
+
+```sh
+java -jar hls-analyzer.jar --no-ai --json baseline.json out/master.m3u8
+java -jar hls-analyzer.jar --no-ai --baseline baseline.json --fail-on warning out/master.m3u8
+```
+
+The second run reports, and fails on, only what wasn't there before. A finding is known when the same check already reported the same playlist or segment, so moved lines and new tokens don't matter. Local files are compared by their path relative to the playlist, so a baseline also works in another checkout. Make the baseline without `--baseline`: a report leaves out what it compared away.
+
+#### Streams behind a login
+
+```yaml
+- uses: serrss/hls-ai-analyzer@v0.4.0
+  with:
+    url: https://example.com/live/master.m3u8
+    headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
+```
+
+Other hosts in the playlist don't get the header, and the report names it without its value. With the jar, set `HLS_HEADERS` instead of `--header` to keep the value out of logs and the process list.
 
 `-f json` (or `--json FILE` next to any other format) gives the full report (findings, playlists, probe results) for scripts.
 

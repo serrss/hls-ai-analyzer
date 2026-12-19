@@ -2,6 +2,7 @@ package ai.hlsanalyzer.analysis;
 
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.security.Secrets;
+import ai.hlsanalyzer.validate.Baseline;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
@@ -58,12 +59,21 @@ public record AnalysisReport(
         kept.add(f);
       }
     }
-    if (dropped.isEmpty()) {
-      return this;
-    }
+    return dropped.isEmpty() ? this : keeping(kept, "Ignored by --ignore: " + dropped.entrySet().stream()
+        .map(e -> e.getKey() + " (" + e.getValue() + ")").collect(java.util.stream.Collectors.joining(", ")) + ".");
+  }
+
+  /** Drops what {@code baseline} already has, with a note that says how many findings that concerns. */
+  public AnalysisReport without(Baseline baseline) {
+    List<Finding> kept = baseline.newOnes(findings, url);
+    java.util.Set<Finding> unchanged = new java.util.HashSet<>(kept);
+    long known = findings.stream().filter(f -> !unchanged.contains(f)).count();
+    return known == 0 ? this : keeping(kept, "Left out by --baseline: " + known + " known finding(s).");
+  }
+
+  private AnalysisReport keeping(List<Finding> kept, String note) {
     List<String> n = new java.util.ArrayList<>(notes);
-    n.add("Ignored by --ignore: " + dropped.entrySet().stream().map(e -> e.getKey() + " (" + e.getValue() + ")")
-        .collect(java.util.stream.Collectors.joining(", ")) + ".");
+    n.add(note);
     Counts c = Counts.of(kept);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
         List.copyOf(kept), watch, ai, List.copyOf(n), excerpts);
@@ -79,7 +89,8 @@ public record AnalysisReport(
     return new AnalysisReport(tool, version, Secrets.redact(url), playlistType, startedAt, durationMs, status, counts,
         playlists.stream().map(PlaylistReport::redacted).toList(),
         findings.stream().map(f -> new Finding(f.severity(), f.code(), Secrets.redact(f.message()),
-            Secrets.redact(f.source()), f.line(), f.reference())).toList(),
+            Secrets.redact(f.source()), f.line(), f.reference(), f.alsoIn().stream().map(Secrets::redact).toList()))
+            .toList(),
         watch == null ? null : new WatchSummary(Secrets.redact(watch.uri()), watch.seconds(), watch.reloads(),
             watch.failedReloads(), watch.newSegments(), watch.firstMediaSequence(), watch.lastMediaSequence(),
             watch.averageUpdateSeconds(), watch.ended()),

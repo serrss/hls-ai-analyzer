@@ -2,6 +2,7 @@ package ai.hlsanalyzer.fetch;
 
 import static ai.hlsanalyzer.testutil.Fixtures.codes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -36,6 +37,7 @@ class HttpFetcherTlsTest {
   private static HttpsServer https;
   private static TestServer http;
   private static X509Certificate certificate;
+  private static volatile String lastAuthorization;
 
   @BeforeAll
   static void start(@TempDir Path dir) throws Exception {
@@ -76,6 +78,7 @@ class HttpFetcherTlsTest {
       }
     });
     https.createContext("/down", ex -> {
+      lastAuthorization = ex.getRequestHeaders().getFirst("Authorization");
       try (ex) {
         TestServer.redirect(302, http.base() + "/a.m3u8").handle(ex);
       }
@@ -109,6 +112,20 @@ class HttpFetcherTlsTest {
     assertEquals(200, r.status());
     assertEquals(certificate.getNotAfter().toInstant(), r.certificateExpires());
     assertEquals(List.of("SEC_CERT_EXPIRES_SOON"), codes(SecurityValidator.response(r, Instant.now())));
+  }
+
+  @Test
+  void ownHeadersAreEncryptedOrNotSentAtAll() throws Exception {
+    URI start = URI.create("https://127.0.0.1:" + https.getAddress().getPort() + "/down");
+    String secret = "fake" + "-tls-" + "0b7e";
+    HttpFetcher f = new HttpFetcher(Duration.ofSeconds(10), "test", false, NetworkPolicy.permissive(),
+        RequestHeaders.parse(List.of("Authorization: " + secret), start));
+    int before = http.requests().size();
+    assertEquals(http.uri("/a.m3u8"), f.get(start).finalUri());
+    assertEquals(secret, lastAuthorization, "the https server got it");
+    List<TestServer.Request> plain = http.requests();
+    assertEquals(before + 1, plain.size());
+    assertFalse(plain.get(before).toString().contains(secret), plain.toString());
   }
 
   @Test

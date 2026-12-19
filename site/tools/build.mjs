@@ -90,7 +90,8 @@ const checkRows = groups.map((g) => `
             <a class="ck-code" href="#${c.code}">${c.code}</a><span class="sev">${esc(c.severity)}</span>
             <p>${esc(c.text)}</p>${c.reference ? `<span class="f-ref">${esc(c.reference)}</span>` : ""}</li>`).join("")}
         </ul></section>`).join("");
-const count = (sev) => checks.filter((c) => c.severity.includes(sev)).length;
+// A check with two severities counts once, as the higher one, which is listed first.
+const count = (sev) => checks.filter((c) => c.severity.startsWith(sev)).length;
 
 const version = read(repo, "pom.xml").match(/<artifactId>hls-analyzer<\/artifactId>\s*<version>([^<]+)/)?.[1] ?? fail("no version in pom.xml");
 const versions = new Set([...HERO, ...ROUNDS].map((s) => s.version));

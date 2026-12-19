@@ -323,8 +323,8 @@ public final class SegmentChecker {
             + ".", src, null, "RFC 8216 §5.2"));
         return new byte[0];
       }
-      ctx.findings.addAll(SecurityValidator.response(r, Instant.now()));
-      ctx.findings.addAll(SecurityValidator.key(r));
+      ctx.findings.addAll(SecurityValidator.response(r, Instant.now(), fetcher.sentOwnHeaders(r)));
+      ctx.findings.addAll(SecurityValidator.key(r, fetcher.sentOwnHeaders(r)));
       return r.body();
     } catch (FetchException e) {
       ctx.findings.add(finding(Severity.ERROR, "KEY_UNREACHABLE", "Could not download the AES-128 key: "

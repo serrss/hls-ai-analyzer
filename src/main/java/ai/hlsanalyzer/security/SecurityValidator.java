@@ -215,8 +215,18 @@ public final class SecurityValidator {
 
   // ---------------------------------------------------------------- responses
 
-  /** Checks the transport of a playlist or key response. */
+  /** Same as the three-argument version for a request without {@code --header}. */
   public static List<Finding> response(Response r, Instant now) {
+    return response(r, now, false);
+  }
+
+  /**
+   * Checks the transport of a playlist or key response.
+   *
+   * @param ownHeaders whether the request carried headers from {@code --header}; then a response
+   *                   doesn't show what everyone else would get
+   */
+  public static List<Finding> response(Response r, Instant now, boolean ownHeaders) {
     List<Finding> out = new ArrayList<>();
     String source = r.finalUri().toString();
     String host = r.finalUri().getHost();
@@ -247,18 +257,23 @@ public final class SecurityValidator {
             + "network can read it.", source, null, null));
       }
     }
-    if (r.ok() && TokenExpiry.of(r.requested().toString()).filter(t -> t.isBefore(now.minus(CLOCK_SKEW))).isPresent()) {
+    if (r.ok() && !ownHeaders && TokenExpiry.of(r.requested().toString()).filter(t -> t.isBefore(now.minus(CLOCK_SKEW))).isPresent()) {
       out.add(warning("SEC_TOKEN_NOT_ENFORCED", "The token in this URL has expired, but the server still returned the "
           + "content. Check that the CDN validates tokens.", source, null, null));
     }
     return out;
   }
 
-  /**
-   * Checks how an AES-128 key was delivered. The analyzer sends no cookies or credentials, so a key
-   * it can download is available to everyone.
-   */
+  /** Same as the two-argument version for a request without {@code --header}. */
   public static List<Finding> key(Response r) {
+    return key(r, false);
+  }
+
+  /**
+   * Checks how an AES-128 key was delivered. Without {@code --header} the analyzer sends no cookies
+   * or credentials, so a key it can download is available to everyone.
+   */
+  public static List<Finding> key(Response r, boolean ownHeaders) {
     List<Finding> out = new ArrayList<>();
     if (!isHttp(r.finalUri()) || NetworkPolicy.isInternalHost(r.finalUri().getHost())) {
       return out;
@@ -266,7 +281,7 @@ public final class SecurityValidator {
     String source = r.finalUri().toString();
     URI asked = r.requested();
     boolean mayCarryToken = asked.getRawQuery() != null || (asked.getRawPath() != null && asked.getRawPath().contains("="));
-    if (!mayCarryToken) {
+    if (!mayCarryToken && !ownHeaders) {
       out.add(warning("SEC_KEY_PUBLIC", "The decryption key can be downloaded without a token or cookie, so anyone who "
           + "finds the playlist can decrypt the stream.", source, null, RFC));
     }

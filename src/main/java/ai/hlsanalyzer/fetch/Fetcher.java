@@ -17,4 +17,14 @@ public interface Fetcher {
   default Response get(URI uri) throws FetchException {
     return get(uri, null, 16L * 1024 * 1024);
   }
+
+  /** Whether requests to {@code uri} carry headers that other people don't have ({@code --header}). */
+  default boolean sendsOwnHeadersTo(URI uri) {
+    return false;
+  }
+
+  /** Whether such headers were sent to get {@code r}, before or after a redirect. */
+  default boolean sentOwnHeaders(Response r) {
+    return sendsOwnHeadersTo(r.requested()) || sendsOwnHeadersTo(r.finalUri());
+  }
 }

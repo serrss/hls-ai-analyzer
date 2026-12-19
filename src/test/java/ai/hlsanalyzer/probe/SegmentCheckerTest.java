@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.hlsanalyzer.fetch.FetchException;
+import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.AttributeList;
@@ -542,6 +544,43 @@ class SegmentCheckerTest {
       List<Finding> found = check(f, aesPlaylist("URI=\"k.bin\"", 0, 2), null, 2).findings();
       assertEquals(List.of("SEC_KEY_PUBLIC", "SEC_KEY_CACHEABLE"), codes(found), describe(found));
       assertTrue(found.stream().allMatch(x -> x.source().equals(DIR + "k.bin")), describe(found));
+    }
+
+    /** A fetcher whose {@code --header} goes to example.com, like {@link HttpFetcher} for an input there. */
+    private Fetcher withOwnHeaders(MapFetcher f) {
+      return new Fetcher() {
+        @Override
+        public Response get(URI uri, String range, long maxBytes) throws FetchException {
+          return f.get(uri, range, maxBytes);
+        }
+
+        @Override
+        public boolean sendsOwnHeadersTo(URI uri) {
+          return "example.com".equals(uri.getHost());
+        }
+      };
+    }
+
+    private List<String> keyCodes(MapFetcher f, String keyUri) throws Exception {
+      f.ok(DIR + "e0.ts", aes(KEY, SegmentChecker.iv(key(""), 0), SEG0), null);
+      return codes(new SegmentChecker(withOwnHeaders(f), null)
+          .check(aesPlaylist("URI=\"" + keyUri + "\"", 0, 1), null, 1).findings());
+    }
+
+    @Test
+    void aKeyFetchedWithOwnHeadersIsNotCalledPublic() throws Exception {
+      assertEquals(List.of("SEC_KEY_CACHEABLE"), keyCodes(new MapFetcher().ok(DIR + "k.bin", KEY, null), "k.bin"));
+      assertEquals(List.of("SEC_KEY_PUBLIC", "SEC_KEY_CACHEABLE"),
+          keyCodes(new MapFetcher().ok("http://example.net/k.bin", KEY, null), "http://example.net/k.bin"),
+          "another host doesn't get the headers, so there the key is public");
+    }
+
+    /** The key server redirects to the host that gets the headers: the key needed them after all. */
+    @Test
+    void aKeyThatIsRedirectedToTheHostOfTheHeadersIsNotCalledPublic() throws Exception {
+      MapFetcher f = new MapFetcher().respond("http://example.net/k.bin", c -> new Response(c.uri(),
+          URI.create(DIR + "k.bin"), 200, KEY, null, 1, false, Map.of("cache-control", List.of("no-store")), null));
+      assertEquals(List.of(), keyCodes(f, "http://example.net/k.bin"));
     }
 
     @Test

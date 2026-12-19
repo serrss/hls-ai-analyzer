@@ -299,7 +299,7 @@ button { font: inherit; color: inherit; }
 .code pre { margin: 0; padding: 30px 110px 30px 30px; overflow-x: auto; font-size: 15px; line-height: 1.75; color: #dcdad5; }
 .copy { position: absolute; right: 16px; top: 16px; height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: var(--tile2); font-size: 14px; cursor: pointer; transition: border-color .2s; }
 .copy:hover { border-color: var(--accent); }
-.after { color: var(--muted); } .after a, .foot-by a { color: var(--text); border-bottom: 1px solid var(--line2); } .after a:hover, .foot-by a:hover { border-color: var(--accent); }
+.after { color: var(--muted); } .ci { margin-top: 40px; } .after a, .foot-by a { color: var(--text); border-bottom: 1px solid var(--line2); } .after a:hover, .foot-by a:hover { border-color: var(--accent); }
 
 /* ---------- Checks page ---------- */
 .ck-head { padding: 150px 0 44px; max-width: 860px; }
