@@ -311,7 +311,7 @@ button { font: inherit; color: inherit; }
 .count { letter-spacing: 0; text-transform: none; font-size: 13.5px; }
 .cg { padding-top: 34px; scroll-margin-top: 70px; } .cg h2 { margin: 0 0 14px; font-size: 32px; letter-spacing: -.03em; } .cg sup { font-size: 14px; color: var(--faint); font-weight: 500; letter-spacing: 0; }
 .cg ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.ck { display: grid; grid-template-columns: minmax(0, 5fr) 110px minmax(0, 7fr) 170px; gap: 6px 24px; align-items: baseline; padding: 16px 14px; border-bottom: 1px solid var(--line); scroll-margin-top: 90px; content-visibility: auto; contain-intrinsic-size: auto 62px; }
+.ck { display: grid; grid-template-columns: minmax(0, 5fr) 110px minmax(0, 7fr) 170px; gap: 6px 24px; align-items: baseline; padding: 16px 14px; border-bottom: 1px solid var(--line); scroll-margin-top: 90px; }
 .ck p { margin: 0; color: var(--muted); font-size: 15.5px; line-height: 1.5; overflow-wrap: anywhere; }
 .ck-code { font-family: var(--mono); font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; } .ck-code:hover { color: var(--accent-hi); }
 .sev { font-family: var(--mono); font-size: 11.5px; color: var(--sev); }
