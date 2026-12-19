@@ -31,6 +31,7 @@ public final class HttpFetcher implements Fetcher {
   private final String userAgent;
   private final boolean allowFiles;
   private final NetworkPolicy policy;
+  private final RequestHeaders headers;
 
   /** Same as the four-argument constructor with a permissive network policy. */
   public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles) {
@@ -44,10 +45,17 @@ public final class HttpFetcher implements Fetcher {
    * @param policy     which network destinations may be fetched; checked on every redirect hop
    */
   public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles, NetworkPolicy policy) {
+    this(timeout, userAgent, allowFiles, policy, RequestHeaders.none());
+  }
+
+  /** As above, with extra request headers for the host of the input URL. */
+  public HttpFetcher(Duration timeout, String userAgent, boolean allowFiles, NetworkPolicy policy,
+                     RequestHeaders headers) {
     this.timeout = timeout;
     this.userAgent = userAgent;
     this.allowFiles = allowFiles;
     this.policy = policy;
+    this.headers = headers;
     // Redirects are followed by hand so the policy sees every hop.
     this.client = HttpClient.newBuilder()
         .followRedirects(HttpClient.Redirect.NEVER)
@@ -76,6 +84,9 @@ public final class HttpFetcher implements Fetcher {
             .timeout(timeout)
             .header("User-Agent", userAgent)
             .GET();
+        if (headers.appliesTo(current)) { // checked on every hop: a redirect may lead to another host
+          headers.addTo(req);
+        }
         if (range != null) {
           req.header("Range", range);
         }
@@ -120,6 +131,11 @@ public final class HttpFetcher implements Fetcher {
       Thread.currentThread().interrupt();
       throw new FetchException(uri, "interrupted", null, e);
     }
+  }
+
+  @Override
+  public boolean sendsOwnHeadersTo(URI uri) {
+    return headers.appliesTo(uri);
   }
 
   private static Map<String, List<String>> headers(HttpResponse<?> resp) {

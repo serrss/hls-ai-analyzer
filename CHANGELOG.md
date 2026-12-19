@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `--baseline FILE` reports only what's new since an earlier JSON report, so CI can fail on new problems and leave known ones alone.
+- `--header 'Name: value'` (or the environment variable `HLS_HEADERS`) for streams behind a login. The header goes to the host of the URL only, also after a redirect; the report names it but never shows its value. The GitHub Action has a matching `headers` input.
+- When one finding stands for the same problem in several places, the JSON report lists them all in `alsoIn`.
+- [`evaluation/`](evaluation/README.md): what the analyzer finds in 41 public test streams, and a script to measure it again.
+
 ## 0.3.0 (2026-12-19)
 
 The AI review works with the model you choose, 20 new checks look at security, and the findings can go to GitHub code scanning. The project has a website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com).

@@ -23,6 +23,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -120,13 +121,8 @@ public final class Analyzer {
     List<Finding> out = new ArrayList<>();
     for (List<Finding> group : groups.values()) {
       Finding first = group.get(0);
-      long distinctSources = group.stream().map(Finding::source).distinct().count();
-      if (distinctSources <= 1) {
-        out.add(first);
-      } else {
-        out.add(new Finding(first.severity(), first.code(), first.message() + " Also seen in " + (distinctSources - 1)
-            + " other place(s).", first.source(), first.line(), first.reference()));
-      }
+      List<String> sources = group.stream().map(Finding::source).filter(Objects::nonNull).distinct().toList();
+      out.add(sources.size() <= 1 ? first : first.mergedFor(sources));
     }
     return out;
   }
@@ -281,9 +277,9 @@ public final class Analyzer {
         variant ? resp.finalUri().toString() : null);
   }
 
-  private static void checkSecurity(Response r, Playlist p, List<Finding> findings) {
+  private void checkSecurity(Response r, Playlist p, List<Finding> findings) {
     Instant now = Instant.now();
-    findings.addAll(SecurityValidator.response(r, now));
+    findings.addAll(SecurityValidator.response(r, now, fetcher.sentOwnHeaders(r)));
     findings.addAll(SecurityValidator.playlist(p, now));
   }
 

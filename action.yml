@@ -29,6 +29,10 @@ inputs:
   ai-provider:
     description: openai, anthropic, gemini or ollama. By default the first with a key.
     default: ''
+  headers:
+    description: >-
+      Request headers for streams behind a login, one "Name: value" per line. They go to the host of the URL only.
+    default: ''
   redact:
     description: Replace tokens, signatures and passwords in URLs with REDACTED in the reports.
     default: 'true'
@@ -85,6 +89,7 @@ runs:
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_SUMMARY: ${{ inputs.summary }}
         INPUT_REDACT: ${{ inputs.redact }}
+        HLS_HEADERS: ${{ inputs.headers }}
         OPENAI_API_KEY: ${{ inputs.openai-api-key }}
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         GEMINI_API_KEY: ${{ inputs.gemini-api-key }}

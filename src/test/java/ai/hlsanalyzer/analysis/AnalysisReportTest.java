@@ -7,13 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.ai.AiSummary;
+import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.Reports;
+import ai.hlsanalyzer.validate.Baseline;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class AnalysisReportTest {
 
@@ -107,6 +113,37 @@ class AnalysisReportTest {
     AnalysisReport nothing = base.without(IgnoreRules.parse(List.of("*")));
     assertEquals(List.of(), nothing.findings());
     assertEquals(AnalysisReport.Status.OK, nothing.status());
+  }
+
+  private static Baseline baseline(Path dir, Finding... known) throws IOException {
+    Path file = dir.resolve("baseline.json");
+    Files.writeString(file, ReportRenderer.of(ReportRenderer.Format.JSON, false, dir).render(Reports.report(known)));
+    return Baseline.read(file);
+  }
+
+  @Test
+  void withoutABaselineDropsKnownFindingsRecountsAndSaysSo(@TempDir Path dir) throws IOException {
+    Finding error = f(Severity.ERROR, "a", 1);
+    Finding warning = f(Severity.WARNING, "a", 2);
+    Finding info = f(Severity.INFO, "b", null);
+    AnalysisReport base = Reports.report(List.of(error, warning, info), List.of(Reports.master()), Reports.ai("s"),
+        List.of("first note"));
+
+    AnalysisReport r = base.without(baseline(dir, error, info));
+    assertEquals(List.of(warning), r.findings());
+    assertEquals(new AnalysisReport.Counts(0, 1, 0), r.counts());
+    assertEquals(AnalysisReport.Status.WARN, r.status());
+    assertFalse(r.hasAtLeast(Severity.ERROR));
+    assertEquals(List.of("first note", "Left out by --baseline: 2 known finding(s)."), r.notes());
+    assertEquals(base.playlists(), r.playlists());
+    assertEquals(base.excerpts(), r.excerpts());
+    assertSame(base.ai(), r.ai());
+    assertEquals(3, base.findings().size(), "the original is unchanged");
+
+    AnalysisReport nothing = base.without(baseline(dir, error, warning, info));
+    assertEquals(List.of(), nothing.findings());
+    assertEquals(AnalysisReport.Status.OK, nothing.status());
+    assertSame(base, base.without(baseline(dir, f(Severity.ERROR, "z", 1))), "nothing known, no note");
   }
 
   @Test

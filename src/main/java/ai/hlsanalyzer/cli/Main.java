@@ -13,11 +13,13 @@ import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.NetworkPolicy;
+import ai.hlsanalyzer.fetch.RequestHeaders;
 import ai.hlsanalyzer.probe.Ffprobe;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
 import ai.hlsanalyzer.security.Secrets;
+import ai.hlsanalyzer.validate.Baseline;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
@@ -70,6 +72,7 @@ import picocli.CommandLine.Parameters;
         "  <PROVIDER>_BASE_URL",
         "                     API base URL, for gateways and OpenAI-compatible servers",
         "  OPENAI_PROJECT_ID  optional OpenAI project id",
+        "  HLS_HEADERS        request headers, one per line, like --header but not visible in the process list",
         "  NO_COLOR           disable colored output"})
 public final class Main implements Callable<Integer> {
 
@@ -104,6 +107,15 @@ public final class Main implements Callable<Integer> {
       description = "Leave findings with this code out of the report, the AI review and the exit code. Repeatable, "
           + "comma-separated, and SEC_* ignores every code that starts with SEC_.")
   List<String> ignore = new ArrayList<>();
+
+  @Option(names = "--baseline", paramLabel = "FILE",
+      description = "Report only what's new since this earlier JSON report (--json FILE).")
+  Path baseline;
+
+  @Option(names = {"-H", "--header"}, paramLabel = "'NAME: VALUE'",
+      description = "Send this header, e.g. an Authorization or Cookie header, to the host of the URL and to no other "
+          + "host. Repeatable.")
+  List<String> headers = new ArrayList<>();
 
   @Option(names = "--redact",
       description = "Replace tokens, signatures and passwords in URLs with REDACTED in every report.")
@@ -185,6 +197,19 @@ public final class Main implements Callable<Integer> {
       commandLine.getErr().println("hls-analyzer: unexpected error: " + Sanitize.text(String.valueOf(ex)));
       return EXIT_ERROR;
     });
+    CommandLine.IParameterExceptionHandler standard = cl.getParameterExceptionHandler();
+    cl.setParameterExceptionHandler((ex, args) -> {
+      if (!(ex instanceof CommandLine.UnmatchedArgumentException unmatched)) {
+        return standard.handleParseException(ex, args);
+      }
+      // Not the arguments themselves: without quotes, part of a header value ends up here.
+      String unknown = unmatched.getUnmatched().stream().map(a -> a.replaceFirst("=.*", ""))
+          .filter(a -> a.matches("--[a-z][a-z-]*|-[A-Za-z]")).collect(java.util.stream.Collectors.joining(", "));
+      cl.getErr().println("hls-analyzer: " + (unknown.isEmpty()
+          ? "too many arguments; give one URL, and put quotes around values with spaces, such as -H 'Name: value'"
+          : "unknown option " + unknown) + " (--help shows the options)");
+      return EXIT_USAGE;
+    });
     return cl;
   }
 
@@ -210,6 +235,15 @@ public final class Main implements Callable<Integer> {
       err.println("hls-analyzer: --ignore: " + Sanitize.text(e.getMessage()) + " (--list-checks shows the codes)");
       return EXIT_USAGE;
     }
+    Baseline known = null;
+    if (baseline != null) {
+      try {
+        known = Baseline.read(baseline);
+      } catch (IOException e) {
+        err.println("hls-analyzer: --baseline: cannot use " + baseline + ": " + Sanitize.text(firstLine(e)));
+        return EXIT_USAGE;
+      }
+    }
     if (segments < 0 || timeoutSeconds <= 0 || jobs < 1 || jobs > 32) {
       err.println("hls-analyzer: --segments must be >= 0, --timeout > 0 and --jobs between 1 and 32");
       return EXIT_USAGE;
@@ -230,6 +264,16 @@ public final class Main implements Callable<Integer> {
       return EXIT_USAGE;
     }
 
+    RequestHeaders ownHeaders;
+    try {
+      List<String> lines = new ArrayList<>(env.getOrDefault("HLS_HEADERS", "").lines().toList());
+      lines.addAll(headers);
+      ownHeaders = RequestHeaders.parse(lines, uri);
+    } catch (IllegalArgumentException e) {
+      err.println("hls-analyzer: --header: " + e.getMessage());
+      return EXIT_USAGE;
+    }
+
     Settings settings = null;
     try {
       settings = noAi ? null : Settings.resolve(env, config, aiProvider, model);
@@ -246,7 +290,7 @@ public final class Main implements Callable<Integer> {
     // send requests to private or loopback addresses.
     boolean localInput = "file".equalsIgnoreCase(uri.getScheme());
     HttpFetcher fetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), localInput,
-        NetworkPolicy.forInput(uri));
+        NetworkPolicy.forInput(uri), ownHeaders);
     Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
     boolean probe = segments > 0 && ffprobe.available();
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
@@ -265,7 +309,14 @@ public final class Main implements Callable<Integer> {
       report = new LiveWatcher(fetcher, progress).watch(report, watchFor);
     }
 
+    if (!ownHeaders.isEmpty()) {
+      report = report.withExtra(List.of(), List.of("Sent with every request to " + ownHeaders.host() + " and no other "
+          + "host: " + String.join(", ", ownHeaders.names()) + " (--header)."), null);
+    }
     report = report.without(ignored);
+    if (known != null) {
+      report = report.without(known);
+    }
 
     if (!noAi) {
       report = addAiReview(report, settings, timeout, err);
@@ -362,6 +413,12 @@ public final class Main implements Callable<Integer> {
     out.println(c.description());
     out.println(c.url());
     return EXIT_OK;
+  }
+
+  /** Jackson puts the position, and parts of the file, on the lines after the first. */
+  private static String firstLine(IOException e) {
+    String message = e instanceof java.nio.file.NoSuchFileException ? "no such file" : String.valueOf(e.getMessage());
+    return message.lines().findFirst().orElse(message);
   }
 
   private String clean(String text) {
