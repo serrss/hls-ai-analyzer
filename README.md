@@ -91,9 +91,14 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | Option | Description |
 |---|---|
 | `URL` | Playlist URL (`http`, `https`, `file:`) or a local path. |
-| `-f, --format text\|json\|markdown` | Output format (default `text`). |
+| `-f, --format text\|json\|markdown\|html\|sarif` | Output format (default `text`). |
 | `-o, --output FILE` | Write the report to a file instead of stdout. |
 | `--json FILE` | Also write the full JSON report to a file, whatever `--format` is. |
+| `--html FILE` | Also write a self-contained HTML report: one page, no scripts, loads nothing. |
+| `--sarif FILE` | Also write a SARIF 2.1.0 report, for [GitHub code scanning](#in-ci) and other dashboards. |
+| `--ignore CODE` | Leave findings with this code out of the report, the AI review and the exit code. Repeatable and comma-separated; `SEC_*` ignores every code that starts with `SEC_`. The report notes what was ignored. |
+| `--list-checks` | List every check and exit. |
+| `--explain CODE` | Describe one check and exit. |
 | `--redact` | Replace tokens, signatures and passwords in URLs with `REDACTED` in every report. |
 | `--no-ai` | Skip the AI review; deterministic checks only. |
 | `--ai-provider NAME` | Who does the AI review: `openai`, `anthropic` (Claude), `gemini` or `ollama` (local). Default: the first with an API key. |
@@ -144,6 +149,15 @@ Or with the jar directly:
 - run: java -jar hls-analyzer.jar --no-ai --fail-on warning -f markdown -o hls-report.md --json hls-report.json out/master.m3u8
 - run: cat hls-report.md >> "$GITHUB_STEP_SUMMARY"
   if: always()
+```
+
+To see findings on the lines of your playlists in pull requests, upload the SARIF report to GitHub code scanning (the job needs `permissions: security-events: write`). This works for playlists that are files in the repository:
+
+```yaml
+- uses: github/codeql-action/upload-sarif@v3
+  if: always() && steps.hls.outputs.sarif
+  with:
+    sarif_file: ${{ steps.hls.outputs.sarif }}
 ```
 
 `-f json` (or `--json FILE` next to any other format) gives the full report (findings, playlists, probe results) for scripts.
@@ -197,7 +211,7 @@ The analyzer is meant to be pointed at streams you don't control, so it treats p
 - When the input is a public URL, it won't fetch private, loopback or link-local addresses (including cloud metadata endpoints), on any redirect hop.
 - A response that isn't an HLS playlist is reported, and nothing from its body is followed, printed or sent to the AI.
 - Playlist text is sent to the AI as data, with an instruction not to follow anything written in it, and the model's answer is only ever printed. It can't change findings, the status or the exit code.
-- Control characters from playlists, servers or the model are escaped in text and Markdown output.
+- Control characters from playlists, servers or the model are escaped in text, Markdown and HTML output. The HTML report has no scripts and a Content-Security-Policy that blocks them.
 - A `config.properties` in the current directory is **not** loaded automatically, and the AI base URL must use `https` (plain `http` only for `localhost`), so a checkout can't redirect your API key.
 
 ---
@@ -211,14 +225,14 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | Package | Responsibility |
 |---|---|
 | `playlist` | RFC 8216 parser: attribute lists, segments, variants, renditions, line numbers |
-| `validate` | Deterministic playlist rules (`PlaylistValidator`) |
+| `validate` | Deterministic playlist rules (`PlaylistValidator`), the list of checks, `--ignore` |
 | `fetch` | HTTP and local-file fetching with timeouts and size limits |
 | `probe` | `ffprobe` runner and segment checks |
 | `analysis` | Orchestrates a run across all playlists; the report model |
 | `watch` | Live playlist monitoring |
 | `ai` | AI review with structured output: one prompt, a client per provider |
 | `security` | Passive security checks; recognizing and hiding credentials in URLs |
-| `report` | Text, JSON and Markdown output |
+| `report` | Text, JSON, Markdown, HTML and SARIF output |
 | `cli` | Command line |
 
 ---

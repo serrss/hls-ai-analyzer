@@ -34,12 +34,10 @@
         <developer>
             <id>serrss</id>
             <name>Serhii Romanov</name>
-            <email>sergey.romanov.kh@gmail.com</email>
             <roles>
                 <role>Lead Developer</role>
             </roles>
-            <organization>HLS Analyzer</organization>
-            <organizationUrl>https://github.com/serrss</organizationUrl>
+            <url>https://serhiiromanov.com</url>
         </developer>
     </developers>
 
@@ -63,7 +61,7 @@
     </dependencyManagement>
 
     <dependencies>
-        <!-- JSON for the OpenAI API, ffprobe output and the JSON report -->
+        <!-- JSON for the AI APIs, ffprobe output and the JSON report -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -91,6 +89,16 @@
 
     <build>
         <finalName>hls-analyzer</finalName>
+        <resources>
+            <resource>
+                <!-- The list of checks, for explain, ignore and SARIF -->
+                <directory>docs</directory>
+                <includes>
+                    <include>CHECKS.md</include>
+                </includes>
+                <targetPath>ai/hlsanalyzer/validate</targetPath>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

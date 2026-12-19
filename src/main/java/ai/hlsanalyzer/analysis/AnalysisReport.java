@@ -3,6 +3,7 @@ package ai.hlsanalyzer.analysis;
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -44,6 +45,28 @@ public record AnalysisReport(
     Counts c = Counts.of(sorted);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
         sorted, watchSummary == null ? watch : watchSummary, ai, List.copyOf(n), excerpts);
+  }
+
+  /** Drops the findings {@code rules} ignore, with a note that says how many, so nothing vanishes unseen. */
+  public AnalysisReport without(IgnoreRules rules) {
+    Map<String, Integer> dropped = new java.util.TreeMap<>();
+    List<Finding> kept = new java.util.ArrayList<>();
+    for (Finding f : findings) {
+      if (rules.ignores(f)) {
+        dropped.merge(f.code(), 1, Integer::sum);
+      } else {
+        kept.add(f);
+      }
+    }
+    if (dropped.isEmpty()) {
+      return this;
+    }
+    List<String> n = new java.util.ArrayList<>(notes);
+    n.add("Ignored by --ignore: " + dropped.entrySet().stream().map(e -> e.getKey() + " (" + e.getValue() + ")")
+        .collect(java.util.stream.Collectors.joining(", ")) + ".");
+    Counts c = Counts.of(kept);
+    return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
+        List.copyOf(kept), watch, ai, List.copyOf(n), excerpts);
   }
 
   /**

@@ -1,0 +1,128 @@
+package ai.hlsanalyzer.report;
+
+import ai.hlsanalyzer.ai.AiSummary;
+import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.validate.CheckCatalog;
+import ai.hlsanalyzer.validate.Finding;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+
+/**
+ * One self-contained HTML page to open, attach or archive. It has no scripts and loads nothing, and
+ * a Content-Security-Policy enforces that, because most of its text comes from the analyzed stream.
+ */
+public final class HtmlRenderer implements ReportRenderer {
+
+  private static final String CSS = """
+      :root{color-scheme:dark;--bg:#09090b;--tile:#131316;--line:#24242a;--text:#f3f1ec;--muted:#a6a6b0;--accent:#f2502e;\
+      --err:#ff6b57;--warn:#f5b83d;--info:#7fb4e6;--ok:#6fd699;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+      @media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#fafaf8;--tile:#fff;--line:#e2e1dc;--text:#17171a;\
+      --muted:#5c5c66;--accent:#c93a1b;--err:#b8280f;--warn:#8a5a00;--info:#1f5f99;--ok:#1c7a45}}
+      *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,\
+      BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+      .bars{height:4px;background:linear-gradient(90deg,#bfbfbf 0 14.3%,#bfbf00 0 28.6%,#00bfbf 0 42.9%,#00bf00 0 57.2%,\
+      #bf00bf 0 71.5%,#bf0000 0 85.8%,#0000bf 0)}
+      main{width:min(1080px,100% - 32px);margin:0 auto;padding:40px 0 64px}
+      h1{font-size:clamp(28px,5vw,44px);letter-spacing:-.03em;line-height:1.1;margin:0 0 8px}h2{font-size:22px;margin:40px 0 14px}
+      code,.mono{font-family:var(--mono);font-size:.86em;overflow-wrap:anywhere}.muted{color:var(--muted)}a{color:inherit}
+      .status{display:inline-block;padding:4px 12px;border-radius:999px;border:1px solid currentColor;font:600 13px var(--mono)}
+      .FAIL,.ERROR,.error{color:var(--err)}.WARN,.WARNING,.warning{color:var(--warn)}.INFO,.info{color:var(--info)}.OK{color:var(--ok)}
+      .card{background:var(--tile);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0 0 12px}
+      .card p{margin:8px 0 0}.head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.head b{font:600 13px var(--mono)}
+      .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14.5px}
+      td,th{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-top:1px solid var(--line)}th{color:var(--muted);\
+      font-weight:500;border-top:0}
+      footer{margin-top:48px;font-size:14px;color:var(--muted)}@media print{.card{break-inside:avoid}}
+      """;
+
+  @Override
+  public String render(AnalysisReport r) {
+    StringBuilder h = new StringBuilder(16_384);
+    h.append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n")
+        .append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n")
+        .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+        .append("<meta name=\"robots\" content=\"noindex\">\n<title>HLS analysis: ").append(r.status())
+        .append("</title>\n<style>\n").append(CSS).append("</style>\n</head>\n<body>\n<div class=\"bars\"></div>\n<main>\n");
+    h.append("<p><span class=\"status ").append(r.status()).append("\">").append(r.status()).append("</span></p>\n")
+        .append("<h1>HLS analysis</h1>\n<p><code>").append(esc(r.url())).append("</code></p>\n<p class=\"muted\">")
+        .append(esc(TextRenderer.overview(r))).append(' ').append(r.counts().errors()).append(" error(s), ")
+        .append(r.counts().warnings()).append(" warning(s), ").append(r.counts().info()).append(" info.</p>\n");
+
+    if (r.ai() != null) {
+      review(h, r.ai());
+    }
+    h.append("<h2>Findings</h2>\n");
+    if (r.findings().isEmpty()) {
+      h.append("<p class=\"OK\">No problems found.</p>\n");
+    }
+    for (Finding f : r.findings()) {
+      finding(h, f, r.url());
+    }
+    playlists(h, r);
+    if (r.notes() != null && !r.notes().isEmpty()) {
+      h.append("<h2>Notes</h2>\n<ul>\n");
+      r.notes().forEach(n -> h.append("<li>").append(esc(n)).append("</li>\n"));
+      h.append("</ul>\n");
+    }
+    h.append("<footer>HLS AI Analyzer ").append(esc(r.version())).append(", ")
+        .append(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC)
+            .format(r.startedAt()))
+        .append(". <a href=\"https://hls-ai-analyzer.com\">hls-ai-analyzer.com</a></footer>\n</main>\n</body>\n</html>\n");
+    return h.toString();
+  }
+
+  private static void review(StringBuilder h, AiSummary ai) {
+    h.append("<h2>AI review <span class=\"muted mono\">").append(esc(ai.model())).append("</span></h2>\n<p>")
+        .append(esc(ai.summary())).append("</p>\n");
+    for (AiSummary.Issue i : ai.issues()) {
+      h.append("<div class=\"card\"><div class=\"head\"><b class=\"").append(cssClass(i.severity())).append("\">")
+          .append(esc(i.severity())).append("</b><strong>").append(esc(i.title())).append("</strong></div><p>")
+          .append(esc(i.explanation())).append("</p>");
+      if (!i.recommendation().isBlank()) {
+        h.append("<p><strong>Fix:</strong> ").append(esc(i.recommendation())).append("</p>");
+      }
+      h.append("</div>\n");
+    }
+    h.append("<p class=\"muted\">Written by a model from the findings below, which are what counts.</p>\n");
+  }
+
+  private static void finding(StringBuilder h, Finding f, String base) {
+    String where = ReportRenderer.shortSource(f.source(), base) + (f.line() == null ? "" : ":" + f.line());
+    h.append("<div class=\"card\"><div class=\"head\"><b class=\"").append(f.severity()).append("\">").append(f.severity())
+        .append("</b>");
+    String url = CheckCatalog.get().find(f.code()).map(CheckCatalog.Check::url).orElse(null);
+    if (url == null) {
+      h.append("<b>").append(esc(f.code())).append("</b>");
+    } else {
+      h.append("<b><a href=\"").append(esc(url)).append("\">").append(esc(f.code())).append("</a></b>");
+    }
+    h.append("<code class=\"muted\">").append(esc(where)).append("</code></div><p>").append(esc(f.message()));
+    if (f.reference() != null) {
+      h.append(" <span class=\"muted\">").append(esc(f.reference())).append("</span>");
+    }
+    h.append("</p></div>\n");
+  }
+
+  private static void playlists(StringBuilder h, AnalysisReport r) {
+    h.append("<h2>Playlists</h2>\n<div class=\"scroll\"><table>\n<tr><th>Role</th><th>Playlist</th><th>Details</th></tr>\n");
+    for (PlaylistReport p : r.playlists()) {
+      h.append("<tr><td>").append(esc(p.role())).append("</td><td><code>")
+          .append(esc(ReportRenderer.shortSource(p.uri(), r.url()))).append("</code></td><td>")
+          .append(esc(TextRenderer.details(p))).append("</td></tr>\n");
+    }
+    h.append("</table></div>\n");
+  }
+
+  /** The model chooses the severity text, so only known values become a class name. */
+  private static String cssClass(String severity) {
+    String s = severity == null ? "" : severity.toLowerCase(Locale.ROOT);
+    return s.equals("error") || s.equals("warning") ? s : "info";
+  }
+
+  static String esc(String s) {
+    return Sanitize.text(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        .replace("'", "&#39;");
+  }
+}

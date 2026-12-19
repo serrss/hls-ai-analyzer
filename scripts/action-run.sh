@@ -22,7 +22,8 @@ fi
 tmp="${RUNNER_TEMP:-$(mktemp -d)}"
 report_json="$tmp/hls-report.json"
 report_md="$tmp/hls-report.md"
-rm -f "$report_json" "$report_md" # never report a previous run's result
+report_sarif="$tmp/hls-report.sarif"
+rm -f "$report_json" "$report_md" "$report_sarif" # never report a previous run's result
 
 ai_flag=()
 if [ -z "${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}${HLS_AI_PROVIDER:-}" ]; then
@@ -44,7 +45,7 @@ read -r -a extra <<< "${INPUT_ARGS:-}"
 java -jar "${ANALYZER_JAR:?}" ${ai_flag[@]+"${ai_flag[@]}"} ${redact_flag[@]+"${redact_flag[@]}"} -q \
   --segments "${INPUT_SEGMENTS:-1}" \
   --fail-on "${INPUT_FAIL_ON:-error}" \
-  -f markdown -o "$report_md" --json "$report_json" \
+  -f markdown -o "$report_md" --json "$report_json" --sarif "$report_sarif" \
   ${extra[@]+"${extra[@]}"} "$INPUT_URL"
 code=$?
 
@@ -62,6 +63,9 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
     echo "status=$status"
     echo "report=$report_json"
     echo "markdown=$report_md"
+    if [ -f "$report_sarif" ]; then
+      echo "sarif=$report_sarif"
+    fi
   } >> "$GITHUB_OUTPUT"
 fi
 
