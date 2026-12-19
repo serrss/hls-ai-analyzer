@@ -1,0 +1,207 @@
+package ai.hlsanalyzer.security;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** All credentials are made up. */
+class SecretsTest {
+
+  @Nested
+  class Redacted {
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "https://h.example.com/a.m3u8?token=abc | https://h.example.com/a.m3u8?token=REDACTED",
+        "https://h.example.com/a?q=1&TOKEN=abc&b=2#f | https://h.example.com/a?q=1&TOKEN=REDACTED&b=2#f",
+        "https://h.example.com/a?Policy=P_&Signature=S~&Key-Pair-Id=K | "
+            + "https://h.example.com/a?Policy=REDACTED&Signature=REDACTED&Key-Pair-Id=REDACTED",
+        "https://h.example.com/a?X-Amz-Date=1&X-Amz-Signature=ab | "
+            + "https://h.example.com/a?X-Amz-Date=1&X-Amz-Signature=REDACTED",
+        "https://h.example.com/a?sv=1&sig=a%2Bb%3D | https://h.example.com/a?sv=1&sig=REDACTED",
+        "https://h.example.com/a?token=YWJj==&x=1 | https://h.example.com/a?token=REDACTED&x=1",
+        "https://h.example.com/a?hdnts=exp=1~acl=/*~hmac=ab&x=1 | https://h.example.com/a?hdnts=REDACTED&x=1",
+        "https://h.example.com/a?x=1&amp;token=abc | https://h.example.com/a?x=1&amp;token=REDACTED",
+        "seg1.ts?token=abc | seg1.ts?token=REDACTED"})
+    void queryTokens(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "https://h.example.com/hdntl=exp=1~acl=%2f*~hmac=ab/v/a.m3u8 | https://h.example.com/hdntl=REDACTED/v/a.m3u8",
+        "/live/token=abc/a.m3u8?x=1 | /live/token=REDACTED/a.m3u8?x=1",
+        "https://h.example.com/v/sig=abc | https://h.example.com/v/sig=REDACTED"})
+    void pathTokens(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "https://user:pass@h.example.com/a | https://REDACTED@h.example.com/a",
+        "https://onlytoken@h.example.com | https://REDACTED@h.example.com",
+        "http://u:p%40ss@127.0.0.1:8080/a?token=abc | http://REDACTED@127.0.0.1:8080/a?token=REDACTED"})
+    void userInfo(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "https://h.example.com/a?auth_key=1-0-0-ab | https://h.example.com/a?auth_key=REDACTED",
+        "https://h.example.com/a?md5=ab&expires=1 | https://h.example.com/a?md5=REDACTED&expires=1",
+        "https://h.example.com/a?wsSecret=ab&wsTime=1 | https://h.example.com/a?wsSecret=REDACTED&wsTime=1",
+        "https://h.example.com/bcdn_token=ab/a.m3u8 | https://h.example.com/bcdn_token=REDACTED/a.m3u8",
+        "https://h.example.com/a?verify=1-ab | https://h.example.com/a?verify=REDACTED"})
+    void namesUsedByOtherCdns(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "https://h.example.com/a#access_token=ab&x=1 | https://h.example.com/a#access_token=REDACTED&x=1",
+        "https://h.example.com/a?token=ab;cd;x=1 | https://h.example.com/a?token=REDACTED;x=1",
+        "//user:pass@h.example.com/a | //REDACTED@h.example.com/a",
+        "https://user:p@ss@h.example.com/a | https://REDACTED@h.example.com/a",
+        "https://h.example.com/p?url=https%3A%2F%2Fo.example.com%2Fa%3Ftoken%3Dab%26x%3D1 | "
+            + "https://h.example.com/p?url=https%3A%2F%2Fo.example.com%2Fa%3Ftoken%3DREDACTED%26x%3D1"})
+    void unusualPlaces(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    @Test
+    void variablesDefinedInThePlaylist() {
+      assertEquals("#EXT-X-DEFINE:NAME=\"token\",VALUE=\"REDACTED\"",
+          Secrets.redact("#EXT-X-DEFINE:NAME=\"token\",VALUE=\"abc\""));
+      assertEquals("#EXT-X-DEFINE:VALUE=\"REDACTED\",NAME=\"token\"",
+          Secrets.redact("#EXT-X-DEFINE:VALUE=\"abc\",NAME=\"token\""));
+      String harmless = "#EXT-X-DEFINE:NAME=\"quality\",VALUE=\"hd\"";
+      assertEquals(harmless, Secrets.redact(harmless));
+    }
+
+    @Test
+    void everyUrlInTheText() {
+      assertEquals("GET https://a.example.com/x?sig=REDACTED then http://REDACTED@b.example.com/y?token=REDACTED\n"
+              + "<https://c.example.com/hdntl=REDACTED/z> \"https://d.example.com/?jwt=REDACTED\"",
+          Secrets.redact("GET https://a.example.com/x?sig=one then http://u:p@b.example.com/y?token=two\n"
+              + "<https://c.example.com/hdntl=three/z> \"https://d.example.com/?jwt=four\""));
+    }
+
+    @Test
+    void twiceIsTheSameAsOnce() {
+      String once = Secrets.redact("https://u:p@h.example.com/hdntl=a/b?token=c&x=1");
+      assertEquals(once, Secrets.redact(once));
+    }
+  }
+
+  /** Each input is valid per RFC 3986, and part or all of the credential survives. */
+  @Nested
+  class KnownLeaks {
+
+    /** APP BUG: Akamai's usual ACL is {@code /*}; the path pattern stops at its slash and leaves the HMAC. */
+    @Test
+    void akamaiPathTokenWithASlashInItsAcl() {
+      String out = Secrets.redact("https://h.example.com/hdntl=exp=1700000000~acl=/*~data=hdntl~hmac=canary/v/a.m3u8");
+      assertFalse(out.contains("canary"), out);
+      assertTrue(out.endsWith("/v/a.m3u8"), out);
+    }
+
+    /** APP BUG: a comma ends the value, so the rest of the token is kept. */
+    @Test
+    void commaInsideAQueryToken() {
+      String out = Secrets.redact("https://h.example.com/a.m3u8?token=abc,canary&x=1");
+      assertFalse(out.contains("canary"), out);
+    }
+
+    /** APP BUG: an apostrophe is legal in user info but makes the pattern miss the whole password. */
+    @Test
+    void apostropheInAPassword() {
+      String out = Secrets.redact("https://user:canary's@h.example.com/a.m3u8");
+      assertFalse(out.contains("canary"), out);
+    }
+
+    /** APP BUG: a playlist line can be a relative URI whose first path segment is the token. */
+    @Test
+    void relativeUriStartingWithAPathToken() {
+      String out = Secrets.redact("#EXTM3U\nhdntl=exp=1~acl=%2f*~hmac=canary/v/a.m3u8\n");
+      assertFalse(out.contains("canary"), out);
+    }
+  }
+
+  /** Playlists are untrusted: a line made to be slow must not hang or crash the analyzer. */
+  @Nested
+  class HostileInput {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"hdnts=", "/hdntl=a~", "hdnts=a=b~", "/hdnts=x=1~hdnts=x=1~", "?token=", ";", "a;", "&sig=x;",
+        "%3Ftoken%3D", "%3Ftoken%3Da", "//", "//a", "//a:b", "https://u:p", "VALUE=\"", "VALUE=\"a\",NAME=\"", "=", "~hmac=",
+        "/token=a", "\"token=a"})
+    void longLinesAreHandledInLinearTime(String piece) {
+      for (String start : new String[] {"", "?token=", "/hdntl=exp=1~", "%3Ftoken%3D", "https://"}) {
+        String line = start + piece.repeat(1_000_000 / piece.length());
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+            () -> Secrets.redact(line), start);
+      }
+    }
+
+    @Test
+    void longTokensAreHiddenCompletely() {
+      String token = "a;b".repeat(100_000);
+      assertEquals("https://h.example.com/a?token=REDACTED&x=1",
+          Secrets.redact("https://h.example.com/a?token=" + token + "&x=1"));
+    }
+  }
+
+  @Nested
+  class Unchanged {
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    void nullAndEmpty(String text) {
+      if (text == null) {
+        assertNull(Secrets.redact(null));
+      } else {
+        assertEquals("", Secrets.redact(text));
+      }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "plain text, 100% = fine", "mail me@example.com", "a=b&c=d", "$1 \\2 a=$0",
+        "https://h.example.com/a.m3u8?quality=hd&start=10&monkey=1&tokens=3&design=x",
+        "https://h.example.com/a?x=$1\\2", "https://h.example.com/a?token=&x=1", "https://h.example.com/a?token",
+        "https://h.example.com/token/key/a.m3u8", "https://h.example.com/quality=hd/a.m3u8",
+        "https://h.example.com/@channel/a.m3u8", "https://h.example.com/a?contact=me@example.com",
+        "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:6.0,Title, key=value\nseg-1.ts\n",
+        "#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1\"",
+        "#EXT-X-KEY:METHOD=AES-128,URI=\"https://example.com/k\",IV=0x0123,KEYFORMAT=\"identity\"",
+        "#EXT-X-BYTERANGE:100@200", "#EXT-X-MAP:URI=\"init.mp4\",BYTERANGE=\"616@0\""})
+    void harmlessText(String text) {
+      assertEquals(text, Secrets.redact(text));
+    }
+
+    @Test
+    void onlyTheTokenValueInAKeyTagChanges() {
+      assertEquals("#EXT-X-KEY:METHOD=AES-128,URI=\"https://example.com/k?token=REDACTED\",IV=0x1",
+          Secrets.redact("#EXT-X-KEY:METHOD=AES-128,URI=\"https://example.com/k?token=abc\",IV=0x1"));
+    }
+  }
+
+  @Test
+  void isCredential() {
+    for (String name : new String[] {"token", "Token", "X-Amz-Signature", "hdnts", "SIG"}) {
+      assertTrue(Secrets.isCredential(name), name);
+    }
+    // "key" and "session" are hidden but not reported: they are often harmless.
+    for (String name : new String[] {null, "", "quality", "key", "session", "tokens"}) {
+      assertFalse(Secrets.isCredential(name), name);
+    }
+  }
+}

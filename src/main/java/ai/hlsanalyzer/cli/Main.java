@@ -4,10 +4,11 @@ import ai.hlsanalyzer.Version;
 import ai.hlsanalyzer.ai.AiException;
 import ai.hlsanalyzer.ai.AiExplainer;
 import ai.hlsanalyzer.ai.AiSummary;
-import ai.hlsanalyzer.ai.OpenAiExplainer;
+import ai.hlsanalyzer.ai.Explainers;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Analyzer;
+import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.HttpFetcher;
@@ -47,8 +48,8 @@ import picocli.CommandLine.Parameters;
         "Checks an HLS stream against RFC 8216 and explains the problems in plain language.",
         "",
         "Validates the playlist and, for a master playlist, every variant, rendition and I-frame playlist; "
-            + "downloads and probes segments with ffprobe; then (optionally) asks an OpenAI model to "
-            + "prioritize and explain the findings.",
+            + "downloads and probes segments with ffprobe; then (optionally) asks an AI model (OpenAI, "
+            + "Claude, Gemini or a local one) to prioritize and explain the findings.",
         ""},
     exitCodeListHeading = "%nExit codes:%n",
     exitCodeList = {
@@ -59,10 +60,13 @@ import picocli.CommandLine.Parameters;
         "4:Unexpected error"},
     footerHeading = "%nEnvironment:%n",
     footer = {
-        "  OPENAI_API_KEY     API key for the AI review (or openai.api.key via --config)",
+        "  OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY",
+        "                     API key for the AI review; the first one set picks the provider",
+        "  HLS_AI_PROVIDER    openai, anthropic, gemini or ollama, like --ai-provider",
+        "  <PROVIDER>_MODEL   model, like --model (e.g. ANTHROPIC_MODEL)",
+        "  <PROVIDER>_BASE_URL",
+        "                     API base URL, for gateways and OpenAI-compatible servers",
         "  OPENAI_PROJECT_ID  optional OpenAI project id",
-        "  OPENAI_MODEL       model for the AI review (default " + Settings.DEFAULT_MODEL + ")",
-        "  OPENAI_BASE_URL    API base URL (default " + Settings.DEFAULT_BASE_URL + ")",
         "  NO_COLOR           disable colored output"})
 public final class Main implements Callable<Integer> {
 
@@ -89,7 +93,12 @@ public final class Main implements Callable<Integer> {
   @Option(names = "--no-ai", description = "Skip the AI review; run deterministic checks only.")
   boolean noAi;
 
-  @Option(names = "--model", paramLabel = "MODEL", description = "OpenAI model for the AI review.")
+  @Option(names = "--ai-provider", paramLabel = "NAME",
+      description = "Who does the AI review: openai, anthropic (Claude), gemini or ollama (local). "
+          + "Default: the first with an API key.")
+  String aiProvider;
+
+  @Option(names = "--model", paramLabel = "MODEL", description = "Model for the AI review.")
   String model;
 
   @Option(names = "--variants", defaultValue = "all", paramLabel = "MODE",
@@ -123,7 +132,7 @@ public final class Main implements Callable<Integer> {
       description = "Network timeout per request (default: ${DEFAULT-VALUE}).")
   int timeoutSeconds;
 
-  @Option(names = "--config", paramLabel = "FILE", description = "Properties file with openai.* settings.")
+  @Option(names = "--config", paramLabel = "FILE", description = "Properties file with AI settings.")
   Path config;
 
   @Option(names = "--ffprobe", defaultValue = "ffprobe", paramLabel = "PATH",
@@ -178,9 +187,9 @@ public final class Main implements Callable<Integer> {
       return EXIT_USAGE;
     }
 
-    Settings settings;
+    Settings settings = null;
     try {
-      settings = Settings.resolve(env, config, model);
+      settings = noAi ? null : Settings.resolve(env, config, aiProvider, model);
     } catch (IOException e) {
       err.println("hls-analyzer: cannot read config file " + config + ": " + e.getMessage());
       return EXIT_USAGE;
@@ -245,13 +254,17 @@ public final class Main implements Callable<Integer> {
     return report.hasAtLeast(failOn) ? EXIT_FINDINGS : EXIT_OK;
   }
 
+  /** Reasoning models think before they answer, and local models can be slow. */
+  private static final Duration AI_TIMEOUT = Duration.ofMinutes(3);
+
   private AnalysisReport addAiReview(AnalysisReport report, Settings settings, Duration timeout, PrintWriter err) {
     List<String> notes = new ArrayList<>(report.notes());
-    if (!settings.hasApiKey()) {
-      notes.add("AI review skipped: set OPENAI_API_KEY (or openai.api.key in a --config file), or pass --no-ai.");
+    if (!settings.ready()) {
+      notes.add("AI review skipped: set " + (settings.provider() == AiProvider.OPENAI
+          ? "OPENAI_API_KEY, ANTHROPIC_API_KEY or GEMINI_API_KEY" : settings.provider().env("API_KEY")) + " (or use a --config file), or pass --no-ai.");
       return report.withAi(null, List.copyOf(notes));
     }
-    AiExplainer explainer = new OpenAiExplainer(settings, Duration.ofSeconds(Math.max(60, timeout.toSeconds())));
+    AiExplainer explainer = Explainers.create(settings, AI_TIMEOUT.compareTo(timeout) > 0 ? AI_TIMEOUT : timeout);
     if (!quiet) {
       err.println("· Asking " + explainer.model() + " to review the findings");
     }

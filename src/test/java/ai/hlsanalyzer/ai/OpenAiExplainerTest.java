@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.probe.ProbeResult;
 import ai.hlsanalyzer.probe.SegmentReport;
@@ -63,7 +64,7 @@ class OpenAiExplainerTest {
   }
 
   private Settings settings(String project) {
-    return new Settings(KEY, project, "test-model", URI.create(server.base()), "test");
+    return new Settings(AiProvider.OPENAI, KEY, project, "test-model", URI.create(server.base()), "test");
   }
 
   private OpenAiExplainer explainer() {
@@ -103,9 +104,9 @@ class OpenAiExplainerTest {
       JsonNode b = body(0);
       assertEquals("test-model", b.path("model").asText());
       assertEquals("system", b.path("messages").get(0).path("role").asText());
-      assertEquals(OpenAiExplainer.SYSTEM_PROMPT, b.path("messages").get(0).path("content").asText());
+      assertEquals(ReviewPrompt.SYSTEM, b.path("messages").get(0).path("content").asText());
       assertEquals("user", b.path("messages").get(1).path("role").asText());
-      assertEquals(OpenAiExplainer.buildUserContent(report()), b.path("messages").get(1).path("content").asText());
+      assertEquals(ReviewPrompt.userContent(report()), b.path("messages").get(1).path("content").asText());
       JsonNode format = b.path("response_format");
       assertEquals("json_schema", format.path("type").asText());
       assertEquals("hls_stream_review", format.path("json_schema").path("name").asText());
@@ -155,7 +156,7 @@ class OpenAiExplainerTest {
       assertEquals("json_object", retry.path("response_format").path("type").asText());
       assertTrue(retry.path("response_format").path("json_schema").isMissingNode());
       String system = retry.path("messages").get(0).path("content").asText();
-      assertTrue(system.startsWith(OpenAiExplainer.SYSTEM_PROMPT), system);
+      assertTrue(system.startsWith(ReviewPrompt.SYSTEM), system);
       assertTrue(system.contains("Respond with a JSON object"), system);
     }
 
@@ -165,6 +166,15 @@ class OpenAiExplainerTest {
           TestServer.text(400, "application/json", "{\"error\":{\"message\":\"json_schema unsupported\"}}"),
           TestServer.text(200, "application/json", completion(REVIEW))));
       explainer().explain(report());
+      assertEquals(2, server.requests(PATH).size());
+    }
+
+    @Test
+    void errorGivenAsAStringAlsoTriggersFallback() throws Exception {
+      server.route(PATH, TestServer.sequence(
+          TestServer.text(400, "application/json", "{\"error\":\"response_format.type must be json_object\"}"),
+          TestServer.text(200, "application/json", completion(REVIEW))));
+      assertEquals("FAIL", explainer().explain(report()).status());
       assertEquals(2, server.requests(PATH).size());
     }
 
@@ -228,6 +238,15 @@ class OpenAiExplainerTest {
           assertThrows(AiException.class, () -> explainer().explain(report())).getMessage());
     }
 
+    /** APP BUG: finish_reason isn't checked, so a truncated answer is reported as bad JSON from the model. */
+    @Test
+    void truncated() {
+      server.route(PATH, TestServer.text(200, "application/json",
+          "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"{\\\"status\\\":\"}}]}"));
+      assertEquals("OpenAI cut the answer off at its length limit",
+          assertThrows(AiException.class, () -> explainer().explain(report())).getMessage());
+    }
+
     @Test
     void missingOrBlankContent() {
       server.route(PATH, TestServer.sequence(
@@ -261,21 +280,17 @@ class OpenAiExplainerTest {
       try (java.net.ServerSocket s = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
         port = s.getLocalPort();
       }
-      Settings dead = new Settings(KEY, null, "m", URI.create("http://127.0.0.1:" + port), "test");
+      Settings dead = new Settings(AiProvider.OPENAI, KEY, null, "m", URI.create("http://127.0.0.1:" + port), "test");
       AiException e = assertThrows(AiException.class,
           () -> new OpenAiExplainer(dead, Duration.ofSeconds(2)).explain(report()));
       assertTrue(e.getMessage().startsWith("OpenAI request failed"), e.getMessage());
     }
 
-    /**
-     * APP BUG (low): the request goes to {@code baseUrl.resolve("/v1/chat/completions")}, which
-     * drops any path in the base URL. A proxy base such as {@code https://gateway.example.com/openai}
-     * gets {@code /v1/chat/completions} instead of {@code /openai/v1/chat/completions}.
-     */
+    /** Gateways are often mounted under a path. */
     @Test
     void baseUrlPathPrefixIsKept() throws Exception {
       server.route("/proxy" + PATH, TestServer.text(200, "application/json", completion(REVIEW)));
-      Settings proxied = new Settings(KEY, null, "m", URI.create(server.base() + "/proxy"), "test");
+      Settings proxied = new Settings(AiProvider.OPENAI, KEY, null, "m", URI.create(server.base() + "/proxy"), "test");
       new OpenAiExplainer(proxied, Duration.ofSeconds(5)).explain(report());
       assertEquals(1, server.requests("/proxy" + PATH).size());
     }
@@ -286,18 +301,18 @@ class OpenAiExplainerTest {
 
     @Test
     void parseSummaryFillsDefaults() throws Exception {
-      AiSummary s = OpenAiExplainer.parseSummary("{\"issues\":[{}]}", "m", null);
+      AiSummary s = ReviewPrompt.parse("{\"issues\":[{}]}", "m", null);
       assertEquals("WARN", s.status());
       assertEquals("", s.summary());
       assertEquals(List.of(new AiSummary.Issue("info", "", "", "")), s.issues());
       assertEquals("m", s.model());
       assertNull(s.totalTokens());
-      assertTrue(OpenAiExplainer.parseSummary("[]", "m", 1).issues().isEmpty());
+      assertTrue(ReviewPrompt.parse("[]", "m", 1).issues().isEmpty());
     }
 
     @Test
     void parseSummaryRejectsInvalidJson() {
-      assertThrows(AiException.class, () -> OpenAiExplainer.parseSummary("{\"status\":", "m", null));
+      assertThrows(AiException.class, () -> ReviewPrompt.parse("{\"status\":", "m", null));
     }
 
     @Test
@@ -311,7 +326,7 @@ class OpenAiExplainerTest {
           new Finding(Severity.ERROR, "A", "with line", "src", 3, "RFC 8216 §4"),
           new Finding(Severity.INFO, "B", "bare", null, null, null)),
           List.of(Reports.master(), withSegments), null, List.of());
-      JsonNode c = JSON.readTree(OpenAiExplainer.buildUserContent(r));
+      JsonNode c = JSON.readTree(ReviewPrompt.userContent(r));
       assertEquals(Reports.URL, c.path("url").asText());
       assertEquals("master", c.path("playlistType").asText());
       assertEquals(1, c.path("counts").path("errors").asInt());
@@ -335,7 +350,7 @@ class OpenAiExplainerTest {
       for (int i = 0; i < 95; i++) {
         many.add(new Finding(Severity.WARNING, "W" + i, "m", "s", i + 1, null));
       }
-      JsonNode c = JSON.readTree(OpenAiExplainer.buildUserContent(
+      JsonNode c = JSON.readTree(ReviewPrompt.userContent(
           Reports.report(many, List.of(Reports.master()), null, List.of())));
       assertEquals(80, c.path("findings").size());
       assertEquals(15, c.path("findingsOmitted").asInt());
@@ -343,7 +358,7 @@ class OpenAiExplainerTest {
 
     @Test
     void apiKeyIsNeverPartOfThePrompt() {
-      assertFalse(OpenAiExplainer.buildUserContent(report()).contains(KEY));
+      assertFalse(ReviewPrompt.userContent(report()).contains(KEY));
     }
   }
 }

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.TestServer;
@@ -56,12 +57,14 @@ class MainTest {
   }
 
   /**
-   * A fake environment: never the real one. The base URL points at a closed loopback port unless a
-   * test overrides it, so nothing can ever reach a real API.
+   * A fake environment: never the real one. The base URLs point at a closed loopback port unless a
+   * test overrides them, so nothing can ever reach a real API (or an Ollama running on this machine).
    */
   private Map<String, String> env(String... pairs) {
     Map<String, String> env = new HashMap<>();
-    env.put("OPENAI_BASE_URL", "http://127.0.0.1:9");
+    for (AiProvider p : AiProvider.values()) {
+      env.put(p.env("BASE_URL"), "http://127.0.0.1:9");
+    }
     for (int i = 0; i < pairs.length; i += 2) {
       env.put(pairs[i], pairs[i + 1]);
     }
@@ -113,7 +116,8 @@ class MainTest {
       Run r = run(env(), "--help");
       assertEquals(0, r.code());
       for (String s : List.of("Usage: hls-analyzer", "--format", "--sample", "--jobs", "--json", "--watch",
-          "--fail-on", "Exit codes:", "OPENAI_API_KEY")) {
+          "--fail-on", "Exit codes:", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "--ai-provider",
+          "HLS_AI_PROVIDER")) {
         assertTrue(r.out().contains(s), s + " missing from help");
       }
     }
@@ -188,7 +192,8 @@ class MainTest {
       StringWriter err = new StringWriter();
       cl.setErr(new PrintWriter(err, true));
       cl.setOut(new PrintWriter(new StringWriter(), true));
-      assertEquals(4, cl.execute("--no-ai", fixture("media/valid-media.m3u8")));
+      // The environment is only read for the AI review, so this must run without --no-ai.
+      assertEquals(4, cl.execute(fixture("media/valid-media.m3u8")));
       assertTrue(err.toString().contains("unexpected error"), err.toString());
     }
   }
@@ -441,6 +446,103 @@ class MainTest {
       assertEquals(0, r.code());
       assertTrue(server.requests().isEmpty());
       assertFalse(r.out().contains("AI review"), r.out());
+    }
+  }
+
+  // ------------------------------------------------------------------ AI providers
+
+  @Nested
+  class AiProviders {
+
+    private static final String ANSWER = "{\\\"status\\\":\\\"OK\\\",\\\"summary\\\":\\\"Fine.\\\",\\\"issues\\\":[]}";
+    private static final String CLAUDE = "/v1/messages";
+    private static final String OLLAMA = "/api/chat";
+
+    @BeforeEach
+    void routes() {
+      server.route(CLAUDE, TestServer.text(200, "application/json",
+          "{\"stop_reason\":\"end_turn\",\"content\":[{\"type\":\"text\",\"text\":\"" + ANSWER + "\"}]}"));
+      server.route(OLLAMA, TestServer.text(200, "application/json", "{\"message\":{\"content\":\"" + ANSWER + "\"}}"));
+    }
+
+    private Run review(Map<String, String> env, String... args) {
+      List<String> all = new ArrayList<>(List.of("--segments", "0", "--ffprobe", work.resolve("x").toString()));
+      all.addAll(List.of(args));
+      all.add(fixture("media/valid-media.m3u8"));
+      return run(env, all.toArray(String[]::new));
+    }
+
+    @Test
+    void theKeyPicksTheProvider() {
+      Run r = review(env("ANTHROPIC_API_KEY", KEY, "ANTHROPIC_BASE_URL", server.base()));
+      assertEquals(0, r.code(), r.err());
+      assertTrue(r.out().contains("AI review (" + AiProvider.ANTHROPIC.defaultModel() + "): OK"), r.out());
+      assertEquals(KEY, server.requests(CLAUDE).get(0).header("x-api-key"));
+    }
+
+    @Test
+    void theOptionBeatsTheEnvironment() {
+      Run r = review(env("HLS_AI_PROVIDER", "openai", "OPENAI_API_KEY", "other-key", "ANTHROPIC_API_KEY", KEY,
+          "ANTHROPIC_BASE_URL", server.base()), "--ai-provider", "Claude", "--model", "m");
+      assertTrue(r.out().contains("AI review (m): OK"), r.out());
+      assertEquals(1, server.requests().size());
+    }
+
+    @Test
+    void ollamaRunsWithoutAKey() {
+      Run r = review(env("HLS_AI_PROVIDER", "ollama", "OLLAMA_MODEL", "qwen-test", "OLLAMA_BASE_URL", server.base()));
+      assertEquals(0, r.code(), r.err());
+      assertTrue(r.out().contains("AI review (qwen-test): OK"), r.out());
+      assertTrue(r.err().contains("· Asking qwen-test to review the findings"), r.err());
+    }
+
+    @Test
+    void skipNoteNamesTheKeysThatWouldHelp() {
+      assertTrue(review(env()).out().contains("AI review skipped: set OPENAI_API_KEY, ANTHROPIC_API_KEY or "
+          + "GEMINI_API_KEY (or use a --config file), or pass --no-ai."));
+      Run gemini = review(env("OPENAI_API_KEY", KEY), "--ai-provider", "gemini");
+      assertTrue(gemini.out().contains("AI review skipped: set GEMINI_API_KEY (or use"), gemini.out());
+      assertEquals(0, gemini.code());
+    }
+
+    @Test
+    void invalidProviderSettingsAreUsageErrors() {
+      Run unknown = review(env(), "--ai-provider", "gpt");
+      assertEquals(2, unknown.code());
+      assertTrue(unknown.err().contains("unknown AI provider 'gpt' (use openai, anthropic, gemini, ollama)"),
+          unknown.err());
+      Run noModel = review(env(), "--ai-provider", "ollama");
+      assertEquals(2, noModel.code());
+      assertTrue(noModel.err().contains("Ollama needs a model"), noModel.err());
+    }
+
+    /** APP BUG: the AI settings are checked even though --no-ai means they won't be used. */
+    @Test
+    void noAiDoesNotNeedValidAiSettings() {
+      Run r = review(env("HLS_AI_PROVIDER", "ollama"), "--no-ai");
+      assertEquals(0, r.code(), r.err());
+    }
+
+    /** APP BUG: the key is printed, and the whole report is lost with exit code 4. */
+    @Test
+    void malformedKeyIsANoteAndIsNotPrinted() {
+      Run r = review(env("ANTHROPIC_API_KEY", "\u201c" + KEY + "\u201d", "ANTHROPIC_BASE_URL", server.base()));
+      assertFalse((r.out() + r.err()).contains(KEY), r.out() + r.err());
+      assertTrue(r.out().contains("note: AI review failed"), r.out());
+      assertEquals(0, r.code());
+    }
+
+    @Test
+    void tokenInTheInputUrlIsUsedButNotSentToTheAi() {
+      server.playlist("/live/media.m3u8", lines("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2",
+          "#EXTINF:9.0,", "seg0.ts?sig=canary-2", "#EXT-X-ENDLIST"));
+      Run r = run(env("ANTHROPIC_API_KEY", KEY, "ANTHROPIC_BASE_URL", server.base()), "-q", "--segments", "0",
+          server.uri("/live/media.m3u8").toString() + "?token=canary-1");
+      assertTrue(r.out().contains("AI review ("), r.out() + r.err());
+      assertEquals("token=canary-1", server.requests("/live/media.m3u8").get(0).query());
+      String prompt = server.requests(CLAUDE).get(0).body();
+      assertFalse(prompt.contains("canary"), prompt);
+      assertTrue(prompt.contains("EXTINF_EXCEEDS_TARGET") && prompt.contains("seg0.ts?sig=REDACTED"), prompt);
     }
   }
 

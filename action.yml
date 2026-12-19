@@ -18,7 +18,16 @@ inputs:
     description: Extra command-line arguments, e.g. "--variants first --sample spread".
     default: ''
   openai-api-key:
-    description: Optional OpenAI API key for the AI review. Leave empty for deterministic checks only.
+    description: Optional OpenAI API key for the AI review. Without any key, only the deterministic checks run.
+    default: ''
+  anthropic-api-key:
+    description: Optional Anthropic API key, to have Claude do the AI review.
+    default: ''
+  gemini-api-key:
+    description: Optional Gemini API key for the AI review.
+    default: ''
+  ai-provider:
+    description: openai, anthropic, gemini or ollama. By default the first with a key.
     default: ''
   summary:
     description: Append the Markdown report to the job summary.
@@ -70,5 +79,8 @@ runs:
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_SUMMARY: ${{ inputs.summary }}
         OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+        HLS_AI_PROVIDER: ${{ inputs.ai-provider }}
       run: |
         ANALYZER_JAR="$GITHUB_ACTION_PATH/target/hls-analyzer.jar" bash "$GITHUB_ACTION_PATH/scripts/action-run.sh"
