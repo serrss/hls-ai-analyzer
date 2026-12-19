@@ -20,6 +20,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 - **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, WebVTT headers and `X-TIMESTAMP-MAP` (§3.5). **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Live streams** (`--watch`): segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls.
+- **Security**: content and keys delivered over plain `http` or redirected to it, decryption keys anyone can download or that caches may keep, expired tokens the CDN still accepts, signed URLs that live too long, secrets and internal hosts in playlists, `file:` and `concat:` URIs, variants left unencrypted, TLS certificates about to expire. The checks are passive: they only look at what the analysis fetches anyway.
 
 Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the RFC section. See [docs/CHECKS.md](docs/CHECKS.md) for the full list.
 
@@ -93,6 +94,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | `-f, --format text\|json\|markdown` | Output format (default `text`). |
 | `-o, --output FILE` | Write the report to a file instead of stdout. |
 | `--json FILE` | Also write the full JSON report to a file, whatever `--format` is. |
+| `--redact` | Replace tokens, signatures and passwords in URLs with `REDACTED` in every report. |
 | `--no-ai` | Skip the AI review; deterministic checks only. |
 | `--ai-provider NAME` | Who does the AI review: `openai`, `anthropic` (Claude), `gemini` or `ollama` (local). Default: the first with an API key. |
 | `--model MODEL` | Model for the AI review (defaults [below](#configuration)). |
@@ -215,7 +217,7 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | `analysis` | Orchestrates a run across all playlists; the report model |
 | `watch` | Live playlist monitoring |
 | `ai` | AI review with structured output: one prompt, a client per provider |
-| `security` | Recognizing and hiding credentials in URLs |
+| `security` | Passive security checks; recognizing and hiding credentials in URLs |
 | `report` | Text, JSON and Markdown output |
 | `cli` | Command line |
 

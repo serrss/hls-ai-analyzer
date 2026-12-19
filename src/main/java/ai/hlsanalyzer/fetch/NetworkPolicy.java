@@ -5,6 +5,8 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -85,6 +87,29 @@ public final class NetworkPolicy {
           + "link-local address, and the input playlist is public", null, null);
     }
   }
+
+  /**
+   * True when {@code host} is clearly not on the public internet, judged by the name or literal
+   * address alone. Never resolves names, so it can be used on every URI of a playlist.
+   */
+  public static boolean isInternalHost(String host) {
+    if (host == null || host.isEmpty()) {
+      return false;
+    }
+    String h = host.toLowerCase(Locale.ROOT).replace("[", "").replace("]", "");
+    if (h.matches("[0-9.]+") || h.contains(":")) {
+      try {
+        return isPrivate(InetAddress.getByName(h)); // a literal address: no lookup
+      } catch (UnknownHostException e) {
+        return false;
+      }
+    }
+    return !h.contains(".") || INTERNAL_SUFFIXES.stream().anyMatch(h::endsWith);
+  }
+
+  /** Names that never resolve on the public internet (RFC 6761, RFC 6762, RFC 8375, ICANN's .internal). */
+  private static final List<String> INTERNAL_SUFFIXES =
+      List.of(".localhost", ".local", ".internal", ".home.arpa", ".lan", ".intranet", ".corp");
 
   static boolean isPrivate(InetAddress a) {
     if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isSiteLocalAddress()

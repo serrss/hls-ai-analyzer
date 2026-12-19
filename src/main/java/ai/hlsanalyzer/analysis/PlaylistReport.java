@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.analysis;
 
 import ai.hlsanalyzer.probe.SegmentReport;
+import ai.hlsanalyzer.security.Secrets;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
@@ -24,5 +25,13 @@ public record PlaylistReport(String role, String uri, String label, String type,
                         Integer variantCount, Integer renditionCount, List<SegmentReport> segments, String error) {
     this(role, uri, label, type, version, targetDuration, segmentCount, totalDuration, live, playlistType,
         variantCount, renditionCount, segments, error, null);
+  }
+
+  /** The same report with the credentials in its URLs hidden. */
+  PlaylistReport redacted() {
+    return new PlaylistReport(role, Secrets.redact(uri), Secrets.redact(label), type, version, targetDuration,
+        segmentCount, totalDuration, live, playlistType, variantCount, renditionCount,
+        segments == null ? null : segments.stream().map(SegmentReport::redacted).toList(), Secrets.redact(error),
+        partTarget);
   }
 }

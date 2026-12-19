@@ -11,7 +11,15 @@ import java.net.http.HttpTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.security.cert.X509Certificate;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import javax.net.ssl.SSLPeerUnverifiedException;
+import javax.net.ssl.SSLSession;
 
 /** {@link Fetcher} over {@link HttpClient} (http/https) and the file system (file:). */
 public final class HttpFetcher implements Fetcher {
@@ -98,7 +106,8 @@ public final class HttpFetcher implements Fetcher {
           body = readUpTo(in, maxBytes, truncated);
         }
         String contentType = resp.headers().firstValue("Content-Type").orElse(null);
-        return new Response(uri, current, status, body, contentType, elapsedMs(start), truncated[0]);
+        return new Response(uri, current, status, body, contentType, elapsedMs(start), truncated[0], headers(resp),
+            certificateExpires(resp));
       }
     } catch (IllegalArgumentException e) {
       throw new FetchException(uri, "invalid URI: " + e.getMessage(), null, e);
@@ -110,6 +119,22 @@ public final class HttpFetcher implements Fetcher {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new FetchException(uri, "interrupted", null, e);
+    }
+  }
+
+  private static Map<String, List<String>> headers(HttpResponse<?> resp) {
+    Map<String, List<String>> out = new HashMap<>();
+    resp.headers().map().forEach((name, values) -> out.put(name.toLowerCase(Locale.ROOT), List.copyOf(values)));
+    return Map.copyOf(out);
+  }
+
+  private static Instant certificateExpires(HttpResponse<?> resp) {
+    try {
+      SSLSession session = resp.sslSession().orElse(null);
+      return session != null && session.getPeerCertificates()[0] instanceof X509Certificate cert
+          ? cert.getNotAfter().toInstant() : null;
+    } catch (SSLPeerUnverifiedException e) {
+      return null;
     }
   }
 

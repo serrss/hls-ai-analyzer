@@ -6,6 +6,7 @@
 #   INPUT_FAIL_ON    error | warning | info
 #   INPUT_SEGMENTS   segments to probe per media playlist
 #   INPUT_ARGS       extra command-line arguments (word-split on purpose)
+#   INPUT_REDACT     "false" to keep tokens in URLs readable in the reports
 #   INPUT_SUMMARY    "true" to append the Markdown report to the job summary
 #   OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY
 #                    optional; without any of them the AI review is skipped
@@ -31,11 +32,16 @@ if [ -z "${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}${HLS_AI_PR
   esac
 fi
 
+redact_flag=(--redact)
+if [ "${INPUT_REDACT:-true}" = "false" ]; then
+  redact_flag=()
+fi
+
 # Split INPUT_ARGS into words without glob expansion.
 read -r -a extra <<< "${INPUT_ARGS:-}"
 
 # ${arr[@]+"${arr[@]}"} keeps empty arrays from tripping `set -u` on older bash.
-java -jar "${ANALYZER_JAR:?}" ${ai_flag[@]+"${ai_flag[@]}"} -q \
+java -jar "${ANALYZER_JAR:?}" ${ai_flag[@]+"${ai_flag[@]}"} ${redact_flag[@]+"${redact_flag[@]}"} -q \
   --segments "${INPUT_SEGMENTS:-1}" \
   --fail-on "${INPUT_FAIL_ON:-error}" \
   -f markdown -o "$report_md" --json "$report_json" \

@@ -17,6 +17,7 @@ import ai.hlsanalyzer.probe.Ffprobe;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
+import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.LiveWatcher;
 import java.io.IOException;
@@ -89,6 +90,10 @@ public final class Main implements Callable<Integer> {
   @Option(names = "--json", paramLabel = "FILE",
       description = "Also write the full JSON report to FILE (whatever --format is).")
   Path jsonOutput;
+
+  @Option(names = "--redact",
+      description = "Replace tokens, signatures and passwords in URLs with REDACTED in every report.")
+  boolean redact;
 
   @Option(names = "--no-ai", description = "Skip the AI review; run deterministic checks only.")
   boolean noAi;
@@ -206,7 +211,7 @@ public final class Main implements Callable<Integer> {
         NetworkPolicy.forInput(uri));
     Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
     boolean probe = segments > 0 && ffprobe.available();
-    Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(s));
+    Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
     Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample),
         new AnalysisOptions(variants, segments, jobs), progress);
 
@@ -214,8 +219,7 @@ public final class Main implements Callable<Integer> {
     try {
       report = analyzer.analyze(uri);
     } catch (FetchException e) {
-      err.println("hls-analyzer: could not fetch " + Sanitize.text(String.valueOf(e.uri())) + ": "
-          + Sanitize.text(e.getMessage()));
+      err.println("hls-analyzer: could not fetch " + Sanitize.text(clean(e.uri() + ": " + e.getMessage())));
       return EXIT_FETCH;
     }
 
@@ -225,6 +229,9 @@ public final class Main implements Callable<Integer> {
 
     if (!noAi) {
       report = addAiReview(report, settings, timeout, err);
+    }
+    if (redact) {
+      report = report.redacted();
     }
 
     if (jsonOutput != null) {
@@ -275,6 +282,10 @@ public final class Main implements Callable<Integer> {
       notes.add("AI review failed: " + e.getMessage());
       return report.withAi(null, List.copyOf(notes));
     }
+  }
+
+  private String clean(String text) {
+    return redact ? Secrets.redact(text) : text;
   }
 
   private boolean useColor() {
