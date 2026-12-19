@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import ai.hlsanalyzer.ai.OpenAiExplainerTestAccess;
+import ai.hlsanalyzer.ai.ReviewPromptTestAccess;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.Response;
@@ -301,7 +301,7 @@ class AnalyzerTest {
       assertEquals(java.util.Set.of(MASTER, D + "v.m3u8"), r.excerpts().keySet(),
           "the first *real* variant is excerpted instead");
 
-      String prompt = OpenAiExplainerTestAccess.buildUserContent(r);
+      String prompt = ReviewPromptTestAccess.userContent(r);
       assertFalse(prompt.contains(secret), "the body must not reach the AI prompt");
       assertFalse(new ai.hlsanalyzer.report.JsonRenderer().render(r).contains(secret));
     }
@@ -319,7 +319,7 @@ class AnalyzerTest {
             new AnalysisOptions(AnalysisOptions.VariantMode.ALL, 1, 1), null).analyze(server.uri("/master.m3u8"));
         Finding u = single(r.findings(), "PLAYLIST_UNREACHABLE");
         assertTrue(u.message().contains("refusing to read a local file"), u.message());
-        assertFalse(OpenAiExplainerTestAccess.buildUserContent(r).contains(secret));
+        assertFalse(ReviewPromptTestAccess.userContent(r).contains(secret));
         assertEquals(1, r.excerpts().size());
       }
     }

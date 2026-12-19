@@ -187,9 +187,9 @@ public final class Main implements Callable<Integer> {
       return EXIT_USAGE;
     }
 
-    Settings settings;
+    Settings settings = null;
     try {
-      settings = Settings.resolve(env, config, aiProvider, model);
+      settings = noAi ? null : Settings.resolve(env, config, aiProvider, model);
     } catch (IOException e) {
       err.println("hls-analyzer: cannot read config file " + config + ": " + e.getMessage());
       return EXIT_USAGE;

@@ -100,7 +100,15 @@ final class ReviewPrompt {
     }
     if (node.isObject()) {
       ObjectNode out = JSON.createObjectNode();
-      node.fields().forEachRemaining(e -> out.set(Secrets.redact(e.getKey()), redacted(e.getValue())));
+      node.fields().forEachRemaining(e -> {
+        // Playlists whose URLs differ only in a token must not replace each other.
+        String name = Secrets.redact(e.getKey());
+        String unique = name;
+        for (int n = 2; out.has(unique); n++) {
+          unique = name + " (" + n + ")";
+        }
+        out.set(unique, redacted(e.getValue()));
+      });
       return out;
     }
     return node;

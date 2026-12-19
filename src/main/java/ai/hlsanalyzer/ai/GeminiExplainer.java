@@ -57,8 +57,11 @@ public final class GeminiExplainer implements AiExplainer {
     if (finish.equals("MAX_TOKENS")) {
       throw http.cutOff();
     }
+    if (!finish.equals("STOP")) {
+      throw new AiException("the model refused (" + finish + ")", null); // any text it did send is incomplete
+    }
     if (text.toString().isBlank()) {
-      throw finish.equals("STOP") ? http.noContent() : new AiException("the model refused (" + finish + ")", null);
+      throw http.noContent();
     }
     JsonNode usage = json.path("usageMetadata");
     Integer tokens = usage.has("totalTokenCount") ? usage.get("totalTokenCount").asInt() : null;

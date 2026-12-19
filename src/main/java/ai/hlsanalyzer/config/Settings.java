@@ -1,5 +1,6 @@
 package ai.hlsanalyzer.config;
 
+import ai.hlsanalyzer.security.Secrets;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
@@ -121,15 +122,16 @@ public record Settings(AiProvider provider, String apiKey, String projectId, Str
     try {
       uri = URI.create(base);
     } catch (IllegalArgumentException e) {
-      throw new InvalidSettingsException(provider + " base URL is not a valid URL: " + base);
+      throw new InvalidSettingsException(provider + " base URL is not a valid URL: " + Secrets.redact(base));
     }
     String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
     if (uri.getHost() == null || !(scheme.equals("https") || scheme.equals("http"))) {
-      throw new InvalidSettingsException(provider + " base URL must be an http(s) URL with a host: " + base);
+      throw new InvalidSettingsException(provider + " base URL must be an http(s) URL with a host: "
+          + Secrets.redact(base));
     }
     if (scheme.equals("http") && !isLoopback(uri.getHost())) {
       throw new InvalidSettingsException(provider + " base URL must use https (http is only allowed for localhost): "
-          + base);
+          + Secrets.redact(base));
     }
     return uri;
   }
@@ -165,8 +167,8 @@ public record Settings(AiProvider provider, String apiKey, String projectId, Str
 
   @Override
   public String toString() {
-    // Never print the key.
-    return "Settings[provider=" + provider.id() + ", model=" + model + ", baseUrl=" + baseUrl + ", project=" + (projectId == null ? "-" : "set")
-        + ", key=" + (hasApiKey() ? "from " + keySource : "missing") + "]";
+    // Never print the key, nor a password in the base URL.
+    return "Settings[provider=" + provider.id() + ", model=" + model + ", baseUrl="
+        + Secrets.redact(String.valueOf(baseUrl)) + ", project=" + (projectId == null ? "-" : "set") + ", key=" + (hasApiKey() ? "from " + keySource : "missing") + "]";
   }
 }

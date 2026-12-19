@@ -46,7 +46,13 @@ final class JsonHttp {
         .timeout(timeout)
         .header("Content-Type", "application/json")
         .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
-    headers.forEach(req::header);
+    try {
+      headers.forEach(req::header);
+    } catch (IllegalArgumentException e) {
+      // The exception's message repeats the value, which is the API key, so it isn't passed on.
+      throw new AiException(provider + " request not sent: the API key contains characters that can't be part of a key, "
+          + "such as a line break or typographic quotes", null);
+    }
     HttpResponse<String> resp;
     try {
       resp = http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -84,13 +90,17 @@ final class JsonHttp {
 
   /**
    * {@code base} + {@code /version/path}, keeping any path prefix (gateways and proxies are often
-   * mounted under one). A base that already ends in the version doesn't get it twice.
+   * mounted under one) and any query (some gateways want one). A base that already ends in the
+   * version doesn't get it twice.
    */
   static URI endpoint(URI base, String version, String path) {
     String b = base.toString();
+    int q = b.indexOf('?');
+    String query = q < 0 ? "" : b.substring(q);
+    b = q < 0 ? b : b.substring(0, q);
     while (b.endsWith("/")) {
       b = b.substring(0, b.length() - 1);
     }
-    return URI.create(b.endsWith("/" + version) ? b + "/" + path : b + "/" + version + "/" + path);
+    return URI.create(b.endsWith("/" + version) ? b + "/" + path + query : b + "/" + version + "/" + path + query);
   }
 }

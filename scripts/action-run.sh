@@ -25,7 +25,10 @@ rm -f "$report_json" "$report_md" # never report a previous run's result
 
 ai_flag=()
 if [ -z "${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}${HLS_AI_PROVIDER:-}" ]; then
-  ai_flag=(--no-ai)
+  case " ${INPUT_ARGS:-}" in
+    *" --ai-provider"*) ;; # chosen in the extra arguments, e.g. ollama
+    *) ai_flag=(--no-ai) ;;
+  esac
 fi
 
 # Split INPUT_ARGS into words without glob expansion.

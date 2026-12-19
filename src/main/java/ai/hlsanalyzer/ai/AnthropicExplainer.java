@@ -65,7 +65,7 @@ public final class AnthropicExplainer implements AiExplainer {
         String category = json.path("stop_details").path("category").asText("");
         throw new AiException("the model refused" + (category.isEmpty() ? "" : " (" + category + ")"), null);
       }
-      case "max_tokens" -> throw http.cutOff();
+      case "max_tokens", "model_context_window_exceeded" -> throw http.cutOff();
       default -> { }
     }
     StringBuilder text = new StringBuilder();

@@ -43,6 +43,9 @@ public final class OpenAiExplainer implements AiExplainer {
     if (message.hasNonNull("refusal")) {
       throw new AiException("the model refused: " + message.get("refusal").asText(), null);
     }
+    if ("length".equals(json.path("choices").path(0).path("finish_reason").asText())) {
+      throw http.cutOff();
+    }
     String content = message.path("content").asText(null);
     if (content == null || content.isBlank()) {
       throw http.noContent();
