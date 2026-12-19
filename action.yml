@@ -77,9 +77,13 @@ runs:
           fi
         fi
 
-    - name: Build the analyzer
+    - name: Get the analyzer
       shell: bash
-      run: mvn -B -q -DskipTests -f "$GITHUB_ACTION_PATH/pom.xml" package
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+        GH_TOKEN: ${{ github.token }}
+      run: ACTION_PATH="$GITHUB_ACTION_PATH" bash "$GITHUB_ACTION_PATH/scripts/action-jar.sh"
 
     - name: Analyze
       id: analyze

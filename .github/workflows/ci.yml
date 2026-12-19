@@ -54,6 +54,23 @@ jobs:
         with:
           persist-credentials: false
 
+      # The action builds from source here; the cache keeps that independent of Maven Central.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Get a released jar, as with a release tag
+        env:
+          ACTION_PATH: ${{ runner.temp }}/released
+          ACTION_REF: v0.6.0
+          ACTION_REPOSITORY: serrss/hls-ai-analyzer
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/action-jar.sh
+          java -jar "$ACTION_PATH/target/hls-analyzer.jar" --version | grep -F 'hls-analyzer 0.6.0'
+
       - name: Analyze a valid playlist
         id: valid
         uses: ./
