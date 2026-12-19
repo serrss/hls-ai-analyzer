@@ -78,7 +78,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.4.1  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.5.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -102,11 +102,12 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 | Option | Description |
 |---|---|
 | `URL` | Playlist URL (`http`, `https`, `file:`) or a local path. |
-| `-f, --format text\|json\|markdown\|html\|sarif` | Output format (default `text`). |
+| `-f, --format text\|json\|markdown\|html\|sarif\|junit` | Output format (default `text`). |
 | `-o, --output FILE` | Write the report to a file instead of stdout. |
 | `--json FILE` | Also write the full JSON report to a file, whatever `--format` is. |
 | `--html FILE` | Also write a self-contained HTML report: one page, no scripts, loads nothing. |
 | `--sarif FILE` | Also write a SARIF 2.1.0 report, for [GitHub code scanning](#in-ci) and other dashboards. |
+| `--junit FILE` | Also write JUnit XML, which GitLab, Jenkins, Azure DevOps and others show as test results. Findings at or above `--fail-on` are failed tests. |
 | `--ignore CODE` | Leave findings with this code out of the report, the AI review and the exit code. Repeatable and comma-separated; `SEC_*` ignores every code that starts with `SEC_`. The report notes what was ignored. |
 | `--baseline FILE` | Report only what's new since an earlier JSON report, [see below](#only-new-findings). |
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
@@ -142,7 +143,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.4.1
+- uses: serrss/hls-ai-analyzer@v0.5.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -173,6 +174,20 @@ To see findings on the lines of your playlists in pull requests, upload the SARI
     sarif_file: ${{ steps.hls.outputs.sarif }}
 ```
 
+In GitLab CI, the JUnit report puts the findings into the merge request:
+
+```yaml
+hls:
+  image: eclipse-temurin:17-jre
+  script:
+    - curl -sSLO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
+    - java -jar hls-analyzer.jar --no-ai --fail-on warning --junit hls.xml out/master.m3u8
+  artifacts:
+    when: always
+    reports:
+      junit: hls.xml
+```
+
 #### Only new findings
 
 An existing stream often has findings nobody will fix today. Save a report once and compare later runs with it:
@@ -187,7 +202,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.4.1
+- uses: serrss/hls-ai-analyzer@v0.5.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
@@ -268,7 +283,7 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | `watch` | Live playlist monitoring |
 | `ai` | AI review with structured output: one prompt, a client per provider |
 | `security` | Passive security checks; recognizing and hiding credentials in URLs |
-| `report` | Text, JSON, Markdown, HTML and SARIF output |
+| `report` | Text, JSON, Markdown, HTML, SARIF and JUnit output |
 | `cli` | Command line |
 
 The source of [hls-ai-analyzer.com](https://hls-ai-analyzer.com) is in [`site/`](site/README.md). [`evaluation/`](evaluation/README.md) has what the analyzer finds in 41 public test streams, and the script to measure it again.

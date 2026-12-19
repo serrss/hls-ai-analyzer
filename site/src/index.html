@@ -166,7 +166,7 @@ java -jar hls-analyzer.jar --ai-provider ollama --model qwen3 out/master.m3u8</c
     <p class="after">Exit code 0 means nothing serious was found, 1 means there are findings to fix. The <a href="https://github.com/serrss/hls-ai-analyzer#options">README</a> lists every option.</p>
   </div>
   <div class="bento ci">
-    <article class="tile w4 rv"><p class="t-kick"><b>In pull requests</b></p><h3>On the line that's wrong</h3><p>With <code>--sarif</code>, GitHub shows each finding on its line of the playlist, with a link to what it means.</p></article>
+    <article class="tile w4 rv"><p class="t-kick"><b>In pull requests</b></p><h3>On the line that's wrong</h3><p>With <code>--sarif</code>, GitHub shows each finding on its line of the playlist, with a link to what it means. GitLab and Jenkins read <code>--junit</code>.</p></article>
     <article class="tile w4 rv"><p class="t-kick"><b>In old projects</b></p><h3>Only what's new</h3><p><code>--baseline</code> compares with an earlier report. Known problems stay quiet and new ones fail the build.</p></article>
     <article class="tile w4 rv"><p class="t-kick"><b>Behind a login</b></p><h3>Your header, one host</h3><p><code>--header</code> sends a token to the host you name. Other hosts in the playlist never get it.</p></article>
   </div>
