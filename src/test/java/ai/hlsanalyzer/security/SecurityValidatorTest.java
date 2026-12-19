@@ -102,6 +102,7 @@ class SecurityValidatorTest {
         "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"a\",URI=\"http://cdn.example.com/a.m3u8\"",
         "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=1,URI=\"http://cdn.example.com/i.m3u8\"",
         "#EXT-X-SESSION-DATA:DATA-ID=\"com.example.t\",URI=\"http://cdn.example.com/d.json\"",
+        "#EXT-X-CONTENT-STEERING:SERVER-URI=\"http://cdn.example.com/s.json\",PATHWAY-ID=\"a\"",
         "#EXT-X-STREAM-INF:BANDWIDTH=1\nhttp://cdn.example.com/v.m3u8",
         "#EXT-X-PART:DURATION=1,URI=\"http://cdn.example.com/p.mp4\"",
         "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"http://cdn.example.com/p.mp4\"",
@@ -109,6 +110,19 @@ class SecurityValidatorTest {
     void urisOfEveryTagAreChecked(String tag) {
       Playlist p = PlaylistParser.parse(lines("#EXTM3U", tag), URI.create(HTTPS));
       assertGrouped(SecurityValidator.playlist(p, NOW), "SEC_MIXED_CONTENT", 1, tag.contains("\n") ? 3 : 2);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {"file:///etc/hosts, SEC_DANGEROUS_SCHEME",
+        "https://10.0.0.5/s.json, SEC_PRIVATE_ADDRESS", "https://steering.internal/s, SEC_PRIVATE_ADDRESS",
+        "https://me:fake1@example.com/s, SEC_PASSWORD_IN_URL", "/s.json, null", "https://cdn.example.com/s.json, null",
+        "'data:application/json,{}', null"})
+    void theContentSteeringServerIsChecked(String uri, String code) {
+      Playlist p = PlaylistParser.parse(lines("#EXTM3U", "#EXT-X-VERSION:7",
+          "#EXT-X-CONTENT-STEERING:SERVER-URI=\"" + uri + "\""), URI.create(HTTPS));
+      List<Finding> f = SecurityValidator.playlist(p, NOW);
+      assertEquals(code == null ? List.of() : List.of(code), codes(f), describe(f));
+      f.forEach(x -> assertEquals(3, x.line()));
     }
 
     @ParameterizedTest
@@ -371,6 +385,8 @@ class SecurityValidatorTest {
     @ParameterizedTest
     @CsvSource({"https://example.com/k.bin, true", "http://example.com/k.bin, true",
         "https://example.com/k.bin?token=x, false", "https://example.com/hdntl=x/k.bin, false",
+        "https://example.com/eyJhbGci.eyJzdWIi.c2ln/k.bin, false", "https://example.com/eyJhbGci.k.iv.text.tag, false",
+        "https://example.com/eyJ.key, true", "https://example.com/eyJkeys/v1.2/k.bin, true",
         "https://keys.internal/k.bin, false", "http://127.0.0.1/k.bin, false", "file:///srv/k.bin, false"})
     void publicKey(String uri, boolean reported) {
       List<Finding> f = SecurityValidator.key(response(uri, "cache-control", "no-store"));

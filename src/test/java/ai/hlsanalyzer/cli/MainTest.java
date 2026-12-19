@@ -100,6 +100,73 @@ class MainTest {
     return Fixtures.path(resource).toString();
   }
 
+  // ------------------------------------------------------------------ repeated options
+
+  /** A script can append to its defaults: the last value wins, and lists grow. */
+  @Nested
+  class RepeatedOptions {
+
+    /** Warnings and an info, but no error. */
+    private String playlist() throws IOException {
+      return write("warn.m3u8", "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2", "#EXT-X-PLAYLIST-TYPE:VOD",
+          "#EXT-X-CUSTOM:1", "#EXTINF:2.0,", "seg0.ts").toString();
+    }
+
+    @Test
+    void theLastValueWins() throws IOException {
+      String url = playlist();
+      assertEquals(1, check("--segments", "0", "--fail-on", "error", url, "--fail-on", "warning").code());
+      assertEquals(0, check("--segments", "0", "--fail-on", "warning", "--fail-on", "error", url).code());
+      Run format = check("--segments=0", "-f", "json", "--format", "markdown", "-q", url, "--no-ai");
+      assertTrue(format.out().startsWith("# HLS analysis"), format.out() + format.err());
+      assertEquals(2, check("--segments", "0", "--segments", "-1", url).code(), "the last value is the one checked");
+      assertEquals(2, check("--segments", "x", "--segments", "0", url).code(), "every value must be readable");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, 3, 3", "3, 1, 1", "3, 0, 0"})
+    void segments(String first, String last, int downloaded) {
+      server.playlist("/a.m3u8", lines("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", "0.ts",
+          "#EXTINF:2,", "1.ts", "#EXTINF:2,", "2.ts", "#EXTINF:2,", "3.ts", "#EXT-X-ENDLIST"));
+      check("--segments", first, server.uri("/a.m3u8").toString(), "--segments", last);
+      assertEquals(downloaded, server.requests().stream().filter(r -> r.path().endsWith(".ts")).count());
+    }
+
+    @Test
+    void ignoreAccumulates() throws Exception {
+      String url = playlist();
+      List<String> all = codes(url);
+      assertEquals(3, all.size(), all.toString());
+      assertEquals(all.subList(1, 3), codes(url, "--ignore", all.get(0)));
+      assertEquals(all.subList(2, 3), codes(url, "--ignore", all.get(0), "--ignore", all.get(1)));
+      assertEquals(List.of(), codes(url, "--ignore", all.get(2), "--ignore", "SEC_*," + all.get(1), "--ignore", all.get(0)));
+    }
+
+    private List<String> codes(String url, String... options) throws IOException {
+      List<String> args = new ArrayList<>(List.of("--segments", "0", "-f", "json", url));
+      args.addAll(List.of(options));
+      List<String> codes = new ArrayList<>();
+      JSON.readTree(check(args.toArray(String[]::new)).out()).path("findings").forEach(f -> codes.add(f.path("code").asText()));
+      return codes;
+    }
+
+    @Test
+    void headersAccumulate() {
+      server.playlist("/a.m3u8", "#EXTM3U\n");
+      check("-H", "X-One: 1", "--segments", "0", "--header", "X-Two: 2", server.uri("/a.m3u8").toString(), "-H", "X-One: 3");
+      TestServer.Request r = server.requests().get(0);
+      assertEquals(List.of("1", "3"), r.headers().get("X-one"), r.toString());
+      assertEquals("2", r.header("X-Two"));
+    }
+
+    @Test
+    void aSecondUrlIsStillRefused() throws IOException {
+      Run r = check("--segments", "0", playlist(), fixture("media/valid-media.m3u8"));
+      assertEquals(2, r.code());
+      assertTrue(r.err().contains("give one URL"), r.err());
+    }
+  }
+
   // ------------------------------------------------------------------ usage and exit codes
 
   @Nested

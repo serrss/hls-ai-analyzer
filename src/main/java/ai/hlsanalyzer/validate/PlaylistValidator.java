@@ -116,6 +116,18 @@ public final class PlaylistValidator {
       add(Severity.ERROR, "INVALID_URI", "Not a valid URI (characters such as spaces must be percent-encoded).",
           line, "§4.1");
     }
+    p.undefinedVariables().forEach((name, at) -> addBis(Severity.ERROR, "UNDEFINED_VARIABLE", "{$" + name + "} is used "
+        + "on " + at.size() + " line(s), but no EXT-X-DEFINE before them defines it. Players must refuse the "
+        + "playlist.", at.get(0), "EXT-X-DEFINE"));
+    p.variableProblems().forEach((line, problem) -> addBis(Severity.ERROR, "UNDEFINED_VARIABLE", problem
+        + " Players must refuse the playlist.", line, "EXT-X-DEFINE"));
+    p.unavailableVariables().forEach((name, line) -> {
+      if (!p.variableProblems().containsKey(line)) {
+        addBis(Severity.INFO, "VARIABLE_NOT_AVAILABLE", "The value of {$" + name + "} comes from the master playlist or "
+            + "the playlist's URL, which this analysis doesn't have. URIs that use it were not checked.", line,
+            "EXT-X-DEFINE");
+      }
+    });
   }
 
   private void checkAttributeLists() {

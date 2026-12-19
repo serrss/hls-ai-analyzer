@@ -523,7 +523,8 @@ public final class SegmentChecker {
     String path = s.resolvedUri().getPath();
     if (path != null) {
       int dot = path.lastIndexOf('.');
-      if (dot >= 0 && path.length() - dot <= 6) {
+      // Letters and digits only: this becomes part of a file name.
+      if (dot >= 0 && path.substring(dot).matches("\\.[A-Za-z0-9]{1,5}")) {
         return path.substring(dot);
       }
     }

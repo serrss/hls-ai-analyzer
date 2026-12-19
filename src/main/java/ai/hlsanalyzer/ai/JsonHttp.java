@@ -11,6 +11,10 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /** Posts JSON to an AI provider and turns every failure into an {@link AiException} that names the provider. */
 final class JsonHttp {
@@ -46,6 +50,10 @@ final class JsonHttp {
         .timeout(timeout)
         .header("Content-Type", "application/json")
         .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+    if ("http".equalsIgnoreCase(endpoint.getScheme())) {
+      // Without TLS, HTTP/2 starts with an upgrade request, and some local model servers then lose the body.
+      req.version(HttpClient.Version.HTTP_1_1);
+    }
     try {
       headers.forEach(req::header);
     } catch (IllegalArgumentException e) {
@@ -54,14 +62,23 @@ final class JsonHttp {
           + "such as a line break or typographic quotes", null);
     }
     HttpResponse<String> resp;
+    // Waiting here limits the whole exchange; the timeout of HttpRequest ends when the headers arrive.
+    CompletableFuture<HttpResponse<String>> pending =
+        http.sendAsync(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
     try {
-      resp = http.send(req.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-    } catch (HttpTimeoutException e) {
+      resp = pending.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (TimeoutException e) {
+      pending.cancel(true);
       throw new AiException(provider + " request timed out after " + timeout.toSeconds() + "s", e);
-    } catch (IOException e) {
-      String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-      throw new AiException(provider + " request failed: " + why, e);
+    } catch (ExecutionException e) {
+      Throwable cause = e.getCause() == null ? e : e.getCause();
+      if (cause instanceof HttpTimeoutException) {
+        throw new AiException(provider + " request timed out after " + timeout.toSeconds() + "s", cause);
+      }
+      String why = cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage();
+      throw new AiException(provider + " request failed: " + why, cause);
     } catch (InterruptedException e) {
+      pending.cancel(true);
       Thread.currentThread().interrupt();
       throw new AiException("interrupted", e);
     }

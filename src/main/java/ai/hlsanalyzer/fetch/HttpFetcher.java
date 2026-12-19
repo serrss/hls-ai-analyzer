@@ -1,8 +1,10 @@
 package ai.hlsanalyzer.fetch;
 
+import ai.hlsanalyzer.playlist.Uris;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -18,6 +20,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSession;
 
@@ -25,6 +33,14 @@ import javax.net.ssl.SSLSession;
 public final class HttpFetcher implements Fetcher {
 
   private static final int MAX_REDIRECTS = 5;
+  /** A response may take this many times the timeout as long as it keeps arriving. */
+  private static final int MAX_TIMEOUTS_PER_BODY = 10;
+
+  private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
+    Thread t = new Thread(r, "hls-analyzer-body-timeout");
+    t.setDaemon(true);
+    return t;
+  });
 
   private final HttpClient client;
   private final Duration timeout;
@@ -98,11 +114,9 @@ public final class HttpFetcher implements Fetcher {
           if (hop >= MAX_REDIRECTS) {
             throw new FetchException(uri, "too many redirects", status, null);
           }
-          URI next;
-          try {
-            next = current.resolve(location.strip());
-          } catch (IllegalArgumentException e) {
-            throw new FetchException(uri, "invalid redirect: " + e.getMessage(), status, e);
+          URI next = Uris.resolve(current, location);
+          if (next == null) {
+            throw new FetchException(uri, "invalid redirect to '" + location + "'", status, null);
           }
           String nextScheme = next.getScheme() == null ? "" : next.getScheme().toLowerCase();
           if (!nextScheme.equals("http") && !nextScheme.equals("https")) {
@@ -112,10 +126,7 @@ public final class HttpFetcher implements Fetcher {
           continue;
         }
         boolean[] truncated = new boolean[1];
-        byte[] body;
-        try (InputStream in = resp.body()) {
-          body = readUpTo(in, maxBytes, truncated);
-        }
+        byte[] body = readBody(resp.body(), maxBytes, truncated);
         String contentType = resp.headers().firstValue("Content-Type").orElse(null);
         return new Response(uri, current, status, body, contentType, elapsedMs(start), truncated[0], headers(resp),
             certificateExpires(resp));
@@ -190,6 +201,46 @@ public final class HttpFetcher implements Fetcher {
 
   private static boolean isRedirect(int status) {
     return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+  }
+
+  /** Reads a response body with a time limit of its own: the one of {@link HttpRequest} ends with the headers. */
+  private byte[] readBody(InputStream body, long maxBytes, boolean[] truncated) throws IOException {
+    long start = System.nanoTime();
+    long idle = timeout.toNanos();
+    long total = timeout.multipliedBy(MAX_TIMEOUTS_PER_BODY).toNanos();
+    AtomicLong lastRead = new AtomicLong(start);
+    AtomicReference<String> gaveUp = new AtomicReference<>();
+    long every = Math.max(20, Math.min(1000, timeout.toMillis() / 4));
+    ScheduledFuture<?> watch = WATCHDOG.scheduleWithFixedDelay(() -> {
+      long now = System.nanoTime();
+      String why = now - lastRead.get() > idle ? "the server stopped sending for " + timeout.toSeconds() + "s"
+          : now - start > total ? "the response took longer than " + total / 1_000_000_000 + "s" : null;
+      if (why != null && gaveUp.compareAndSet(null, why)) {
+        try {
+          body.close(); // ends a read that is waiting for data
+        } catch (IOException e) {
+          // the reader sees it too
+        }
+      }
+    }, every, every, TimeUnit.MILLISECONDS);
+    try (InputStream in = new java.io.FilterInputStream(body) {
+      @Override
+      public int read(byte[] b, int off, int len) throws IOException {
+        int n = super.read(b, off, len);
+        lastRead.set(System.nanoTime());
+        return n;
+      }
+    }) {
+      byte[] out = readUpTo(in, maxBytes, truncated);
+      if (gaveUp.get() == null) {
+        return out;
+      }
+      throw new InterruptedIOException();
+    } catch (IOException e) {
+      throw gaveUp.get() == null ? e : new IOException("timed out: " + gaveUp.get(), e);
+    } finally {
+      watch.cancel(false);
+    }
   }
 
   private static byte[] readUpTo(InputStream in, long max, boolean[] truncated) throws IOException {

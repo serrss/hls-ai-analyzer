@@ -299,6 +299,18 @@ class BaselineTest {
       assertEquals(List.of(), one.alsoIn());
     }
 
+    /** Messages quote the playlist, so they can be cut; the part that is left has to be enough. */
+    @Test
+    void messagesThatWereCutAreRecognized() throws Exception {
+      Finding one = f("KEY_INVALID_METHOD", A, 3, "Not a method: " + "x".repeat(3_000_000));
+      Finding two = f("KEY_INVALID_METHOD", A, 4, "Not a method: " + "y".repeat(3_000_000));
+      assertEquals(List.of(two), baseline(one).newOnes(List.of(two, one)));
+      assertEquals(List.of(two), redacted(one).newOnes(List.of(two, one)));
+      Baseline b = baseline(one.mergedFor(List.of(A, B)));
+      assertEquals(List.of(), b.newOnes(List.of(one, one.withSource(B))));
+      assertEquals(List.of(one.withSource(A + "x")), b.newOnes(List.of(one.mergedFor(List.of(A, B, A + "x")))));
+    }
+
     @Test
     void fewerPlacesThanBeforeAreKnown() throws Exception {
       Baseline b = baseline(unreachable("http://example.com/v1/a.ts", "http://example.com/v2/a.ts"));

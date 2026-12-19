@@ -2,6 +2,7 @@ package ai.hlsanalyzer.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -67,7 +68,31 @@ class ActionRunScriptTest {
     List<String> args = run(Map.of(name, value, "INPUT_ARGS", "--model m"));
     assertFalse(args.contains("--no-ai"), args.toString());
     assertFalse(args.contains("test-key-not-real"), "keys stay out of the process list: " + args);
-    assertEquals(List.of("--model", "m", "out/master.m3u8"), args.subList(args.size() - 3, args.size()));
+    assertEquals("m", args.get(args.indexOf("--model") + 1));
+    assertEquals("out/master.m3u8", args.get(args.size() - 1));
+  }
+
+  /** They come after the defaults, so they win, and before the report files, so they can't move those. */
+  @Test
+  void extraArgumentsStandBetweenTheDefaultsAndTheReports() throws Exception {
+    List<String> args = run(Map.of("INPUT_ARGS", "--sample spread --segments 3\n--ignore TAB_CHARACTER\n  -o x.md\n"));
+    assertEquals(List.of("--sample", "spread", "--segments", "3", "--ignore", "TAB_CHARACTER", "-o", "x.md", "-f",
+        "markdown", "-o"), args.subList(args.indexOf("--sample"), args.indexOf("--json") - 1));
+    assertTrue(args.indexOf("--segments") < args.indexOf("--sample"), args.toString());
+  }
+
+  @Test
+  void everyRunHasItsOwnReports() throws Exception {
+    List<String> first = run(Map.of());
+    List<String> second = run(Map.of());
+    for (String option : List.of("-o", "--json", "--sarif")) {
+      assertNotEquals(first.get(first.indexOf(option) + 1), second.get(second.indexOf(option) + 1));
+    }
+  }
+
+  @Test
+  void providerOnALaterLineTurnsTheReviewOn() throws Exception {
+    assertFalse(run(Map.of("INPUT_ARGS", "--model m\n--ai-provider ollama")).contains("--no-ai"));
   }
 
   @Test

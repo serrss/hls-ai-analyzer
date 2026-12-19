@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Parses RFC 8216 playlists. Never throws on malformed input: structural problems are recorded on
@@ -14,6 +15,14 @@ public final class PlaylistParser {
   private PlaylistParser() {}
 
   public static Playlist parse(String text, URI uri) {
+    return parse(text, uri, null);
+  }
+
+  /**
+   * @param imported the variables of the master playlist this one was found in, for EXT-X-DEFINE:IMPORT;
+   *                 null when it was read on its own
+   */
+  public static Playlist parse(String text, URI uri, Map<String, String> imported) {
     String body = text == null ? "" : text;
     boolean bom = body.startsWith("﻿");
     if (bom) {
@@ -29,6 +38,7 @@ public final class PlaylistParser {
     p.startsWithExtM3u = !lines.isEmpty() && lines.get(0).strip().equals("#EXTM3U");
 
     long mediaSequence = preScanMediaSequence(lines);
+    Variables variables = new Variables(uri, imported);
 
     // Per-segment state (applies to the next URI only).
     Tag pendingExtinf = null;
@@ -73,6 +83,9 @@ public final class PlaylistParser {
         int colon = line.indexOf(':');
         String name = colon < 0 ? line.substring(1) : line.substring(1, colon);
         String value = colon < 0 ? null : line.substring(colon + 1);
+        if (value != null && !name.equals("EXTINF") && Playlist.isKnownTag(name)) {
+          value = variables.substitute(value, lineNo);
+        }
         Tag tag = new Tag(name, value, lineNo);
         p.tags.add(tag);
         if (Playlist.MASTER_TAGS.contains(name)) {
@@ -92,6 +105,7 @@ public final class PlaylistParser {
             }
             pendingExtinf = tag;
           }
+          case "EXT-X-DEFINE" -> variables.define(tag.attributes(), lineNo);
           case "EXT-X-BYTERANGE" -> pendingByteRange = value;
           case "EXT-X-DISCONTINUITY" -> pendingDiscontinuity = true;
           case "EXT-X-GAP" -> pendingGap = true;
@@ -169,6 +183,7 @@ public final class PlaylistParser {
       }
 
       // A URI line.
+      line = variables.substitute(line, lineNo);
       URI resolved = Uris.resolve(uri, line);
       if (resolved == null) {
         p.invalidUriLines.add(lineNo);
@@ -231,6 +246,8 @@ public final class PlaylistParser {
     if (pendingStreamInf != null) {
       p.danglingStreamInfLines.add(pendingStreamInf.line());
     }
+
+    p.setVariables(variables);
 
     if (sawMasterTag) {
       p.type = Playlist.Type.MASTER;

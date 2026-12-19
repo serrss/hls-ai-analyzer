@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.1 (2026-12-19)
+
+### Security
+- `--redact` and the AI prompts hide more credentials: JSON Web Tokens anywhere in a URL, Wowza token hashes, names that end in `_key`, and tokens of a URL that is the parameter of another URL.
+- `--timeout` also covers the body of a response. A server that stopped halfway could hold up the analyzer forever.
+- Text from a playlist or a model can't put links, images or HTML into the Markdown report, or links into the SARIF report.
+- Very long messages and playlist lines are cut before they reach a report or an AI provider.
+- The security checks look at the steering server (`EXT-X-CONTENT-STEERING`) too.
+
+### Added
+- **Variables** (`EXT-X-DEFINE`) are filled in, with `NAME`, `IMPORT` and `QUERYPARAM`. Before, valid playlists that use them failed with `INVALID_URI`. Two new checks report undefined variables and those whose value isn't available.
+
+### Fixed
+- GitHub Action: `args` can repeat an option the action sets itself, such as `--segments`, and can have several lines. The example in the README failed with exit code 2.
+- GitHub Action: several uses in one job no longer overwrite each other's reports.
+- On the command line, the last of two equal options wins.
+- A segment path such as `/v1.0/12` no longer stops the analysis.
+- A redirect to `?query` keeps the path.
+- The AI review works with local servers that can't handle an HTTP/2 upgrade.
+- JUnit: a playlist that couldn't be read is a skipped test, no longer a passed one.
+- `SEC_KEY_PUBLIC` is no longer reported for a key whose path contains a token.
+
 ## 0.5.0 (2026-12-19)
 
 ### Added

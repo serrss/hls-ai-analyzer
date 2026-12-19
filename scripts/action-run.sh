@@ -20,18 +20,23 @@ if [ -z "${INPUT_URL:-}" ]; then
   exit 2
 fi
 
-tmp="${RUNNER_TEMP:-$(mktemp -d)}"
+# A directory per run: a job may use the action for several streams.
+tmp=$(mktemp -d "${RUNNER_TEMP:-/tmp}/hls-analyzer.XXXXXX") || exit 2
 report_json="$tmp/hls-report.json"
 report_md="$tmp/hls-report.md"
 report_sarif="$tmp/hls-report.sarif"
-rm -f "$report_json" "$report_md" "$report_sarif" # never report a previous run's result
+
+# Split INPUT_ARGS into words, over all its lines, without glob expansion.
+read -r -d '' -a extra <<< "${INPUT_ARGS:-}"
 
 ai_flag=()
 if [ -z "${OPENAI_API_KEY:-}${ANTHROPIC_API_KEY:-}${GEMINI_API_KEY:-}${HLS_AI_PROVIDER:-}" ]; then
-  case " ${INPUT_ARGS:-}" in
-    *" --ai-provider"*) ;; # chosen in the extra arguments, e.g. ollama
-    *) ai_flag=(--no-ai) ;;
-  esac
+  ai_flag=(--no-ai)
+  for arg in ${extra[@]+"${extra[@]}"}; do
+    case "$arg" in
+      --ai-provider | --ai-provider=*) ai_flag=() ;; # chosen in the extra arguments, e.g. ollama
+    esac
+  done
 fi
 
 redact_flag=(--redact)
@@ -39,15 +44,13 @@ if [ "${INPUT_REDACT:-true}" = "false" ]; then
   redact_flag=()
 fi
 
-# Split INPUT_ARGS into words without glob expansion.
-read -r -a extra <<< "${INPUT_ARGS:-}"
-
-# ${arr[@]+"${arr[@]}"} keeps empty arrays from tripping `set -u` on older bash.
+# The last of two equal options wins, so the extra arguments can change the defaults before them but not
+# where the reports go. ${arr[@]+"${arr[@]}"} keeps empty arrays from tripping `set -u` on older bash.
 java -jar "${ANALYZER_JAR:?}" ${ai_flag[@]+"${ai_flag[@]}"} ${redact_flag[@]+"${redact_flag[@]}"} -q \
   --segments "${INPUT_SEGMENTS:-1}" \
   --fail-on "${INPUT_FAIL_ON:-error}" \
-  -f markdown -o "$report_md" --json "$report_json" --sarif "$report_sarif" \
-  ${extra[@]+"${extra[@]}"} "$INPUT_URL"
+  ${extra[@]+"${extra[@]}"} \
+  -f markdown -o "$report_md" --json "$report_json" --sarif "$report_sarif" "$INPUT_URL"
 code=$?
 
 status="ERROR"

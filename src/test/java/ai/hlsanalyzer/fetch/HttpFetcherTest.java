@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.TestServer;
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -25,6 +27,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class HttpFetcherTest {
@@ -189,6 +192,24 @@ class HttpFetcherTest {
       assertEquals("#EXTM3U\n", r.text());
     }
 
+    /** RFC 3986 §5.2; java.net.URI resolves the first two to /r/?session=1 and /../a.m3u8. */
+    @ParameterizedTest
+    @CsvSource({"?session=1, /r/live.m3u8?session=1", "../../a.m3u8, /a.m3u8", "a.m3u8?x=1, /r/a.m3u8?x=1",
+        "./a.m3u8, /r/a.m3u8", "../a.m3u8, /a.m3u8", "/a.m3u8?x=%2F, /a.m3u8?x=%2F", "BASE/a.m3u8?x=1, /a.m3u8?x=1",
+        "//HOST/a.m3u8, /a.m3u8", "a.m3u8#t=1, /r/a.m3u8#t=1"})
+    void everyFormOfLocationIsResolvedAgainstTheRedirectingUrl(String location, String expected) throws Exception {
+      String sent = location.replace("BASE", server.base()).replace("HOST", "127.0.0.1:" + server.port());
+      server.playlist("/a.m3u8", "#EXTM3U\n").playlist("/r/a.m3u8", "#EXTM3U\n").route("/r/live.m3u8",
+          ex -> ("session=1".equals(ex.getRequestURI().getQuery()) ? TestServer.text(200, "text/plain", "#EXTM3U\n")
+              : TestServer.redirect(302, sent)).handle(ex));
+      Response r = fetcher.get(server.uri("/r/live.m3u8?old=1"));
+      assertEquals(200, r.status());
+      assertEquals("#EXTM3U\n", r.text());
+      assertEquals(server.uri(expected), r.finalUri());
+      assertEquals(server.uri("/r/live.m3u8?old=1"), r.requested());
+      assertEquals(2, server.requests().size());
+    }
+
     @Test
     void rangeHeaderIsSentOnEveryHop() throws Exception {
       server.route("/r", TestServer.redirect(302, "/seg.ts"))
@@ -244,11 +265,23 @@ class HttpFetcherTest {
       assertEquals(server.uri("/odd"), r.finalUri());
     }
 
-    @Test
-    void malformedLocationThrowsFetchException() {
-      server.route("/bad", TestServer.redirect(302, "http://exa mple.com/x"));
+    @ParameterizedTest
+    @ValueSource(strings = {"http://exa mple.com/x", "//", "http://[::1/x", "/a b.m3u8", "/100%.m3u8", "?a=|"})
+    void malformedLocationThrowsFetchException(String location) {
+      server.route("/bad", TestServer.redirect(302, location));
       FetchException e = assertThrows(FetchException.class, () -> fetcher.get(server.uri("/bad")));
-      assertTrue(e.getMessage().startsWith("invalid redirect"), e.getMessage());
+      assertEquals("invalid redirect to '" + location + "'", e.getMessage());
+      assertEquals(302, e.status());
+    }
+
+    /** These are valid URIs that can't be fetched, so the request itself has to refuse them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"http:a.m3u8", "http:///a.m3u8", "mailto:me@example.com", "data:,x", "http://127.0.0.1:99999/x"})
+    void locationWithoutAUsableHostThrowsFetchException(String location) {
+      server.route("/odd", TestServer.redirect(302, location));
+      FetchException e = assertThrows(FetchException.class, () -> fetcher.get(server.uri("/odd")));
+      assertEquals(server.uri("/odd"), e.uri());
+      assertEquals(1, server.requests().size());
     }
   }
 
@@ -269,6 +302,28 @@ class HttpFetcherTest {
       server.playlist("/a.m3u8", "#EXTM3U\n");
       HttpFetcher open = new HttpFetcher(Duration.ofSeconds(5), UA, false, NetworkPolicy.permissive());
       assertEquals(200, open.get(server.uri("/a.m3u8")).status());
+    }
+
+    /** The public address is never contacted: the local server plays the proxy that requests to it go through. */
+    @ParameterizedTest
+    @ValueSource(strings = {"http://127.0.0.1:PORT/secret", "//127.0.0.1:PORT/secret", "http://10.0.0.5/secret",
+        "http://[::ffff:169.254.169.254]/secret", "//localhost:PORT/secret", "/second"})
+    void publicOnlyRefusesAPrivateAddressOnAnyHop(String location) {
+      server.playlist("/secret", "#EXTM3U\n")
+          .route("/first", TestServer.redirect(302, location.replace("PORT", "" + server.port())))
+          .route("/second", TestServer.redirect(302, server.base() + "/secret"));
+      ProxySelector before = ProxySelector.getDefault();
+      HttpFetcher strict;
+      try {
+        ProxySelector.setDefault(ProxySelector.of(new InetSocketAddress("127.0.0.1", server.port())));
+        strict = new HttpFetcher(Duration.ofSeconds(5), UA, false, NetworkPolicy.publicOnly());
+      } finally {
+        ProxySelector.setDefault(before);
+      }
+      FetchException e = assertThrows(FetchException.class, () -> strict.get(URI.create("http://8.8.8.8/first")));
+      assertTrue(e.getMessage().startsWith("refusing to fetch "), e.getMessage());
+      assertEquals(1, server.requests("/first").size(), "the public hop was allowed");
+      assertTrue(server.requests("/secret").isEmpty(), "no request may reach the private address");
     }
   }
 

@@ -69,6 +69,16 @@ class JunitRendererTest {
   }
 
   @Test
+  void aPlaylistThatCantBeReadIsSkippedNotPassed() throws Exception {
+    Document d = render(Severity.ERROR, INPUT, Map.of(INPUT, MASTER, "https://example.com/live/good.m3u8", GOOD));
+    Element missing = suite(d, "bad.m3u8");
+    assertEquals("1", missing.getAttribute("skipped"));
+    assertEquals("HTTP 404", ((Element) missing.getElementsByTagName("skipped").item(0)).getAttribute("message"));
+    assertEquals("1", d.getDocumentElement().getAttribute("skipped"));
+    assertTrue(Integer.parseInt(suite(d, "master.m3u8").getAttribute("failures")) > 0, "the failure is in the master");
+  }
+
+  @Test
   void theCountsMatchTheTests() throws Exception {
     for (Severity failOn : Severity.values()) {
       Document d = render(failOn, INPUT, Map.of(INPUT, MASTER, "https://example.com/live/good.m3u8", GOOD));

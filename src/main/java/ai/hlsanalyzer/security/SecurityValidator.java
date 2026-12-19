@@ -56,7 +56,7 @@ public final class SecurityValidator {
   private static final Map<String, Pattern> SECRET_FORMATS = secretFormats();
   /** Parameters that are long-lived secrets, as opposed to the per-viewer tokens CDNs sign. */
   private static final Pattern SECRET_PARAM = Pattern.compile("(?<![A-Za-z0-9_\\-])(api[_-]?key|x-api-key|client_secret"
-      + "|private_key|secret|password|passwd|pwd)=[^&;#\\s\"'<>,]{4,}", Pattern.CASE_INSENSITIVE);
+      + "|private_key|secret[_-]?key|secret|password|passwd|pwd)=[^&;#\\s\"'<>,]{4,}", Pattern.CASE_INSENSITIVE);
 
   private SecurityValidator() {}
 
@@ -132,6 +132,8 @@ public final class SecurityValidator {
       boolean key = KEY_TAGS.contains(t.name());
       if (key || URI_TAGS.contains(t.name())) {
         t.attributes().get("URI").ifPresent(u -> out.add(new Ref(u, Uris.resolve(p.uri(), u), t.line(), key)));
+      } else if (t.name().equals("EXT-X-CONTENT-STEERING")) { // its answer decides which CDN players use
+        t.attributes().get("SERVER-URI").ifPresent(u -> out.add(new Ref(u, Uris.resolve(p.uri(), u), t.line(), false)));
       }
     }
     return out;
@@ -281,7 +283,8 @@ public final class SecurityValidator {
     }
     String source = r.finalUri().toString();
     URI asked = r.requested();
-    boolean mayCarryToken = asked.getRawQuery() != null || (asked.getRawPath() != null && asked.getRawPath().contains("="));
+    boolean mayCarryToken = asked.getRawQuery() != null || (asked.getRawPath() != null
+        && (asked.getRawPath().contains("=") || !Secrets.redact(asked.getRawPath()).equals(asked.getRawPath())));
     if (!mayCarryToken && !ownHeaders) {
       out.add(warning("SEC_KEY_PUBLIC", "The decryption key can be downloaded without a token or cookie, so anyone who "
           + "finds the playlist can decrypt the stream.", source, null, RFC));

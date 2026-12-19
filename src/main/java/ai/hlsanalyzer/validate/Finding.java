@@ -1,5 +1,6 @@
 package ai.hlsanalyzer.validate;
 
+import ai.hlsanalyzer.security.Secrets;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 
@@ -18,8 +19,20 @@ import java.util.List;
 public record Finding(Severity severity, String code, String message, String source, Integer line, String reference,
                       @JsonInclude(JsonInclude.Include.NON_EMPTY) List<String> alsoIn) {
 
+  /** Messages quote the playlist, and a hostile one can have an attribute name of a megabyte. */
+  private static final int MAX_MESSAGE = 2_000;
+  /** Room for what {@link #mergedFor} adds, so that a shortened message isn't shortened again. */
+  private static final int SLACK = 200;
+
   public Finding {
     alsoIn = alsoIn == null ? List.of() : List.copyOf(alsoIn);
+    if (message != null && message.length() > MAX_MESSAGE + (alsoIn.isEmpty() ? SLACK : 2 * SLACK)) {
+      message = Secrets.redact(message); // a credential that loses its end can't be recognized any more
+    }
+    if (message != null && message.length() > MAX_MESSAGE + (alsoIn.isEmpty() ? SLACK : 2 * SLACK)) {
+      int end = Character.isHighSurrogate(message.charAt(MAX_MESSAGE - 1)) ? MAX_MESSAGE - 1 : MAX_MESSAGE;
+      message = message.substring(0, end) + "… (" + (message.length() - end) + " more characters)";
+    }
   }
 
   public Finding(Severity severity, String code, String message, String source, Integer line, String reference) {

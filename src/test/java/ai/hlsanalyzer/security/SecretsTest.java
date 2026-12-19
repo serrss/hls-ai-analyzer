@@ -76,6 +76,41 @@ class SecretsTest {
       assertEquals(expected, Secrets.redact(text));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "https://h.example.com/eyJhbGci.eyJzdWIi.c2ln/v/a.m3u8 | https://h.example.com/REDACTED/v/a.m3u8",
+        "https://h.example.com/eyJhbGci.key.iv.text.tag/a.m3u8 | https://h.example.com/REDACTED/a.m3u8",
+        "https://h.example.com/eyJhbGci..iv.text.tag/a.m3u8 | https://h.example.com/REDACTED/a.m3u8",
+        "https://h.example.com/eyJhbGci.eyJzdWIi./a.m3u8 | https://h.example.com/REDACTED/a.m3u8",
+        "https://h.example.com/eyJhbGci.eyJzdWIi.c2-_n.m3u8 | https://h.example.com/REDACTED.m3u8",
+        "https://h.example.com/a?x=eyJhbGci.eyJzdWIi.c2ln&y=1 | https://h.example.com/a?x=REDACTED&y=1",
+        "https://h.example.com/a?token=eyJhbGci.eyJzdWIi.c2ln | https://h.example.com/a?token=REDACTED",
+        "eyJhbGci.eyJzdWIi.c2ln/a.ts | REDACTED/a.ts",
+        "HTTP 403 for \"eyJhbGci.eyJzdWIi.c2ln\", eyJhbGci.eyJzdWIi.c2ln | HTTP 403 for \"REDACTED\", REDACTED"})
+    void jsonWebTokensAnywhere(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "https://h.example.com/p?url=https://o.example.com/a?token=ab&y=1 | "
+            + "https://h.example.com/p?url=https://o.example.com/a?token=REDACTED&y=1",
+        "https://h.example.com/p?url=https://o.example.com/a?x=1&sig=ab | "
+            + "https://h.example.com/p?url=https://o.example.com/a?x=1&sig=REDACTED",
+        "https://h.example.com/p?a=https://o.example.com/b?c=//n.example.com/d?token=ab | "
+            + "https://h.example.com/p?a=https://o.example.com/b?c=//n.example.com/d?token=REDACTED",
+        "https://h.example.com/p?x=?token=ab | https://h.example.com/p?x=?token=REDACTED"})
+    void aUrlInsideAUrlWithoutEncoding(String text, String expected) {
+      assertEquals(expected, Secrets.redact(text));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ab?cd", "?ab", "ab??cd?", "ab?/cd?ef", "?"})
+    void aQuestionMarkInAValue(String value) {
+      assertEquals("https://h.example.com/a?token=REDACTED&x=1",
+          Secrets.redact("https://h.example.com/a?token=" + value + "&x=1"));
+    }
+
     @Test
     void variablesDefinedInThePlaylist() {
       assertEquals("#EXT-X-DEFINE:NAME=\"token\",VALUE=\"REDACTED\"",
@@ -98,6 +133,17 @@ class SecretsTest {
     void twiceIsTheSameAsOnce() {
       String once = Secrets.redact("https://u:p@h.example.com/hdntl=a/b?token=c&x=1");
       assertEquals(once, Secrets.redact(once));
+      String[] parts = {"?", "&", ";", "#", "/", "//", "=", "@", "token", "url", "hdnts=", "~hmac=", "exp=1", "eyJa",
+          ".eyJb", ".", "%3F", "%26", "%3D", "%2F%2F", "%40", "\"", "NAME=\"token\",", "VALUE=\"b\"", "\n", "x", "_key"};
+      java.util.Random random = new java.util.Random(1);
+      for (int i = 0; i < 100_000; i++) {
+        StringBuilder text = new StringBuilder();
+        for (int n = random.nextInt(2, 11); n > 0; n--) {
+          text.append(parts[random.nextInt(parts.length)]);
+        }
+        once = Secrets.redact(text.toString());
+        assertEquals(once, Secrets.redact(once), text::toString);
+      }
     }
   }
 
@@ -127,6 +173,24 @@ class SecretsTest {
       assertFalse(out.contains("canary"), out);
     }
 
+    /** The character before the token may be a letter, digit, - or _, such as the F of %2F. */
+    @ParameterizedTest
+    @ValueSource(strings = {"p?url=https%3A%2F%2Fo.example.com%2FJWT%2Fa.m3u8", "p?next=a%3Fx%3DJWT", "v-JWT/a.m3u8",
+        "v_JWT/a.m3u8"})
+    void jsonWebTokenAfterAnEscapeOrAPrefix(String path) {
+      String out = Secrets.redact("https://h.example.com/" + path.replace("JWT", "eyJhbGci.eyJzdWIi.canary"));
+      assertFalse(out.contains("canary"), out);
+    }
+
+    /** A question mark with a name after it begins a nested query, but not inside the value of a credential. */
+    @ParameterizedTest
+    @ValueSource(strings = {"token=ab?canary=1", "password=ab?canary==", "sig=ab?x=canary"})
+    void questionMarkAndANameInsideACredential(String parameter) {
+      String out = Secrets.redact("https://h.example.com/a?" + parameter + "&y=1");
+      assertFalse(out.contains("canary"), out);
+      assertTrue(out.endsWith("&y=1"), out);
+    }
+
     /** APP BUG: a playlist line can be a relative URI whose first path segment is the token. */
     @Test
     void relativeUriStartingWithAPathToken() {
@@ -142,7 +206,7 @@ class SecretsTest {
     @ParameterizedTest
     @ValueSource(strings = {"hdnts=", "/hdntl=a~", "hdnts=a=b~", "/hdnts=x=1~hdnts=x=1~", "?token=", ";", "a;", "&sig=x;",
         "%3Ftoken%3D", "%3Ftoken%3Da", "//", "//a", "//a:b", "https://u:p", "VALUE=\"", "VALUE=\"a\",NAME=\"", "=", "~hmac=",
-        "/token=a", "\"token=a"})
+        "/token=a", "\"token=a", "?a=", "?a=b?", "?token=a?", "eyJ", "eyJa.", ".eyJa", "eyJa.eyJb.", "/eyJa.b.c"})
     void longLinesAreHandledInLinearTime(String piece) {
       for (String start : new String[] {"", "?token=", "/hdntl=exp=1~", "%3Ftoken%3D", "https://"}) {
         String line = start + piece.repeat(1_000_000 / piece.length());
@@ -176,6 +240,8 @@ class SecretsTest {
     @ValueSource(strings = {
         "plain text, 100% = fine", "mail me@example.com", "a=b&c=d", "$1 \\2 a=$0",
         "https://h.example.com/a.m3u8?quality=hd&start=10&monkey=1&tokens=3&design=x",
+        "https://h.example.com/eyJ.ts", "https://h.example.com/eyJabc.ts", "https://h.example.com/eyJabc.v1.2.ts",
+        "https://h.example.com/a?url=https://o.example.com/a?x=1&y=2?",
         "https://h.example.com/a?x=$1\\2", "https://h.example.com/a?token=&x=1", "https://h.example.com/a?token",
         "https://h.example.com/token/key/a.m3u8", "https://h.example.com/quality=hd/a.m3u8",
         "https://h.example.com/@channel/a.m3u8", "https://h.example.com/a?contact=me@example.com",
@@ -209,7 +275,8 @@ class SecretsTest {
   @Test
   void namesThatEndLikeACredentialAreHidden() {
     for (String name : new String[] {"cdn_token", "X-Plex-Token", "sessionToken", "streamSecret", "user-password",
-        "myApiKey", "url_signature"}) {
+        "myApiKey", "url_signature", "wowzatokenhash", "WowzaTokenHash", "secret_key", "access_key", "access-key",
+        "SecretKey", "passphrase", "srt_passphrase"}) {
       assertEquals("https://example.com/a?x=1&" + name + "=REDACTED", Secrets.redact("https://example.com/a?x=1&" + name
           + "=fake1"));
       assertFalse(Secrets.isCredential(name), name);

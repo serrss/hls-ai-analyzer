@@ -933,6 +933,24 @@ class SegmentCheckerTest {
       return new Ffprobe(exe.toString(), Duration.ofSeconds(10));
     }
 
+    /** The end of the path becomes part of a file name, where a slash or a NUL is an exception. */
+    @ParameterizedTest
+    @CsvSource({"/a.ts, .ts", "/a.M4S, .M4S", "/v1.0/12, .seg", "/a.t%00s, .seg", "/a.b%2Fc, .seg", "/a.%2F..%2Fx, .seg",
+        "/a.ts%0A, .seg", "/a.%C3%A9, .seg", "/a., .seg", "/a.toolong, .seg", "/, .seg", "'', .seg"})
+    void anyPathGivesAUsableFileName(String path, String suffix) throws Exception {
+      Path seen = dir.resolve("seen");
+      Path exe = Files.writeString(dir.resolve("echo-name"),
+          "#!/bin/sh\nfor last; do :; done\necho \"$last\" > '" + seen + "'\necho '{}'\n");
+      assertTrue(exe.toFile().setExecutable(true));
+      String uri = "http://example.com" + path;
+      SegmentChecker.Result r = new SegmentChecker(new MapFetcher().ok(uri, SEG0, "video/mp2t"),
+          new Ffprobe(exe.toString(), Duration.ofSeconds(10)))
+          .check(parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", uri), null, 1);
+      assertEquals(1, r.segments().size());
+      String name = Path.of(Files.readString(seen).strip()).getFileName().toString();
+      assertTrue(name.matches("hls-analyzer-segment\\d+" + suffix.replace(".", "\\.")), name);
+    }
+
     private SegmentChecker.Result run(String json, Variant v) throws Exception {
       return new SegmentChecker(new MapFetcher().ok(DIR + "a.ts", SEG0, "video/mp2t"), fake(json)).check(two, v, 1);
     }
