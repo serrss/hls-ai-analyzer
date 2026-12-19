@@ -121,13 +121,13 @@
 
 <section class="sec wrap" id="play">
   <div class="sh rv"><div><p class="sh-ch"><b>CH 06</b> 00:06:00:00</p><h2>Find the bug</h2></div>
-    <p class="sub">{{roundCount}} playlists, one problem in each. Click the line you think is wrong.</p></div>
+    <p class="sub">{{roundCount}} playlists, one wrong line in each. Click the one you suspect.</p></div>
   <div class="game rv" id="game">
     <div class="g-top"><span id="g-round">Playlist 1 of {{roundCount}}</span><span id="g-score">0 found</span></div>
     <div class="g-body">{{rounds}}
       <div class="g-end" hidden><p class="big" id="g-total"></p><p>The analyzer takes less than a second for each of them, and it doesn't get tired at playlist nine hundred.</p></div>
     </div>
-    <div class="g-bot"><p id="g-say" aria-live="polite">Every playlist here is invalid or unsafe in exactly one place.</p><button class="btn" type="button" id="g-next" hidden>Next playlist</button><button class="btn ghost" type="button" id="g-show">Show me</button></div>
+    <div class="g-bot"><p id="g-say" aria-live="polite">Every playlist here has exactly one wrong line.</p><button class="btn" type="button" id="g-next" hidden>Next playlist</button><button class="btn ghost" type="button" id="g-show">Show me</button><a class="btn primary" href="#start" id="g-done" hidden>Check your own stream</a></div>
   </div>
 </section>
 

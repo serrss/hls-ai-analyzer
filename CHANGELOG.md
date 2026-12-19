@@ -1,11 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-19)
 
-### Fixed
-- `--no-ai` no longer needs valid AI settings, and an OpenAI answer that was cut off is reported as such.
-- **Segment duration** now comes from packet timing. ffprobe's container duration is a bitrate estimate for raw (packed) audio, which halved the duration of some AAC renditions, and in MPEG-TS it also spans data streams such as timed ID3, which reported a 10 s segment as lasting 4,910 s. Container duration remains the fallback.
-- `SAMPLE-AES-CTR` and `AES-256-GCM` key methods (RFC 8216bis) are accepted instead of reported as `KEY_INVALID_METHOD`.
+The AI review works with the model you choose, 20 new checks look at security, and the findings can go to GitHub code scanning. The project has a website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com).
 
 ### Added
 - **More AI providers**: Claude (Anthropic), Gemini and local models through Ollama, next to OpenAI. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, or choose with `--ai-provider`. Existing `OPENAI_*` settings work as before. The GitHub Action has matching `anthropic-api-key`, `gemini-api-key` and `ai-provider` inputs.
@@ -18,6 +15,12 @@
 - `AV_START_OFFSET` (WARNING): audio and video in the same segment start more than 1 s apart.
 - `KEY_IV_NOT_ALLOWED` (ERROR): an IV attribute on a `SAMPLE-AES-CTR` or `AES-256-GCM` key, which RFC 8216bis forbids.
 - JSON reports include each probed segment's `mediaDuration` and `avOffset`.
+- All 186 checks are described in full sentences in [docs/CHECKS.md](docs/CHECKS.md) and on [hls-ai-analyzer.com/checks](https://hls-ai-analyzer.com/checks).
+
+### Fixed
+- `--no-ai` no longer needs valid AI settings, and an OpenAI answer that was cut off is reported as such.
+- **Segment duration** now comes from packet timing. ffprobe's container duration is a bitrate estimate for raw (packed) audio, which halved the duration of some AAC renditions, and in MPEG-TS it also spans data streams such as timed ID3, which reported a 10 s segment as lasting 4,910 s. Container duration remains the fallback.
+- `SAMPLE-AES-CTR` and `AES-256-GCM` key methods (RFC 8216bis) are accepted instead of reported as `KEY_INVALID_METHOD`.
 
 ### Security
 - Tokens, signatures and passwords in URLs are replaced with `REDACTED` before anything is sent to an AI provider.
