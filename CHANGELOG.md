@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-19)
+
+### Changed
+- GitHub Action: with a release tag, it runs the released jar instead of building it, after checking its checksum and build attestation. That is faster and no longer fails when Maven Central is busy. Pinned to a commit, it still builds from source.
+
 ## 0.6.0 (2026-12-19)
 
 ### Added

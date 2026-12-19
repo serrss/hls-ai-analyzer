@@ -78,7 +78,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.6.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.6.1  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -140,10 +140,10 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 
 ### In CI
 
-As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and writes the report to the job summary):
+As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.6.0
+- uses: serrss/hls-ai-analyzer@v0.6.1
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -156,6 +156,8 @@ As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and write
 - run: echo "HLS status ${{ steps.hls.outputs.status }}, report at ${{ steps.hls.outputs.report }}"
   if: always()
 ```
+
+With a release tag, the action runs the released jar after checking its checksum and [build attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations). Pinned to a commit, it builds that commit from source.
 
 Or with the jar directly:
 
@@ -202,7 +204,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.6.0
+- uses: serrss/hls-ai-analyzer@v0.6.1
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
