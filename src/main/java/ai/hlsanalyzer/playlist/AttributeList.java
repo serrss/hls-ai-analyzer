@@ -22,6 +22,9 @@ public final class AttributeList {
   private static final Pattern HEX = Pattern.compile("0[xX][0-9a-fA-F]+");
   private static final Pattern DECIMAL_FLOAT = Pattern.compile("\\d{1,20}(\\.\\d{1,20})?");
 
+  /** Enough to fix a tag by hand; a hostile line could have a million. */
+  private static final int MAX_PROBLEMS = 20;
+
   /** A single attribute value and whether it was written as a quoted-string. */
   public record Value(String raw, boolean quoted) {}
 
@@ -45,13 +48,17 @@ public final class AttributeList {
     }
     int i = 0;
     int n = text.length();
+    int eq = -1;
     while (i < n) {
       while (i < n && text.charAt(i) == ' ') {
         i++; // tolerate stray spaces between pairs; strictly they are not allowed
       }
-      int eq = text.indexOf('=', i);
+      if (eq < i) { // only look again once the last one is used up, or a line of commas takes forever
+        eq = text.indexOf('=', i);
+        eq = eq < 0 ? n : eq;
+      }
       int comma = text.indexOf(',', i);
-      if (eq < 0 || (comma >= 0 && comma < eq)) {
+      if (eq == n || (comma >= 0 && comma < eq)) {
         int end = comma < 0 ? n : comma;
         String junk = text.substring(i, end).trim();
         if (!junk.isEmpty()) {
@@ -99,6 +106,11 @@ public final class AttributeList {
       if (i < n && text.charAt(i) == ',') {
         i++;
       }
+    }
+    if (problems.size() > MAX_PROBLEMS) {
+      int more = problems.size() - MAX_PROBLEMS;
+      problems = new ArrayList<>(problems.subList(0, MAX_PROBLEMS));
+      problems.add(more + " more problem(s) like these");
     }
     return new AttributeList(values, problems);
   }

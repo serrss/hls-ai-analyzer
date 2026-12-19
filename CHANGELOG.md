@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1 (2026-12-19)
+
+### Security
+- A playlist can no longer keep the analyzer busy with one long line. A path with a million slashes, or an attribute list of a million commas, took up to 48 seconds per megabyte; now it takes less than one.
+- The analyzer fetches at most 500 media playlists of one master playlist, so a hostile one can't use it to flood a server. The report says when some were left out.
+- A malformed attribute list is reported with its first 20 problems and the number of the others.
+- `--redact` and the AI prompts also hide parameters whose names end like a credential, such as `cdn_token` or `X-Plex-Token`, and passwords in percent-encoded URLs.
+
 ## 0.4.0 (2026-12-19)
 
 ### Added
