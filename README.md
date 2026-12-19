@@ -78,7 +78,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.3.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.4.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -142,7 +142,7 @@ Local files work too, including their segments: `java -jar target/hls-analyzer.j
 As a GitHub Action (it builds the analyzer, installs FFmpeg if needed, and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.3.0
+- uses: serrss/hls-ai-analyzer@v0.4.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
