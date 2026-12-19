@@ -32,13 +32,22 @@ Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as 
 
 ### Requirements
 
-- **Java 17+** and **Maven** to build.
+- **Java 17+**, and **Maven** if you build it yourself.
 - **FFmpeg** (`ffprobe`) for segment media checks. Without it, segments are still downloaded and checked for reachability and MPEG-TS structure.
 
 ```sh
 brew install ffmpeg            # macOS
 sudo apt install ffmpeg        # Ubuntu / Debian
 ```
+
+### Download
+
+```sh
+curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
+java -jar hls-analyzer.jar --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+```
+
+[SECURITY.md](SECURITY.md#how-releases-are-built) shows how to check where a jar comes from.
 
 ### Build
 
@@ -249,6 +258,8 @@ See [LICENSE](https://opensource.org/licenses/Apache-2.0) for details.
 ---
 
 ## Contributing
+
+Found a security problem? See [SECURITY.md](SECURITY.md).
 
 **Contributions are welcome!** If you find a bug or have a feature request:
 
