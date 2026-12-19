@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0 (2026-12-19)
+
+### Added
+- **JUnit reports** (`--junit FILE` or `-f junit`) for GitLab, Jenkins, Azure DevOps and other CI systems. Every finding at or above `--fail-on` is a failed test; a clean playlist is a passed one.
+
 ## 0.4.1 (2026-12-19)
 
 ### Security

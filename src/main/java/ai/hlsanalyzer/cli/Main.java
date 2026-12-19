@@ -100,6 +100,10 @@ public final class Main implements Callable<Integer> {
       description = "Also write a SARIF report to FILE, e.g. for GitHub code scanning.")
   Path sarifOutput;
 
+  @Option(names = "--junit", paramLabel = "FILE",
+      description = "Also write JUnit XML to FILE, which GitLab, Jenkins and other CI systems show as test results.")
+  Path junitOutput;
+
   @Option(names = "--html", paramLabel = "FILE", description = "Also write a self-contained HTML report to FILE.")
   Path htmlOutput;
 
@@ -327,11 +331,12 @@ public final class Main implements Callable<Integer> {
 
     if (!writeExtra(jsonOutput, ReportRenderer.Format.JSON, report, err)
         || !writeExtra(sarifOutput, ReportRenderer.Format.SARIF, report, err)
+        || !writeExtra(junitOutput, ReportRenderer.Format.JUNIT, report, err)
         || !writeExtra(htmlOutput, ReportRenderer.Format.HTML, report, err)) {
       return EXIT_ERROR;
     }
 
-    String rendered = ReportRenderer.of(format, useColor(), workingDir).render(report);
+    String rendered = ReportRenderer.of(format, useColor(), workingDir, failOn).render(report);
     if (output != null) {
       try {
         write(output, rendered);
@@ -383,7 +388,7 @@ public final class Main implements Callable<Integer> {
       return true;
     }
     try {
-      write(file, ReportRenderer.of(as, false, workingDir).render(report));
+      write(file, ReportRenderer.of(as, false, workingDir, failOn).render(report));
       return true;
     } catch (IOException e) {
       err.println("hls-analyzer: cannot write " + file + ": " + e.getMessage());
