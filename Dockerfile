@@ -3,7 +3,7 @@
 #         docker run --rm -e OPENAI_API_KEY hls-analyzer <url>   (or -e ANTHROPIC_API_KEY, -e GEMINI_API_KEY)
 #         docker run --rm -v "$PWD:/data" hls-analyzer --no-ai /data/out/master.m3u8
 
-FROM maven:3.9-eclipse-temurin-17 AS build
+FROM maven:3.10.2-eclipse-temurin-27 AS build
 WORKDIR /src
 COPY pom.xml .
 RUN mvn -B -q dependency:go-offline
