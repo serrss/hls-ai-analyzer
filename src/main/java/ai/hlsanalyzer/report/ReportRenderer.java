@@ -1,21 +1,28 @@
 package ai.hlsanalyzer.report;
 
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import java.nio.file.Path;
 
 /** Renders a report in one output format. */
 public interface ReportRenderer {
 
   String render(AnalysisReport report);
 
-  static ReportRenderer of(Format format, boolean color) {
+  /**
+   * @param color      use terminal colors in the text format
+   * @param workingDir directory that SARIF file paths are relative to
+   */
+  static ReportRenderer of(Format format, boolean color, Path workingDir) {
     return switch (format) {
       case TEXT -> new TextRenderer(color);
       case JSON -> new JsonRenderer();
       case MARKDOWN -> new MarkdownRenderer();
+      case HTML -> new HtmlRenderer();
+      case SARIF -> new SarifRenderer(workingDir);
     };
   }
 
-  enum Format { TEXT, JSON, MARKDOWN }
+  enum Format { TEXT, JSON, MARKDOWN, HTML, SARIF }
 
   /** Shows {@code source} relative to the directory of {@code base} when it is under it. */
   static String shortSource(String source, String base) {

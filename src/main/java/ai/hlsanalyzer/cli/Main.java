@@ -18,6 +18,8 @@ import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
 import ai.hlsanalyzer.security.Secrets;
+import ai.hlsanalyzer.validate.CheckCatalog;
+import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.LiveWatcher;
 import java.io.IOException;
@@ -77,7 +79,7 @@ public final class Main implements Callable<Integer> {
   static final int EXIT_FETCH = 3;
   static final int EXIT_ERROR = 4;
 
-  @Parameters(index = "0", paramLabel = "URL", description = "Playlist URL (http, https or file:) or a local file path.")
+  @Parameters(index = "0", arity = "0..1", paramLabel = "URL", description = "Playlist URL (http, https or file:) or a local file path.")
   String input;
 
   @Option(names = {"-f", "--format"}, defaultValue = "text", paramLabel = "FORMAT",
@@ -90,6 +92,18 @@ public final class Main implements Callable<Integer> {
   @Option(names = "--json", paramLabel = "FILE",
       description = "Also write the full JSON report to FILE (whatever --format is).")
   Path jsonOutput;
+
+  @Option(names = "--sarif", paramLabel = "FILE",
+      description = "Also write a SARIF report to FILE, e.g. for GitHub code scanning.")
+  Path sarifOutput;
+
+  @Option(names = "--html", paramLabel = "FILE", description = "Also write a self-contained HTML report to FILE.")
+  Path htmlOutput;
+
+  @Option(names = "--ignore", paramLabel = "CODE",
+      description = "Leave findings with this code out of the report, the AI review and the exit code. Repeatable, "
+          + "comma-separated, and SEC_* ignores every code that starts with SEC_.")
+  List<String> ignore = new ArrayList<>();
 
   @Option(names = "--redact",
       description = "Replace tokens, signatures and passwords in URLs with REDACTED in every report.")
@@ -144,6 +158,12 @@ public final class Main implements Callable<Integer> {
       description = "ffprobe executable (default: ${DEFAULT-VALUE}).")
   String ffprobePath;
 
+  @Option(names = "--list-checks", description = "List every check and exit.")
+  boolean listChecks;
+
+  @Option(names = "--explain", paramLabel = "CODE", description = "Describe one check and exit.")
+  String explain;
+
   @Option(names = {"-q", "--quiet"}, description = "Don't print progress to stderr.")
   boolean quiet;
 
@@ -172,6 +192,24 @@ public final class Main implements Callable<Integer> {
   public Integer call() {
     PrintWriter err = spec.commandLine().getErr();
     PrintWriter out = spec.commandLine().getOut();
+    if (listChecks) {
+      printChecks(out);
+      return EXIT_OK;
+    }
+    if (explain != null) {
+      return explain(explain, out, err);
+    }
+    if (input == null) {
+      err.println("hls-analyzer: give a playlist URL or path (--help shows the options)");
+      return EXIT_USAGE;
+    }
+    IgnoreRules ignored;
+    try {
+      ignored = IgnoreRules.parse(ignore);
+    } catch (IllegalArgumentException e) {
+      err.println("hls-analyzer: --ignore: " + Sanitize.text(e.getMessage()) + " (--list-checks shows the codes)");
+      return EXIT_USAGE;
+    }
     if (segments < 0 || timeoutSeconds <= 0 || jobs < 1 || jobs > 32) {
       err.println("hls-analyzer: --segments must be >= 0, --timeout > 0 and --jobs between 1 and 32");
       return EXIT_USAGE;
@@ -227,6 +265,8 @@ public final class Main implements Callable<Integer> {
       report = new LiveWatcher(fetcher, progress).watch(report, watchFor);
     }
 
+    report = report.without(ignored);
+
     if (!noAi) {
       report = addAiReview(report, settings, timeout, err);
     }
@@ -234,19 +274,16 @@ public final class Main implements Callable<Integer> {
       report = report.redacted();
     }
 
-    if (jsonOutput != null) {
-      try {
-        Files.writeString(jsonOutput, new ai.hlsanalyzer.report.JsonRenderer().render(report), StandardCharsets.UTF_8);
-      } catch (IOException e) {
-        err.println("hls-analyzer: cannot write " + jsonOutput + ": " + e.getMessage());
-        return EXIT_ERROR;
-      }
+    if (!writeExtra(jsonOutput, ReportRenderer.Format.JSON, report, err)
+        || !writeExtra(sarifOutput, ReportRenderer.Format.SARIF, report, err)
+        || !writeExtra(htmlOutput, ReportRenderer.Format.HTML, report, err)) {
+      return EXIT_ERROR;
     }
 
-    String rendered = ReportRenderer.of(format, useColor()).render(report);
+    String rendered = ReportRenderer.of(format, useColor(), workingDir).render(report);
     if (output != null) {
       try {
-        Files.writeString(output, rendered, StandardCharsets.UTF_8);
+        write(output, rendered);
         if (!quiet) {
           err.println("· Report written to " + output);
         }
@@ -282,6 +319,49 @@ public final class Main implements Callable<Integer> {
       notes.add("AI review failed: " + e.getMessage());
       return report.withAi(null, List.copyOf(notes));
     }
+  }
+
+  /** Unlike {@code Files.writeString}, this replaces broken Unicode (a model may send it) instead of failing. */
+  private static void write(Path file, String text) throws IOException {
+    Files.write(file, text.getBytes(StandardCharsets.UTF_8));
+  }
+
+  /** Writes one of the additional report files; false when that failed. */
+  private boolean writeExtra(Path file, ReportRenderer.Format as, AnalysisReport report, PrintWriter err) {
+    if (file == null) {
+      return true;
+    }
+    try {
+      write(file, ReportRenderer.of(as, false, workingDir).render(report));
+      return true;
+    } catch (IOException e) {
+      err.println("hls-analyzer: cannot write " + file + ": " + e.getMessage());
+      return false;
+    }
+  }
+
+  private static void printChecks(PrintWriter out) {
+    String section = null;
+    for (CheckCatalog.Check c : CheckCatalog.get().all()) {
+      if (!c.section().equals(section)) {
+        out.println((section == null ? "" : System.lineSeparator()) + c.section());
+        section = c.section();
+      }
+      out.printf("  %-44s %s%n", c.code(), c.severity());
+    }
+    out.println(System.lineSeparator() + CheckCatalog.get().all().size() + " checks. --explain CODE describes one.");
+  }
+
+  private static int explain(String code, PrintWriter out, PrintWriter err) {
+    CheckCatalog.Check c = CheckCatalog.get().find(code.strip().toUpperCase(java.util.Locale.ROOT)).orElse(null);
+    if (c == null) {
+      err.println("hls-analyzer: no check is called '" + Sanitize.text(code) + "' (--list-checks shows them all)");
+      return EXIT_USAGE;
+    }
+    out.println(c.code() + "  " + c.severity() + (c.reference() == null ? "" : "  " + c.reference()));
+    out.println(c.description());
+    out.println(c.url());
+    return EXIT_OK;
   }
 
   private String clean(String text) {

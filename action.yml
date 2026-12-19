@@ -46,6 +46,9 @@ outputs:
   markdown:
     description: Path of the Markdown report.
     value: ${{ steps.analyze.outputs.markdown }}
+  sarif:
+    description: Path of the SARIF report, for github/codeql-action/upload-sarif.
+    value: ${{ steps.analyze.outputs.sarif }}
 
 runs:
   using: composite

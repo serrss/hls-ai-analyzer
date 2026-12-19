@@ -11,6 +11,10 @@
 - **More AI providers**: Claude (Anthropic), Gemini and local models through Ollama, next to OpenAI. Set `ANTHROPIC_API_KEY` or `GEMINI_API_KEY`, or choose with `--ai-provider`. Existing `OPENAI_*` settings work as before. The GitHub Action has matching `anthropic-api-key`, `gemini-api-key` and `ai-provider` inputs.
 - **Security checks**: 20 passive checks with `SEC_` codes, covering transport (plain http, mixed content, redirects to http, expiring certificates, CORS and cookie flags), encryption (keys over http, public or cacheable keys, reused IVs, unencrypted variants) and exposure (secrets, passwords, internal hosts and `file:`-style URIs in playlists; expired, long-lived or unenforced URL tokens). See [docs/CHECKS.md](docs/CHECKS.md#security). They report WARNING or INFO, so `--fail-on error` behaves as before.
 - `--redact` replaces credentials in URLs with `REDACTED` in every report. The GitHub Action does this by default, because job summaries of public repositories are public (`redact: 'false'` turns it off).
+- **SARIF reports** (`--sarif FILE` or `-f sarif`) for GitHub code scanning, with a link to the description of each check. The GitHub Action writes one and returns its path as `sarif`.
+- **HTML reports** (`--html FILE` or `-f html`): one self-contained page without scripts, to attach or archive.
+- `--ignore CODE` leaves findings out of the report and the exit code, by code or prefix (`SEC_*`). A code that doesn't exist is an error, and the report notes what was ignored.
+- `--list-checks` and `--explain CODE` describe the checks on the command line.
 - `AV_START_OFFSET` (WARNING): audio and video in the same segment start more than 1 s apart.
 - `KEY_IV_NOT_ALLOWED` (ERROR): an IV attribute on a `SAMPLE-AES-CTR` or `AES-256-GCM` key, which RFC 8216bis forbids.
 - JSON reports include each probed segment's `mediaDuration` and `avOffset`.

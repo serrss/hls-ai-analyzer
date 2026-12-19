@@ -252,9 +252,11 @@ class ReportRendererTest {
 
   @Test
   void factory() {
-    assertInstanceOf(TextRenderer.class, ReportRenderer.of(ReportRenderer.Format.TEXT, false));
-    assertInstanceOf(JsonRenderer.class, ReportRenderer.of(ReportRenderer.Format.JSON, true));
-    assertInstanceOf(MarkdownRenderer.class, ReportRenderer.of(ReportRenderer.Format.MARKDOWN, false));
+    assertInstanceOf(TextRenderer.class, ReportRenderer.of(ReportRenderer.Format.TEXT, false, java.nio.file.Path.of(".")));
+    assertInstanceOf(JsonRenderer.class, ReportRenderer.of(ReportRenderer.Format.JSON, true, java.nio.file.Path.of(".")));
+    assertInstanceOf(MarkdownRenderer.class, ReportRenderer.of(ReportRenderer.Format.MARKDOWN, false, java.nio.file.Path.of(".")));
+    assertInstanceOf(HtmlRenderer.class, ReportRenderer.of(ReportRenderer.Format.HTML, true, java.nio.file.Path.of(".")));
+    assertInstanceOf(SarifRenderer.class, ReportRenderer.of(ReportRenderer.Format.SARIF, true, java.nio.file.Path.of(".")));
   }
 
   @ParameterizedTest(name = "{0} vs {1} -> {2}")

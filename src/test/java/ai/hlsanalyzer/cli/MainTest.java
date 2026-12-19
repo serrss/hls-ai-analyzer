@@ -12,6 +12,7 @@ import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.TestServer;
+import ai.hlsanalyzer.validate.CheckCatalog;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -127,7 +128,8 @@ class MainTest {
       assertEquals(2, run(env(), "--frobnicate", "x.m3u8").code());
       Run missing = run(env());
       assertEquals(2, missing.code());
-      assertTrue(missing.err().contains("Missing required parameter"), missing.err());
+      assertTrue(missing.err().contains("give a playlist URL or path"), missing.err());
+      assertEquals(2, check("--ignore", "SEC_*").code(), "options alone are not an input");
     }
 
     @ParameterizedTest
@@ -307,6 +309,318 @@ class MainTest {
       assertEquals(0, r.code(), r.out());
       assertEquals(1, server.requests("/live/seg0.ts").size());
       assertTrue(server.requests("/live/seg0.ts").get(0).header("User-Agent").startsWith("hls-analyzer/"));
+    }
+  }
+
+  // ------------------------------------------------------------------ SARIF and HTML reports
+
+  /** One error, one warning and one info, none of them about the network. */
+  private Path flawed(String name) throws IOException {
+    Path file = work.resolve(name);
+    Files.createDirectories(file.getParent());
+    return Files.writeString(file, lines("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2",
+        "#EXT-X-PLAYLIST-TYPE:VOD", "#EXT-X-CUSTOM:1", "#EXTINF:5.0,", "seg0.ts", "#EXTINF:2.0,", "seg1.ts"));
+  }
+
+  private static List<String> codes(JsonNode findings, String field) {
+    List<String> codes = new ArrayList<>();
+    findings.forEach(f -> codes.add(f.path(field).asText()));
+    return codes;
+  }
+
+  private static final List<String> FLAWS = List.of("EXTINF_EXCEEDS_TARGET", "VOD_WITHOUT_ENDLIST", "UNKNOWN_TAG");
+
+  @Nested
+  class ReportFiles {
+
+    @Test
+    void severalReportsInOneRun() throws Exception {
+      Path input = flawed("my streams/bad.m3u8");
+      Path json = work.resolve("r.json");
+      Path sarif = work.resolve("r.sarif");
+      Path html = work.resolve("r.html");
+      Path md = work.resolve("r.md");
+      Run r = check("--segments", "0", "-f", "markdown", "-o", md.toString(), "--json", json.toString(), "--sarif",
+          sarif.toString(), "--html", html.toString(), input.toString());
+      assertEquals(1, r.code(), r.err());
+      assertEquals("", r.out());
+
+      assertEquals(FLAWS, codes(JSON.readTree(Files.readString(json)).path("findings"), "code"));
+      JsonNode results = JSON.readTree(Files.readString(sarif)).path("runs").get(0).path("results");
+      assertEquals(FLAWS, codes(results, "ruleId"));
+      JsonNode location = results.get(0).path("locations").get(0).path("physicalLocation");
+      assertEquals("my%20streams/bad.m3u8", location.path("artifactLocation").path("uri").asText());
+      assertEquals("%SRCROOT%", location.path("artifactLocation").path("uriBaseId").asText());
+      assertEquals(6, location.path("region").path("startLine").asInt());
+      String page = Files.readString(html);
+      assertTrue(page.startsWith("<!DOCTYPE html>"), page);
+      assertTrue(Files.readString(md).startsWith("# HLS analysis: FAIL"));
+      for (String code : FLAWS) {
+        assertTrue(page.contains("checks#" + code + "\""), code + " missing from the page");
+        assertTrue(Files.readString(md).contains("`" + code + "`"), code + " missing from the Markdown");
+      }
+    }
+
+    @Test
+    void sideFilesLeaveStdoutAlone() throws Exception {
+      Path sarif = work.resolve("r.sarif");
+      Path html = work.resolve("r.html");
+      Run r = check("--segments", "0", "--sarif", sarif.toString(), "--html", html.toString(),
+          fixture("media/valid-media.m3u8"));
+      assertEquals(0, r.code(), r.err());
+      assertTrue(r.out().contains("No problems found."), r.out());
+      assertEquals(0, JSON.readTree(Files.readString(sarif)).path("runs").get(0).path("results").size());
+      assertTrue(Files.readString(html).contains("No problems found."));
+    }
+
+    @Test
+    void asTheMainFormat() throws Exception {
+      String input = flawed("bad.m3u8").toString();
+      Run sarif = check("--segments", "0", "-f", "sarif", input);
+      assertEquals(1, sarif.code());
+      JsonNode log = JSON.readTree(sarif.out());
+      assertEquals("2.1.0", log.path("version").asText());
+      assertEquals("bad.m3u8", log.at("/runs/0/results/0/locations/0/physicalLocation/artifactLocation/uri").asText());
+
+      Run html = check("--segments", "0", "-f", "HTML", input);
+      assertEquals(1, html.code());
+      assertTrue(html.out().startsWith("<!DOCTYPE html>"), html.out());
+      assertTrue(html.out().endsWith("</html>\n"), html.out());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"--sarif", "--html"})
+    void unwritableFilesExitWith4(String option) {
+      for (Path file : List.of(work, work.resolve("no/such/dir/report"))) {
+        Run r = check("--segments", "0", option, file.toString(), fixture("media/valid-media.m3u8"));
+        assertEquals(4, r.code());
+        assertTrue(r.err().contains("cannot write " + file), r.err());
+        assertEquals("", r.out(), "no half-finished result");
+      }
+    }
+
+    @Test
+    void webAddressesStayAbsoluteAndTokensAreRedacted() throws Exception {
+      server.playlist("/live/bad.m3u8", Files.readString(flawed("bad.m3u8")));
+      Path sarif = work.resolve("r.sarif");
+      Path html = work.resolve("r.html");
+      Run r = check("--segments", "0", "--redact", "--sarif", sarif.toString(), "--html", html.toString(),
+          server.uri("/live/bad.m3u8?token=sentinel-5b1d").toString());
+      assertEquals(1, r.code(), r.err());
+      JsonNode artifact = JSON.readTree(Files.readString(sarif))
+          .at("/runs/0/results/0/locations/0/physicalLocation/artifactLocation");
+      assertEquals(server.uri("/live/bad.m3u8?token=REDACTED").toString(), artifact.path("uri").asText());
+      assertFalse(artifact.has("uriBaseId"), artifact.toString());
+      for (String text : List.of(Files.readString(sarif), Files.readString(html), r.out(), r.err())) {
+        assertFalse(text.contains("sentinel-5b1d"), text);
+      }
+      assertTrue(Files.readString(html).contains("token=REDACTED"));
+    }
+
+    @Test
+    void hostilePlaylistAndReviewCannotAddMarkup() throws Exception {
+      String attack = "</style><script>alert(1)</script>";
+      Path evil = write("evil.m3u8", "#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2",
+          "#EXT-X-" + attack + ":1", "#EXTINF:2.0,", "seg0.ts", "#EXT-X-ENDLIST");
+      server.route("/v1/chat/completions", TestServer.text(200, "application/json", completion(attack)));
+      Path html = work.resolve("r.html");
+      Run r = run(env("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", server.base()), "-q", "--segments", "0", "--ffprobe",
+          work.resolve("x").toString(), "--html", html.toString(), evil.toString());
+      assertEquals(0, r.code(), r.err());
+      String page = Files.readString(html);
+      assertFalse(page.toLowerCase().contains("<script"), page);
+      assertEquals(page.indexOf("</style>"), page.lastIndexOf("</style>"), "one style element");
+      assertTrue(page.contains("Unrecognized tag EXT-X-&lt;/style&gt;&lt;script&gt;"), page);
+      assertTrue(page.contains("<p>&lt;/style&gt;&lt;script&gt;alert(1)&lt;/script&gt;</p>"), "summary: " + page);
+    }
+
+    /** JSON may carry half of a surrogate pair, which has no UTF-8 form. */
+    @Test
+    void brokenUnicodeInTheReviewDoesNotLoseTheReport() throws Exception {
+      server.route("/v1/chat/completions", TestServer.text(200, "application/json",
+          "{\"choices\":[{\"message\":{\"content\":\"{\\\"status\\\":\\\"OK\\\",\\\"summary\\\":"
+              + "\\\"cut \\\\ud83d\\\",\\\"issues\\\":[]}\"}}]}"));
+      Path html = work.resolve("r.html");
+      Run r = run(env("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", server.base()), "-q", "--segments", "0", "--ffprobe",
+          work.resolve("x").toString(), "--html", html.toString(), fixture("media/valid-media.m3u8"));
+      assertEquals(0, r.code(), r.err());
+      assertTrue(Files.readString(html).contains("<p>cut "));
+    }
+  }
+
+  /** A chat completion whose every text field is {@code text}. */
+  private static String completion(String text) throws IOException {
+    String review = JSON.writeValueAsString(Map.of("status", "WARN", "summary", text, "issues",
+        List.of(Map.of("severity", text, "title", text, "explanation", text, "recommendation", text))));
+    return JSON.writeValueAsString(Map.of("choices", List.of(Map.of("message", Map.of("content", review)))));
+  }
+
+  // ------------------------------------------------------------------ --ignore
+
+  @Nested
+  class Ignore {
+
+    private JsonNode json(int expectedCode, String... args) throws IOException {
+      List<String> all = new ArrayList<>(List.of("--segments", "0", "-f", "json"));
+      all.addAll(List.of(args));
+      Run r = check(all.toArray(String[]::new));
+      assertEquals(expectedCode, r.code(), r.out() + r.err());
+      return JSON.readTree(r.out());
+    }
+
+    @Test
+    void withoutItEverythingIsReported() throws Exception {
+      JsonNode j = json(1, flawed("bad.m3u8").toString());
+      assertEquals(FLAWS, codes(j.path("findings"), "code"));
+      assertFalse(j.path("notes").toString().contains("--ignore"), j.path("notes").toString());
+    }
+
+    @Test
+    void changesFindingsCountsStatusAndExitCode() throws Exception {
+      JsonNode j = json(0, "--ignore", "extinf_exceeds_target", flawed("bad.m3u8").toString());
+      assertEquals(List.of("VOD_WITHOUT_ENDLIST", "UNKNOWN_TAG"), codes(j.path("findings"), "code"));
+      assertEquals(0, j.path("counts").path("errors").asInt(-1));
+      assertEquals(1, j.path("counts").path("warnings").asInt());
+      assertEquals("WARN", j.path("status").asText());
+      assertTrue(j.path("notes").toString().contains("Ignored by --ignore: EXTINF_EXCEEDS_TARGET (1)."),
+          j.path("notes").toString());
+    }
+
+    @Test
+    void listsPrefixesAndRepeatedOptions() throws Exception {
+      JsonNode j = json(0, "--fail-on", "info", "--ignore", "EXTINF_*, unknown_tag", "--ignore", "VOD_WITHOUT_ENDLIST",
+          flawed("bad.m3u8").toString());
+      assertEquals(0, j.path("findings").size(), j.toString());
+      assertEquals("OK", j.path("status").asText());
+      assertTrue(j.path("notes").toString().contains(
+          "Ignored by --ignore: EXTINF_EXCEEDS_TARGET (1), UNKNOWN_TAG (1), VOD_WITHOUT_ENDLIST (1)."),
+          j.path("notes").toString());
+    }
+
+    @Test
+    void aStarIgnoresEverything() throws Exception {
+      assertEquals("OK", json(0, "--fail-on", "info", "--ignore", "*", flawed("bad.m3u8").toString()).path("status")
+          .asText());
+    }
+
+    @Test
+    void failOnLooksAtWhatIsLeft() throws Exception {
+      json(1, "--fail-on", "warning", "--ignore", "EXTINF_EXCEEDS_TARGET", flawed("bad.m3u8").toString());
+    }
+
+    @Test
+    void theNoteIsInEveryFormat() throws Exception {
+      String input = flawed("bad.m3u8").toString();
+      for (String format : List.of("text", "markdown", "html")) {
+        Run r = check("--segments", "0", "-f", format, "--ignore", "UNKNOWN_TAG", input);
+        assertTrue(r.out().contains("Ignored by --ignore: UNKNOWN_TAG (1)."), format + ": " + r.out());
+      }
+      Run sarif = check("--segments", "0", "-f", "sarif", "--ignore", "UNKNOWN_TAG", input);
+      assertFalse(sarif.out().contains("UNKNOWN_TAG"), sarif.out());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TAB_CHARACTERS", "SEC_*,tab_charakter", "NO_SUCH_*"})
+    void aTypoIsAUsageErrorBeforeAnyFetch(String value) {
+      server.playlist("/media.m3u8", Fixtures.text("media/valid-media.m3u8"));
+      Path json = work.resolve("r.json");
+      Run r = check("--ignore", value, "--json", json.toString(), server.uri("/media.m3u8").toString());
+      assertEquals(2, r.code());
+      String typo = value.substring(value.indexOf(',') + 1);
+      assertTrue(r.err().contains("--ignore: no check matches '" + typo + "'"), r.err());
+      assertTrue(r.err().contains("--list-checks"), r.err());
+      assertEquals("", r.out());
+      assertEquals(List.of(), server.requests());
+      assertFalse(Files.exists(json));
+    }
+
+    /** Whatever code a report shows must be accepted by --ignore. */
+    @Test
+    void aDeprecatedTagCanBeIgnored() throws Exception {
+      Path input = write("cache.m3u8", "#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:2",
+          "#EXT-X-ALLOW-CACHE:YES", "#EXTINF:2.0,", "seg0.ts", "#EXT-X-ENDLIST");
+      assertEquals(List.of("DEPRECATED_TAG"), codes(json(0, input.toString()).path("findings"), "code"));
+      assertEquals(0, json(0, "--ignore", "DEPRECATED_TAG", input.toString()).path("findings").size());
+    }
+
+    @Test
+    void theReviewDoesNotGetIgnoredFindings() throws Exception {
+      server.route("/v1/chat/completions", TestServer.text(200, "application/json", completion("fine")));
+      Run r = run(env("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", server.base()), "-q", "--segments", "0", "--ffprobe",
+          work.resolve("x").toString(), "--ignore", "EXTINF_EXCEEDS_TARGET,UNKNOWN_*", flawed("bad.m3u8").toString());
+      assertEquals(0, r.code(), r.err());
+      assertEquals(1, server.requests("/v1/chat/completions").size());
+      String body = server.requests("/v1/chat/completions").get(0).body();
+      JsonNode sent = JSON.readTree(JSON.readTree(body).at("/messages/1/content").asText());
+      assertEquals(List.of("VOD_WITHOUT_ENDLIST"), codes(sent.path("findings"), "code"));
+      assertEquals(0, sent.path("counts").path("errors").asInt(-1));
+      assertEquals(0, sent.path("counts").path("info").asInt(-1));
+      assertFalse(body.contains("EXTINF_EXCEEDS_TARGET"), body);
+      assertFalse(body.contains("UNKNOWN_TAG"), body);
+      assertTrue(r.out().contains("Ignored by --ignore: EXTINF_EXCEEDS_TARGET (1), UNKNOWN_TAG (1)."), r.out());
+    }
+  }
+
+  // ------------------------------------------------------------------ --list-checks and --explain
+
+  @Nested
+  class Checks {
+
+    @Test
+    void listHasEveryCheckUnderItsHeading() {
+      Run r = run(env(), "--list-checks");
+      assertEquals(0, r.code());
+      assertEquals("", r.err());
+      List<String> lines = r.out().lines().toList();
+      List<CheckCatalog.Check> all = CheckCatalog.get().all();
+      for (CheckCatalog.Check c : all) {
+        assertEquals(1, lines.stream().filter(l -> l.matches("  " + c.code() + " +" + c.severity())).count(), c.code());
+      }
+      for (String heading : List.of("Playlist rules", "Segments", "Security")) {
+        assertEquals(1, lines.stream().filter(heading::equals).count(), heading);
+      }
+      assertEquals(all.size() + " checks. --explain CODE describes one.", lines.get(lines.size() - 1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"TAB_CHARACTER", "tab_character", " Tab_Character "})
+    void explain(String code) {
+      Run r = run(env(), "--explain", code);
+      assertEquals(0, r.code(), r.err());
+      List<String> lines = r.out().lines().toList();
+      assertEquals("TAB_CHARACTER  INFO  RFC 8216 §4.1", lines.get(0));
+      assertTrue(lines.get(1).startsWith("A line contains a tab character"), r.out());
+      assertEquals("https://hls-ai-analyzer.com/checks#TAB_CHARACTER", lines.get(2));
+      assertEquals("", r.err());
+    }
+
+    @Test
+    void explainWithoutAReference() {
+      assertEquals("SEGMENT_EMPTY  ERROR", run(env(), "--explain", "SEGMENT_EMPTY").out().lines().toList().get(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NO_SUCH_CHECK", "", "SEC_*"})
+    void explainUnknownCode(String code) {
+      Run r = run(env(), "--explain", code);
+      assertEquals(2, r.code());
+      assertEquals("", r.out());
+      assertTrue(r.err().contains("no check is called '" + code + "' (--list-checks shows them all)"), r.err());
+    }
+
+    @Test
+    void explainDoesNotEchoTerminalEscapes() {
+      Run r = run(env(), "--explain", "\u001b[2J");
+      assertFalse(r.err().contains("\u001b"), r.err());
+      assertTrue(r.err().contains("\\x1b[2J"), r.err());
+    }
+
+    @Test
+    void neitherFetchesAnything() {
+      String url = server.uri("/media.m3u8").toString();
+      assertEquals(0, run(env(), "--list-checks", url).code());
+      assertEquals(0, run(env(), "--explain", "BOM", url).code());
+      assertEquals(List.of(), server.requests());
     }
   }
 
