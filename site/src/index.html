@@ -30,17 +30,19 @@
       </div>
     </div>
   </div>
-  <div class="stream" id="stream">
-    <div class="lanes" role="img" aria-label="The test stream as a timeline: three video variants, audio and subtitles, cut into segments. The list below names the mistakes in it.">{{lanes}}
-      <span class="head" aria-hidden="true"></span>
+</section>
+
+<section class="example" id="example">
+  <div class="wrap">
+    <div class="title"><h2>{{streamCount}} mistakes in one stream</h2>
+      <p>A player doesn't load a video as one file. It loads short segments, in the quality the connection allows. This example lasts {{streamSeconds}} seconds, and each block is one segment. The numbers mark the mistakes the analyzer finds in it. Pick one.</p></div>
+    <div class="lanes" role="img" aria-label="The example as a timeline: video in three qualities, sound and subtitles, cut into segments, with the mistakes numbered as in the list below.">{{lanes}}
+      <span class="head" aria-hidden="true"><b></b></span>
     </div>
-    <div class="wrap">
-      <p class="small">A test stream of {{streamSeconds}} seconds. Each block is a segment, the grey ones are an ad break, the striped ones are encrypted. Version {{sampleVersion}} reports {{streamSummary}}:</p>
-      <div class="finds">
-        <div class="find-list" role="tablist" aria-orientation="vertical" aria-label="Findings in the test stream">{{streamTabs}}
-        </div>
-        <div class="proofs">{{streamPanels}}
-        </div>
+    <div class="finds">
+      <div class="find-list" role="tablist" aria-orientation="vertical" aria-label="Mistakes in the example">{{streamTabs}}
+      </div>
+      <div class="proofs">{{streamPanels}}
       </div>
     </div>
   </div>

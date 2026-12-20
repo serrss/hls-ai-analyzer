@@ -72,65 +72,88 @@ const samplePanels = SINGLE.map((s, i) => {
     </div>`;
 }).join("");
 
-// ---- the stream at the top of the home page: its playlists as lanes, and where in them each finding is
-const LANES = ["1080p", "720p", "360p", "audio", "subs"].map((name) => {
-  const lane = { name, file: `${name}.m3u8`, blocks: [], cuts: 0, key: 0, total: 0 };
+// ---- the example on the home page: a stream drawn over time, and where in it each finding is
+const LANES = [["1080p", "Video 1080p"], ["720p", "Video 720p"], ["360p", "Video 360p"], ["audio", "Sound"], ["subs", "Subtitles"]].map(([name, label]) => {
+  const lane = { name, label, file: `${name}.m3u8`, blocks: [], cuts: 0, key: 0, total: 0 };
   lane.lines = read(site, "samples", "stream", lane.file).trimEnd().split("\n");
   let next = {};
   lane.lines.forEach((l, i) => {
     if (l.startsWith("#EXT-X-KEY")) lane.key = i + 1;
+    else if (l.startsWith("#EXT-X-TARGETDURATION:")) lane.target = Number(l.split(":")[1]);
     else if (l === "#EXT-X-DISCONTINUITY") { next.cut = true; lane.cuts++; }
     else if (l.startsWith("#EXTINF:")) next = { ...next, line: i + 1, seconds: parseFloat(l.slice(8)) };
-    else if (!l.startsWith("#")) { lane.blocks.push({ ...next, at: lane.total, marks: [] }); lane.total += next.seconds; next = {}; }
+    else if (!l.startsWith("#")) { lane.blocks.push({ ...next, at: lane.total, marks: [], pins: [] }); lane.total += next.seconds; next = {}; }
   });
   return lane;
 });
-const length = Math.max(...LANES.map((l) => l.total));
+const length = Math.max(...LANES.map((l) => l.total)), step = LANES[0].blocks.at(-1).seconds, columns = length / step;
 const [adStart, adEnd] = LANES[0].blocks.filter((b) => b.cut).map((b) => b.at);
 for (const lane of LANES) { // what the others have and this one doesn't
-  const missing = length - lane.total, step = LANES[0].blocks.at(-1).seconds;
-  for (let at = lane.total; at < length - 0.01; at += step) lane.blocks.push({ missing, at, seconds: step, marks: [] });
+  lane.missing = length - lane.total;
+  for (let at = lane.total; at < length - 0.01; at += step) lane.blocks.push({ missing: true, at, seconds: step, marks: [], pins: [] });
+  if (lane.blocks.length !== columns) fail(`${lane.file} has ${lane.blocks.length} segments, the example needs ${columns} to keep the lanes in line`);
 }
 const VIDEO = LANES.filter((l) => /^\d/.test(l.name)), seconds = (s) => `${s.toFixed(1)} s`;
 const stream = JSON.parse(read(site, "samples", "stream", "master.json"));
-// For findings without a line: the blocks they are about, and the facts to compare.
-const ABOUT = {
-  VARIANT_DURATION_MISMATCH: { lanes: VIDEO, fact: (l) => seconds(l.total), bad: (l) => l.total < length, marks: (b) => b.missing },
-  RENDITION_DURATION_MISMATCH: { lanes: [LANES[0], ...LANES.slice(VIDEO.length)], fact: (l) => seconds(l.total), bad: (l) => l.total < length, marks: (b) => b.missing },
-  VARIANT_DISCONTINUITIES_DIFFER: { lanes: VIDEO, fact: (l) => plural(l.cuts, "discontinuity").replace(/ys$/, "ies"), bad: (l) => l.cuts < LANES[0].cuts, marks: (b) => Math.abs(b.at - adEnd) < 0.01 },
-  SEC_VARIANTS_PARTLY_ENCRYPTED: { lanes: VIDEO, fact: (l) => l.key ? "AES-128" : "not encrypted", bad: (l) => !l.key, marks: () => true },
+const ends = { fact: (l) => seconds(l.total), bad: (l) => l.missing > 0, marks: (b) => b.missing };
+// What each finding means in plain words: a title, a note for its place in the picture, and what comes of it. The ones
+// without a line also say which blocks they are about and which facts to compare.
+const STORY = {
+  EXTINF_EXCEEDS_TARGET: { say: ([l], [b]) => ["One segment is too long", `${seconds(b.seconds)} long, ${l.target} s allowed`,
+    `This playlist allows segments of up to ${l.target} seconds. A longer one can make playback stall.`] },
+  SEC_VARIANTS_PARTLY_ENCRYPTED: { lanes: VIDEO, fact: (l) => l.key ? "AES-128" : "not encrypted", bad: (l) => !l.key, marks: (b) => !b.missing,
+    say: ([l]) => ["Only one quality is encrypted", "Not encrypted", `${VIDEO.find((v) => v.key).name} needs a key. Anyone without it can simply watch ${l.name}.`] },
+  VARIANT_DURATION_MISMATCH: { lanes: VIDEO, ...ends,
+    say: ([l]) => [`${l.name} ends ${l.missing} seconds early`, `${l.missing} s missing`, `On a slow connection the player picks ${l.name}, and the viewer never sees the end.`] },
+  VARIANT_DISCONTINUITIES_DIFFER: { lanes: VIDEO, fact: (l) => plural(l.cuts, "discontinuity").replace(/ys$/, "ies"), bad: (l) => l.cuts < LANES[0].cuts, marks: (b) => Math.abs(b.at - adEnd) < 0.01,
+    say: ([l]) => [`${l.name} doesn't mark the end of the ad`, "Marker missing", `The other qualities mark where the ad starts and where it ends. ${l.name} marks only the start, so a player that switches to it can get out of step.`] },
+  SEC_KEY_OVER_HTTP: { say: ([l]) => [`The key for ${l.name} isn't protected`, "Key sent over plain http", `${l.name} is encrypted, but its key travels in the open. Whoever sees it can decrypt the video.`] },
+  RENDITION_DURATION_MISMATCH: { lanes: [LANES[0], ...LANES.slice(VIDEO.length)], ...ends,
+    say: ([l]) => [`The subtitles stop ${l.missing} seconds early`, `${l.missing} s missing`, `The video goes on for another ${l.missing} seconds without them.`] },
 };
 stream.findings.forEach((f, i) => {
   if (!known.has(f.code)) fail(`stream/master.json has unknown code ${f.code}`);
-  const lane = LANES.find((l) => l.file === f.file);
-  if (lane && f.line) {
-    const marked = f.line === lane.key ? lane.blocks : lane.blocks.filter((b) => b.line === f.line);
-    if (!marked.length) fail(`${f.code} is on line ${f.line} of ${f.file}, where no segment is`);
-    marked.forEach((b) => b.marks.push(i));
+  const story = STORY[f.code] ?? fail(`the home page can't explain ${f.code} yet, see STORY in build.mjs`);
+  const lane = LANES.find((l) => l.file === f.file), named = lane && f.line;
+  const bad = named ? [lane] : story.lanes.filter(story.bad);
+  const marked = bad.map((l) => l.blocks.filter(!named ? story.marks : f.line === l.key ? () => true : (b) => b.line === f.line));
+  if (!marked.length || marked.some((m) => !m.length)) fail(`the example has no segment for ${f.code}`);
+  for (const m of marked) { m[0].pins.push(i); m.forEach((b) => b.marks.push(i)); }
+  [f.title, f.note, f.why] = story.say(bad, marked[0]);
+  if (named) {
     const from = Math.max(1, f.line - 2);
-    f.where = `${f.file}, line ${f.line}`;
-    f.proof = playlist(lane.lines.slice(from - 1, f.line + 2), from, new Map([[f.line, level(f.severity)]]));
+    f.proof = `<div><p class="p-file">${lane.file}</p>${playlist(lane.lines.slice(from - 1, f.line + 2), from, new Map([[f.line, level(f.severity)]]))}</div>`;
   } else {
-    const about = ABOUT[f.code] ?? fail(`the home page can't show ${f.code} yet, see ABOUT in build.mjs`);
-    const bad = about.lanes.filter(about.bad);
-    bad.forEach((l) => l.blocks.filter(about.marks).forEach((b) => b.marks.push(i)));
-    f.where = bad.map((l) => l.file).join(" and ");
-    f.proof = `<dl class="facts">${about.lanes.map((l) => `<div${about.bad(l) ? ` class="${level(f.severity)}"` : ""}><dt>${l.file}</dt><dd>${about.fact(l)}</dd></div>`).join("")}</dl>`;
+    f.proof = `<dl class="facts">${story.lanes.map((l) => `<div${story.bad(l) ? ` class="${level(f.severity)}"` : ""}><dt>${l.file}</dt><dd>${story.fact(l)}</dd></div>`).join("")}</dl>`;
   }
 });
-const lanes = LANES.map((l) => `
-      <div class="lane l-${l.name}${l.key ? " locked" : ""}"><b>${l.name}</b>${l.blocks.map((b) =>
-    `<i class="${[b.missing ? "missing" : b.at >= adStart && b.at < adEnd ? "ad" : "", b.cut ? "cut" : "", b.marks.includes(0) ? "hit" : ""].filter(Boolean).join(" ")}" data-s="${b.seconds}"${b.marks.length ? ` data-f="${b.marks.join(" ")}"` : ""}></i>`).join("")}</div>`).join("");
+const pin = (i) => `<b class="pin ${level(stream.findings[i].severity)}${i ? "" : " on"}">${i + 1}</b>`;
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const TICK = 24, ticks = Array.from({ length: length / TICK }, (_, i) => clock(i * TICK));
+const lanes = `
+      <div class="lane over"><span></span><p class="segs"><span class="ad-label">Ad break</span></p></div>${LANES.map((l) => `
+      <div class="lane"><span class="name">${l.label}${l.key ? "<small>encrypted</small>" : ""}</span><div class="segs">${l.blocks.map((b) =>
+    `<i class="${[b.missing ? "missing" : b.at >= adStart && b.at < adEnd ? "ad" : "", b.marks.includes(0) ? "hit" : ""].filter(Boolean).join(" ")}" data-s="${b.seconds}"${b.marks.length ? ` data-f="${b.marks.join(" ")}"` : ""}>${b.pins.map(pin).join("")}</i>`).join("")}</div></div>`).join("")}
+      <div class="lane axis"><span></span><p class="segs">${ticks.map((t, i) => `<span>${t}${i === ticks.length - 1 ? `<em>${clock(length)}</em>` : ""}</span>`).join("")}</p></div>`;
 const streamTabs = stream.findings.map((f, i) => `
-        <button role="tab" type="button" class="${level(f.severity)}" id="find-${i}" aria-controls="proof-${i}" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ""}><b>${f.code}</b><span>${f.where}</span></button>`).join("");
+        <button role="tab" type="button" class="${level(f.severity)}" id="find-${i}" aria-controls="proof-${i}" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ""} data-note="${esc(f.note)}">${pin(i)}<span>${esc(f.title)}</span></button>`).join("");
 const streamPanels = stream.findings.map((f, i) => `
       <div class="proof ${level(f.severity)}" role="tabpanel" id="proof-${i}" aria-labelledby="find-${i}"${i ? " hidden" : ""}>
+        <p class="why">${esc(f.why)}</p>
         ${f.proof}
-        <p>${esc(f.message)}</p>
-        <p class="rule"><a data-check="${f.code}" href="/checks#${f.code}">${f.reference ? esc(f.reference) : "About this check"}</a></p>
+        <div class="says"><h3>The analyzer's report</h3>
+          <p class="f-top"><b>${f.code}</b></p>
+          <p>${esc(f.message)}</p>
+          <p class="rule"><a data-check="${f.code}" href="/checks#${f.code}">${f.reference ? esc(f.reference) : "About this check"}</a></p></div>
       </div>`).join("");
-// Inline styles are off, so the widths of the segments go into the style sheet.
-const widths = [...new Set(LANES.flatMap((l) => l.blocks.map((b) => b.seconds)))].map((s) => `.lane i[data-s="${s}"]{flex-grow:${s}}`).join("");
+// Inline styles are off, so what depends on the stream goes into the style sheet.
+const drawn = [
+  ...[...new Set(LANES.flatMap((l) => l.blocks.map((b) => b.seconds)))].map((s) => `.segs i[data-s="${s}"]{flex-grow:${s}}`),
+  `.over .segs,.axis .segs{grid-template-columns:repeat(${columns},minmax(0,1fr))}`,
+  `.ad-label{grid-column:${adStart / step + 1}/${adEnd / step + 1}}`,
+  `.axis .segs span{grid-column:span ${TICK / step}}`,
+].join("");
+const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 
 const ROUNDS = readdirSync(join(site, "samples", "game")).filter((f) => f.endsWith(".m3u8")).sort()
   .map((f) => sample("game", f.replace(".m3u8", "")));
@@ -192,7 +215,7 @@ const values = {
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
   sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, lanes, streamTabs, streamPanels, streamSeconds: length,
-  streamSummary: summary(stream.counts), rounds, roundCount: ROUNDS.length, wall, checkRows,
+  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, wall, checkRows,
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
 
@@ -205,7 +228,7 @@ const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
   if (f === "player.js") writeFileSync(join(dist, f), read(dist, f).replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`)));
-  if (f === "style.css") writeFileSync(join(dist, f), `${read(dist, f)}${widths}\n`);
+  if (f === "style.css") writeFileSync(join(dist, f), `${read(dist, f)}${drawn}\n`);
   if (!f.endsWith(".html")) continue;
   const here = `<a href="/${f.replace(".html", "")}"`;
   const html = read(dist, f)

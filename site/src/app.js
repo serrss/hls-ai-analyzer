@@ -34,36 +34,53 @@ for (const list of $$('[role="tablist"]')) {
   });
 }
 
-// The stream at the top: a finding marks its segments, and a marked segment opens its finding. When the page opens,
-// the line runs along the stream and stops at the first mistake.
-if ($("#stream")) {
-  const lanes = $(".lanes"), line = $(".head", lanes), list = $(".find-list");
-  const tabs = $$('[role="tab"]', list), blocks = $$("[data-f]", lanes);
+// The example: a mistake marks its segments, and a marked segment opens its mistake. When the picture comes into view, the
+// line runs through the stream once, and each number appears where the line finds it.
+if ($("#example")) {
+  const lanes = $(".lanes"), line = $(".head", lanes), note = $("b", line), list = $(".find-list");
+  const tabs = $$('[role="tab"]', list), blocks = $$("[data-f]", lanes), pins = $$("#example .pin");
   const about = (b) => b.dataset.f.split(" ").map(Number);
   let now = 0;
-  const left = (i) => Math.max(0, Math.min(...blocks.filter((b) => about(b).includes(i)).map((b) => b.offsetLeft)) - 2);
-  const place = () => { line.style.transform = `translateX(${left(now)}px)`; };
+  const place = () => {
+    const its = blocks.filter((b) => about(b).includes(now)), last = its.at(-1);
+    const x = Math.min(...its.map((b) => b.offsetLeft)) - 2;
+    line.style.transform = `translateX(${x}px)`;
+    line.style.height = `${last.offsetTop + last.offsetHeight}px`;
+    note.style.left = `${Math.min(0, lanes.clientWidth - x - note.offsetWidth)}px`;
+  };
   const mark = (i) => {
     now = i;
-    lanes.classList.remove("error", "warning", "info");
+    lanes.classList.remove("error", "warning", "info", "runs");
     lanes.classList.add(tabs[i].className);
     for (const b of blocks) b.classList.toggle("hit", about(b).includes(i));
+    for (const p of pins) p.classList.toggle("on", p.textContent - 1 === i);
+    note.textContent = tabs[i].dataset.note;
+    place();
   };
   list.addEventListener("pick", ({ detail: tab }) => {
     mark(tabs.indexOf(tab));
-    place();
     list.scrollTo({ left: tab.offsetLeft - (list.clientWidth - tab.clientWidth) / 2, behavior: calm ? "auto" : "smooth" }); // a row on small screens
   });
-  // A segment with several mistakes shows the next one with each click.
-  for (const b of blocks) b.addEventListener("click", () => { const all = about(b); tabs[all[(all.indexOf(now) + 1) % all.length]].click(); });
+  // A number opens its mistake. Next to it, a segment with several mistakes shows the next one with each click.
+  for (const b of blocks) b.addEventListener("click", (e) => {
+    const all = about(b), n = e.target.closest(".pin");
+    tabs[n ? n.textContent - 1 : all[(all.indexOf(now) + 1) % all.length]].click();
+  });
   mark(0);
-  if (!calm && line.animate && scrollY < innerHeight / 2) {
-    for (const b of blocks) b.classList.remove("hit");
-    line.animate([{ transform: "translateX(0)" }, { transform: `translateX(${left(0)}px)` }], { duration: 900, delay: 250, easing: "cubic-bezier(.45, 0, .2, 1)", fill: "backwards" })
-      .finished.then(() => mark(now));
-  }
-  place();
   addEventListener("resize", place);
+  if (!calm && line.animate && "IntersectionObserver" in window) {
+    new IntersectionObserver(([e], seen) => {
+      if (!e.isIntersecting) return;
+      seen.disconnect();
+      const from = $(".lane:nth-child(2) .segs", lanes).offsetLeft, end = lanes.clientWidth, time = 1500, height = `${lanes.clientHeight}px`;
+      lanes.classList.add("runs");
+      for (const x of [...blocks, ...pins]) x.classList.remove("hit", "on");
+      for (const p of $$(".pin", lanes)) p.animate([{ opacity: 0, transform: "scale(.4)" }, { opacity: 1, transform: "none" }],
+        { duration: 260, delay: time * (p.parentElement.offsetLeft - from) / (end - from), easing: "cubic-bezier(.23, 1, .32, 1)", fill: "backwards" });
+      line.animate([{ transform: `translateX(${from}px)`, height }, { transform: `translateX(${end - 2}px)`, height }], { duration: time })
+        .finished.then(() => mark(now));
+    }, { threshold: 0.6 }).observe(lanes);
+  }
 }
 
 // A finding points at its line.

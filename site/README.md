@@ -29,7 +29,7 @@ node site/tools/demo.mjs
 
 ## The design
 
-The page is drawn like the thing it checks: playlists are lanes, segments are blocks, and red is kept for things that are wrong. `tools/build.mjs` draws the lanes, the blocks and the findings from the samples; `src/style.css` holds the colors, the type and the spacing for all pages.
+The page is drawn like the thing it checks: playlists are lanes, segments are blocks, and red is kept for things that are wrong. A picture has to explain itself: lanes, time and the ad break carry their names, mistakes have numbers, and the words next to them need no knowledge of HLS. These words are in `STORY` in `tools/build.mjs`, one entry for each finding in `samples/stream`. The same script draws the lanes, the blocks and the findings from the samples; `src/style.css` holds the colors, the type and the spacing for all pages.
 
 The fonts are [Archivo](https://github.com/Omnibus-Type/Archivo) and [Martian Mono](https://github.com/evilmartians/mono), both under the SIL Open Font License (see `src/fonts`). They are the Latin files of `@fontsource-variable/archivo` and `@fontsource-variable/martian-mono` 5.3.1, unchanged.
 
