@@ -114,6 +114,9 @@ jobs:
       - name: Build the site
         run: node site/tools/build.mjs
 
+      - name: Test the worker
+        run: node --test site/tools/worker.test.mjs
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest
