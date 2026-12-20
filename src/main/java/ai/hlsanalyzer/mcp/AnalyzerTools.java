@@ -4,12 +4,14 @@ import ai.hlsanalyzer.Version;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Analyzer;
+import ai.hlsanalyzer.analysis.Simulator;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.mcp.McpServer.ToolException;
+import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
@@ -32,6 +34,7 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
@@ -56,6 +59,7 @@ public final class AnalyzerTools implements McpServer.Tools {
   static final int MAX_FINDINGS = 60;
   private static final int MAX_SEGMENTS = 10;
   private static final int MAX_WATCH_SECONDS = 300;
+  private static final int MAX_CONNECTIONS = 10;
   private static final ObjectMapper JSON = new ObjectMapper();
 
   private final Path workingDir;
@@ -92,6 +96,8 @@ public final class AnalyzerTools implements McpServer.Tools {
         + "another CDN. The report then also lists what differs.");
     property(p, "content", "boolean", "Also decode the downloaded segments: black, frozen or silent parts, broken data, and "
         + "qualities that don't show the same picture at the same time. Slower. Use it with 3 or more segments.");
+    property(p, "simulate", "string", "Also simulate how it plays on these connections, separated by commas: 3g, 4g, wifi, train, elevator, "
+        + "or a speed such as 5mbps or 5mbps*30s+0*10s.");
     property(p, "stream", "string", "Only for a .har recording with several streams: a part of the URL of the one to check.");
     property(tool(out, "explain_check", "Explain a check", "Describes one check by its code: what it means, how severe it is "
         + "and which section of the specification it comes from.", false, "code"), "code", "string",
@@ -149,6 +155,7 @@ public final class AnalyzerTools implements McpServer.Tools {
     if (content && segments == 0) {
       throw new ToolException("\"content\" needs at least 1 segment.");
     }
+    List<Network> networks = networks(text(arguments, "simulate", false));
     URI uri = address("url", input);
     String compareWith = text(arguments, "compare_with", false);
     URI reference = compareWith == null ? null : address("compare_with", compareWith);
@@ -193,6 +200,9 @@ public final class AnalyzerTools implements McpServer.Tools {
         List<Finding> known = reference(both).findings(); // waits for it, so this comes before its documents
         report = report.withComparison(StreamComparison.compare(other.documents(), known, analyzer.documents(), report.findings()));
       }
+      if (!networks.isEmpty()) {
+        report = new Simulator(fetcher, 8, redacted).simulate(report, analyzer.documents(), networks);
+      }
       AnalysisReport full = har ? recorded.check(report) : watch > 0
           ? new LiveWatcher(fetcher, redacted).watch(report, Duration.ofSeconds(watch)) : report;
       return ReportRenderer.of(ReportRenderer.Format.MARKDOWN, false, workingDir, Severity.ERROR)
@@ -203,6 +213,21 @@ public final class AnalyzerTools implements McpServer.Tools {
       throw new ToolException("Could not read the recording: " + (e instanceof java.nio.file.FileSystemException ? "no such file"
           : e.getMessage()) + ".");
     }
+  }
+
+  private static List<Network> networks(String text) throws ToolException {
+    List<Network> all = new ArrayList<>();
+    try {
+      for (String n : text == null ? new String[0] : text.split(",", -1)) {
+        all.add(Network.parse(n));
+      }
+    } catch (IllegalArgumentException e) {
+      throw new ToolException("\"simulate\": " + Sanitize.text(e.getMessage()) + ".");
+    }
+    if (all.size() > MAX_CONNECTIONS) {
+      throw new ToolException("\"simulate\" takes at most " + MAX_CONNECTIONS + " connections.");
+    }
+    return all;
   }
 
   /** What the analysis of {@code compare_with} says, with problems that name it. */

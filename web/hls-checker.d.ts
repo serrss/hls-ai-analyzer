@@ -104,6 +104,61 @@ export type Step = {
  */
 export function watch(): { load(playlist: Playlist & { name?: string }, now: number): Step };
 
+/** How a stream plays on one connection. Times are in seconds after pressing play. */
+export type Playback = {
+  network: string;
+  /** The first picture. Missing when nothing ever arrived. */
+  startup?: number;
+  stalls: { at: number; seconds: number }[];
+  /** All stalls together, without the start. */
+  stalled: number;
+  /** How much of the stream was played, and its average bitrate. */
+  seconds: number;
+  kbps: number;
+  /** How often the quality changed. */
+  switches: number;
+  watched: { quality: string; seconds: number }[];
+  /** Loaded and thrown away, because the player gave up on a segment. */
+  wastedKb: number;
+  /** Each segment in the order of loading: from when to when, and {@code at} which second of the stream it is. */
+  loads: { quality: string; from: number; to: number; at: number; seconds: number; bytes: number; abandoned: boolean }[];
+  /** False when the connection was too slow to get to the end. */
+  finished: boolean;
+  /** Only for connections that don't change. */
+  findings: Finding[];
+};
+
+export type Connection = {
+  name: string;
+  /** Seconds between a request and the first byte of the answer. */
+  latency: number;
+  /** After the last one comes the first one again. */
+  spans: { seconds: number; kbps: number }[];
+};
+
+export type Simulation = {
+  /** From the lowest to the highest. {@code averageKbps} is what the segments really need. */
+  qualities: { name: string; kbps: number; averageKbps: number }[];
+  /** The quality that the player starts with. */
+  first?: string;
+  /** How much of the stream is played. At most the first three minutes. */
+  seconds: number;
+  /** Segments without a known size. Until it is given, the simulation takes it from the declared bandwidth. */
+  unknown: string[];
+  notes: string[];
+  /** @param connection such as "4g", "5mbps/100ms" or "5mbps*30s+0*10s" */
+  play(connection: string | Connection): Playback;
+};
+
+/**
+ * Plays a stream with a model of a player. The first playlist is the one to play, the others are those it lists.
+ * @param sizes bytes by the address of a segment
+ */
+export function simulate(playlists: Playlist[], sizes: Record<string, number>): Simulation;
+
+/** What these connections are, separated by commas. Without a text, all that have a name. */
+export function connections(text?: string): Connection[];
+
 export type Change = {
   /** The findings that it corrects. */
   codes: string[];

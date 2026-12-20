@@ -444,6 +444,25 @@ public final class Recording implements Fetcher {
         .anyMatch(e -> e.toLowerCase(Locale.ROOT).matches(".*(gzip|br|zstd|deflate).*"));
   }
 
+  /** Some browsers leave the content out of a recording, but not the headers. */
+  @Override
+  public Long size(URI uri) {
+    for (Exchange e : exchanges(uri)) {
+      Response r = e.response();
+      if (e.failed() || r == null || r.status() != 200) {
+        continue;
+      }
+      String length = r.header("content-length");
+      if (e.hasContent() && !r.truncated()) {
+        return (long) r.body().length;
+      }
+      if (length != null && length.matches("\\d{1,15}") && r.header("content-encoding") == null) {
+        return Long.parseLong(length);
+      }
+    }
+    return null;
+  }
+
   @Override
   public Instant now() {
     return exchanges.isEmpty() || exchanges.get(0).at().equals(Instant.EPOCH) ? Instant.now() : exchanges.get(0).at();

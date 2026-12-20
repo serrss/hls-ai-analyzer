@@ -4,7 +4,7 @@
 [![Java](https://img.shields.io/badge/java-17+-red.svg)](https://jdk.java.net/)
 [![Maven](https://img.shields.io/badge/maven-build-blue.svg)](https://maven.apache.org/)
 
-**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [check a playlist](https://hls-ai-analyzer.com/check) · [watch a live stream](https://hls-ai-analyzer.com/live) · [all checks](https://hls-ai-analyzer.com/checks) · [player](https://hls-ai-analyzer.com/player) · [changelog](CHANGELOG.md)
+**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [check a playlist](https://hls-ai-analyzer.com/check) · [watch a live stream](https://hls-ai-analyzer.com/live) · [simulate playback](https://hls-ai-analyzer.com/simulate) · [all checks](https://hls-ai-analyzer.com/checks) · [player](https://hls-ai-analyzer.com/player) · [changelog](CHANGELOG.md)
 
 ![The analyzer finds three mistakes in a stream, explains one, and passes the stream once they are fixed](docs/demo.gif)
 
@@ -27,6 +27,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
 - **Live streams**: a playlist that caches keep too long. With `--watch`, all qualities and languages at the same time: segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls, and a quality that falls behind the others, [see below](#watch-a-live-stream). Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
+- **Playback** (only with `--simulate`): how the stream plays on 3G, in a train or on any other connection, with the real size of each segment. When the first picture comes, which quality is on screen, and where playback stops, [see below](#simulate-playback).
 - **Interstitials** (ads and other content that `EXT-X-DATERANGE` inserts, RFC 8216bis draft): the tag's attributes, the schedule, and the same breaks in every variant. The asset list is requested from the ad server and the playlist of each asset is loaded and checked like any other: it must be complete and as long as declared.
 - **SCTE-35** ad signals in `EXT-X-DATERANGE`: `SCTE35-OUT`, `SCTE35-IN` and `SCTE35-CMD` are decoded. The message must be complete, with a correct checksum, in the attribute for its direction, and agree with `PLANNED-DURATION`.
 - **Recordings** (`.har` files): what a player really got, [see below](#recordings-of-a-player). Every reload of a live playlist against the one before, failed requests, and segments that took longer to download than to play.
@@ -87,7 +88,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.15.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.16.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -187,6 +188,36 @@ A live playlist can be correct each time you look and still go wrong from one lo
 - The exit code is the same as without `--watch`, so a scheduled job can watch a stream for a few minutes and fail when something is wrong.
 
 [hls-ai-analyzer.com/live](https://hls-ai-analyzer.com/live) does the same in the browser and draws each quality as it arrives, when the server lets other sites read its playlists (CORS). It has an example stream to try.
+
+### Simulate playback
+
+```sh
+java -jar hls-analyzer.jar --no-ai --simulate 3g,4g,train -f html -o report.html https://example.com/master.m3u8
+```
+
+On an office connection every stream plays well. `--simulate` plays it on others, without downloading it: the analyzer asks the server for the size of each segment in the first three minutes and lets a model of a player load them. The report says for each connection when the first picture comes, how often and how long playback stops, and how long each quality is on screen. The HTML report draws it.
+
+```
+Playback, simulated
+  5 qualities from 246 kbps to 6.2 Mbps, starting with 1280x720. 180 s of the stream.
+  3g (1.6 Mbps)  starts after 7.1s, no stalls, 844 kbps on average
+                 848x480 94%, 320x184 6%
+  4g (9.0 Mbps)  starts after 1.9s, no stalls, 4.9 Mbps on average
+                 1920x1080 89%, 1280x720 11%
+  train          starts after 1.9s, 2 stalls (11.0s), 766 kbps on average
+                 1280x720 11%, 848x480 39%, 512x288 17%, 320x184 33%
+```
+
+| Connection | What it is |
+|---|---|
+| `3g`, `4g`, `wifi` | Steady, with 1.6, 9 and 30 Mbps. Round numbers for what people often have, not measurements. |
+| `train`, `elevator` | They change. The train goes through a tunnel, and in the elevator there is nothing for 25 seconds. |
+| `5mbps`, `800kbps/100ms` | Your own speed, with a latency if you like. |
+| `5mbps*30s+0*10s` | 30 seconds with 5 Mbps and 10 seconds without a connection, again and again. |
+
+Three checks come from it. `PLAYBACK_STALLS` is a warning: on a steady connection that is faster than the lowest quality declares, playback must not stop. It usually means that an encoder has no limit in difficult scenes. `STARTUP_SLOW` and `CONNECTION_TOO_SLOW` are hints. Connections that change say nothing about the stream, so they give numbers and no findings.
+
+The player is a model. It starts with the first variant, keeps 30 seconds in the buffer, picks the highest quality that fits and gives up on a segment that would come too late. Real players decide in their own ways, so take the numbers as an estimate. They are the same each time, which makes them useful for comparing two encodings. [hls-ai-analyzer.com/simulate](https://hls-ai-analyzer.com/simulate) does the same in the browser, and there you can draw the connection.
 
 ### Recordings of a player
 
@@ -292,6 +323,7 @@ const { findings } = check([{ url, text }]);
 | `-j, --jobs N` | Media playlists to check in parallel, 1–32 (default `4`). |
 | `--profile NAME` | `apple` also checks Apple's HLS authoring specification, [see above](#for-apple-devices) (default `none`). |
 | `--stream TEXT` | With a recording that has several streams: check the one with `TEXT` in its URL. |
+| `--simulate CONNECTIONS` | Also [simulate playback](#simulate-playback) on these connections, e.g. `3g,4g,train,5mbps/100ms`. |
 | `--watch DURATION` | Also [watch a live stream](#watch-a-live-stream) for e.g. `90s` or `5m`. |
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
 | `--timeout SECONDS` | How long to wait for an answer, and for more data once it has begun (default `15`). A response may take 10 times as long in all. |
@@ -314,7 +346,7 @@ const { findings } = check([{ url, text }]);
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.15.0
+- uses: serrss/hls-ai-analyzer@v0.16.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -375,7 +407,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.15.0
+- uses: serrss/hls-ai-analyzer@v0.16.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
@@ -454,6 +486,7 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | `probe` | `ffprobe` runner and segment checks |
 | `analysis` | Orchestrates a run across all playlists; the report model |
 | `watch` | Live streams: what changes from load to load, and between playlists |
+| `play` | Simulated playback: connections, the qualities to choose from, and the model of a player |
 | `ai` | AI review with structured output: one prompt, a client per provider |
 | `security` | Passive security checks; recognizing and hiding credentials in URLs |
 | `report` | Text, JSON, Markdown, HTML, SARIF and JUnit output |

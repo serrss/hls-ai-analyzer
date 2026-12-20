@@ -45,6 +45,26 @@ export async function load(url, links, onCount = () => {}, fetch = globalThis.fe
 }
 
 /**
+ * Asks how many bytes these files have, without loading them. Returns {url: bytes} with those that the server told. When it tells
+ * nothing about the first ones, it isn't asked about the others.
+ */
+export async function sizes(urls, fetch = globalThis.fetch) {
+  const got = {};
+  let next = 0, failed = 0;
+  await Promise.all(Array.from({ length: Math.min(12, urls.length) }, async () => {
+    while (next < urls.length && (failed < 12 || Object.keys(got).length)) {
+      const url = urls[next++];
+      try {
+        const answer = await fetch(url, { method: "HEAD", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(PATIENCE) });
+        const bytes = Number(answer.ok && answer.headers.get("content-length"));
+        if (bytes > 0) got[url] = bytes; else failed++;
+      } catch { failed++; }
+    }
+  }));
+  return got;
+}
+
+/**
  * Puts files together: each master playlist with the media playlists it lists, found by their place in the folder or else by
  * their name. What no master playlist lists is checked alone. Returns a list of lists of playlists.
  */

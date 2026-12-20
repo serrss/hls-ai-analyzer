@@ -6,6 +6,12 @@ import ai.hlsanalyzer.analysis.TextAnalysis.Document;
 import ai.hlsanalyzer.drm.DrmInspector;
 import ai.hlsanalyzer.fetch.Recording.Exchange;
 import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.play.Ladder;
+import ai.hlsanalyzer.play.Network;
+import ai.hlsanalyzer.play.PlayRules;
+import ai.hlsanalyzer.play.Playback;
+import ai.hlsanalyzer.play.Player;
+import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.watch.LiveWatcher;
@@ -27,7 +33,8 @@ import java.util.Map;
  * For parity.test.mjs: runs the checks in Java. Reads one {@code {playlists, profile, now}} per line and writes one
  * {@code {report, fixes}} per line. For {@code {drm: {text, file}}}, with the file in Base64, it writes what the inspector says, and for
  * {@code {compare: {before, after}, profile, now}} the differences, or why it {@code failed}. For {@code {watch: {url, loads: [{at, text}]}}}
- * of watch.test.mjs it writes what following a live playlist found. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
+ * of watch.test.mjs it writes what following a live playlist found, and for {@code {simulate: {playlists, sizes, networks}}} of
+ * simulate.test.mjs the simulation. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
  */
 public class Reference {
 
@@ -58,6 +65,10 @@ public class Reference {
           out.println(json.writeValueAsString(result));
           continue;
         }
+        if (c.has("simulate")) {
+          out.println(json.writeValueAsString(simulate(c.get("simulate"))));
+          continue;
+        }
         List<Document> docs = documents(c.get("playlists"));
         List<Map<String, Object>> fixes = new ArrayList<>();
         for (Document d : docs) {
@@ -81,6 +92,28 @@ public class Reference {
           new Response(url, url, l.has("text") ? 200 : 503, body, "application/vnd.apple.mpegurl", 0, false), true, null));
     }
     return LiveWatcher.replay(url, loads);
+  }
+
+  private static Map<String, Object> simulate(JsonNode c) throws Exception {
+    List<Document> docs = documents(c.get("playlists"));
+    Ladder ladder = TextAnalysis.ladder(docs, u -> c.get("sizes").has(u.toString()) ? (Long) c.get("sizes").get(u.toString()).asLong() : null);
+    List<Object> plays = new ArrayList<>();
+    for (JsonNode n : c.get("networks")) {
+      try {
+        Network network = Network.parse(n.asText());
+        if (ladder.qualities().isEmpty()) {
+          plays.add(Map.of("failed", true));
+          continue;
+        }
+        Playback p = Player.play(ladder, network);
+        plays.add(Map.of("play", p, "stalled", p.stalled(), "findings", PlayRules.check(ladder, network, p, docs.get(0).uri().toString())));
+      } catch (IllegalArgumentException e) {
+        plays.add(Map.of("failed", e.getMessage()));
+      }
+    }
+    Simulation s = Simulation.of(ladder, List.of(), docs.get(0).uri().toString());
+    return Map.of("simulation", s, "notes", s.notes(), "unknown", ladder.unknown().stream().map(u -> u.resolvedUri().toString()).distinct().toList(),
+        "plays", plays);
   }
 
   private static List<Document> documents(JsonNode playlists) throws Exception {

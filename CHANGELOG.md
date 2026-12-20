@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0 (2026-12-20)
+
+### Added
+- **Simulate playback**: `--simulate 3g,4g,train` plays the stream on these connections, or on any other such as `5mbps*30s+0*10s`. It says when the first picture comes, where playback stops and how long each quality is on screen. Nothing is downloaded, the analyzer only asks for the size of each segment. [How to use it](README.md#simulate-playback).
+- Three checks: `PLAYBACK_STALLS`, when a steady connection is fast enough for the declared bandwidth and playback stops anyway, `STARTUP_SLOW`, when another first variant would start much sooner, and `CONNECTION_TOO_SLOW`. 307 checks in all.
+- The HTML report draws each connection: which segment was loaded when, in which quality, and where playback stopped.
+- **In the browser**: [hls-ai-analyzer.com/simulate](https://hls-ai-analyzer.com/simulate) shows the same, and lets you draw your own connection with the mouse, a finger or the keyboard. The JavaScript module has it as `simulate()`, and MCP clients as `simulate`.
+
 ## 0.15.0 (2026-12-20)
 
 ### Added

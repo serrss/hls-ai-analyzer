@@ -5,6 +5,8 @@ import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.drm.Protection;
+import ai.hlsanalyzer.play.Playback;
+import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.Severity;
@@ -67,6 +69,9 @@ public final class TextRenderer implements ReportRenderer {
     if (r.comparison() != null) {
       compared(r.comparison(), out);
     }
+    if (r.simulation() != null) {
+      simulated(r.simulation(), out);
+    }
 
     AiSummary ai = r.ai();
     if (ai != null) {
@@ -117,6 +122,19 @@ public final class TextRenderer implements ReportRenderer {
     }
     if (f.changes().size() > MAX_CHANGES) {
       out.append("  and ").append(f.changes().size() - MAX_CHANGES).append(" more lines").append(nl);
+    }
+  }
+
+  private void simulated(Simulation s, StringBuilder out) {
+    String nl = System.lineSeparator();
+    out.append(nl).append(c(BOLD, "Playback, simulated")).append(nl).append("  ").append(PlaybackChart.headline(s)).append(nl);
+    int width = s.connections().stream().mapToInt(p -> PlaybackChart.name(p).length()).max().orElse(0);
+    for (Playback p : s.connections()) {
+      String name = PlaybackChart.name(p);
+      out.append("  ").append(c(BOLD, name)).append(" ".repeat(width - name.length() + 2)).append(PlaybackChart.summary(p)).append(nl);
+      if (s.qualities().size() > 1 && !p.watched().isEmpty()) {
+        out.append(" ".repeat(width + 4)).append(c(DIM, PlaybackChart.shares(p))).append(nl);
+      }
     }
   }
 

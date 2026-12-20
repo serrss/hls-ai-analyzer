@@ -8,6 +8,7 @@ import ai.hlsanalyzer.ai.Explainers;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Analyzer;
+import ai.hlsanalyzer.analysis.Simulator;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
@@ -18,6 +19,7 @@ import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.fetch.RequestHeaders;
 import ai.hlsanalyzer.mcp.AnalyzerTools;
 import ai.hlsanalyzer.mcp.McpServer;
+import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
@@ -94,6 +96,8 @@ public final class Main implements Callable<Integer> {
   static final int EXIT_USAGE = 2;
   static final int EXIT_FETCH = 3;
   static final int EXIT_ERROR = 4;
+
+  private static final int MAX_CONNECTIONS = 10;
 
   @Parameters(index = "0", arity = "0..1", paramLabel = "URL", description = "Playlist URL (http, https or file:), "
       + "a local file path, or a recording of a player's requests (a .har file, as browsers export it).")
@@ -222,6 +226,11 @@ public final class Main implements Callable<Integer> {
       description = "ffmpeg executable for --content (default: ${DEFAULT-VALUE}).")
   String ffmpegPath;
 
+  @Option(names = "--simulate", paramLabel = "CONNECTIONS", description = "Also simulate how the stream plays on these "
+      + "connections, separated by commas: 3g, 4g, wifi, train, elevator, or a speed such as 5mbps, 5mbps/100ms (with latency) or "
+      + "5mbps*30s+0*10s (changing). Asks the server for the size of each segment in the first 3 minutes.")
+  String simulate;
+
   @Option(names = "--list-checks", description = "List every check and exit.")
   boolean listChecks;
 
@@ -328,6 +337,22 @@ public final class Main implements Callable<Integer> {
     } catch (IllegalArgumentException e) {
       err.println("hls-analyzer: not a valid URL or path: " + Sanitize.text(clean(input)));
       return EXIT_USAGE;
+    }
+
+    List<Network> networks = new ArrayList<>();
+    if (simulate != null) {
+      try {
+        for (String n : simulate.split(",", -1)) {
+          networks.add(Network.parse(n));
+        }
+      } catch (IllegalArgumentException e) {
+        err.println("hls-analyzer: --simulate: " + Sanitize.text(e.getMessage()));
+        return EXIT_USAGE;
+      }
+      if (networks.size() > MAX_CONNECTIONS) {
+        err.println("hls-analyzer: --simulate takes at most " + MAX_CONNECTIONS + " connections");
+        return EXIT_USAGE;
+      }
     }
 
     URI referenceUri = null;
@@ -444,6 +469,9 @@ public final class Main implements Callable<Integer> {
 
     if (recorded != null) {
       report = recorded.check(report);
+    }
+    if (!networks.isEmpty()) {
+      report = new Simulator(fetcher, Math.max(jobs, 8), progress).simulate(report, analyzer.documents(), networks);
     }
     if (watchFor != null) {
       report = new LiveWatcher(fetcher, progress).watch(report, watchFor);

@@ -121,6 +121,17 @@
   </div>
 </section>
 
+<section class="sec" id="slow">
+  <div class="wrap">
+    <div class="title"><h2>It plays on your connection. And in a train?</h2><p>One scene that is too large for its quality, and playback stops for everyone with a slow connection. With <code>--simulate</code>, the analyzer plays the stream on 3G, in a train or on any connection you describe. It only asks for the size of each segment.</p></div>
+    <figure>
+      <div class="window runs">{{runs}}
+      </div>
+      <figcaption class="same">One stream on three connections. Each block is a segment while it loads, in the row of its quality. Where it's red, playback has stopped. <a href="/simulate">Try it with your stream and draw the connection yourself</a>.</figcaption>
+    </figure>
+  </div>
+</section>
+
 <section class="sec" id="fix">
   <div class="wrap split">
     <div class="title"><h2>Some of it corrects itself</h2><p>A missing quote, a version number that is too low, a space in a file name: such mistakes have only one sensible correction. With <code>--fix</code>, the analyzer writes corrected copies to a folder and leaves the originals alone.</p>

@@ -4,6 +4,8 @@ import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.play.Playback;
+import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.probe.Content;
 import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.validate.CheckCatalog;
@@ -41,6 +43,11 @@ public final class HtmlRenderer implements ReportRenderer {
       td,th{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-top:1px solid var(--line)}th{color:var(--muted);\
       font-weight:500;border-top:0}
       .shows img{display:block;width:200px;height:auto;border-radius:6px;margin-bottom:6px}.shows td:first-child{min-width:130px}
+      .sim{margin:22px 0 0}.sim figcaption{color:var(--muted)}.sim b{color:var(--text)}.sim>div{display:flex;gap:14px;\
+      margin-top:8px}.sim div div{flex:1;min-width:0}.sim svg{display:block;width:100%}.sim p{position:relative;height:20px;margin:4px 0 0}\
+      .sim span{position:absolute;font:11px/1.4 var(--mono);color:var(--muted)}.sim ul{list-style:none;margin:0;padding:0;font:12px/22px var(--mono);color:var(--muted);white-space:nowrap}
+      .sim line{stroke:var(--line)}.sim .load{fill:var(--text)}.sim .gone{fill:none;stroke:var(--warn)}\
+      .sim .stall{fill:var(--err);opacity:.45}.sim .wait{fill:var(--line)}.sim *{vector-effect:non-scaling-stroke}
       footer{margin-top:48px;font-size:14px;color:var(--muted)}@media print{.card{break-inside:avoid}}
       """;
 
@@ -70,6 +77,9 @@ public final class HtmlRenderer implements ReportRenderer {
     }
     if (r.comparison() != null) {
       compared(h, r.comparison());
+    }
+    if (r.simulation() != null) {
+      simulated(h, r.simulation());
     }
     pictures(h, r);
     playlists(h, r);
@@ -115,6 +125,19 @@ public final class HtmlRenderer implements ReportRenderer {
       h.append(" <span class=\"muted\">").append(esc(f.reference())).append("</span>");
     }
     h.append("</p></div>\n");
+  }
+
+  private static void simulated(StringBuilder h, Simulation s) {
+    h.append("<h2>Playback, simulated</h2>\n<p class=\"muted\">").append(esc(PlaybackChart.headline(s))).append(" Each block is one segment "
+        + "while it loads, in the row of its quality. An empty one was given up.</p>\n");
+    for (Playback p : s.connections()) {
+      h.append("<figure class=\"sim\"><figcaption><b>").append(esc(PlaybackChart.name(p))).append("</b> ").append(esc(PlaybackChart.summary(p)))
+          .append("</figcaption><div><ul>");
+      for (int i = s.qualities().size() - 1; i >= 0; i--) {
+        h.append("<li>").append(esc(s.qualities().get(i).name())).append("</li>");
+      }
+      h.append("</ul><div>").append(PlaybackChart.html(s, p)).append("</div></div></figure>\n");
+    }
   }
 
   private static void compared(StringBuilder h, StreamComparison.Result r) {

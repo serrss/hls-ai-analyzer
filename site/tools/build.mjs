@@ -307,6 +307,19 @@ const sheet = content.rows.map((r) => {
     ? `<p>${esc(f.message.split(/\. |, although/)[0].replace(/ \d+\.\d+ Mbps/g, "").replace(/\.$/, ""))}.</p><p class="codes"><a data-check="${f.code}" href="/checks#${f.code}">${f.code}</a></p>` : "<p>Nothing wrong here.</p>"}</div>
           <div class="shots">${[1, 2, 3, 4].map((n) => `<img src="/sheet/${r.name}-${n}.jpg" width="240" height="136" loading="lazy" decoding="async" alt="">`).join("")}</div></div>`;
 }).join("");
+// ---- one stream on three connections, played by the module like on /simulate
+const { example: playExample } = await import(pathToFileURL(join(site, "src", "play-example.js")));
+const playUrl = "https://example.com/master.m3u8", playTop = { url: playUrl, text: await (await playExample(playUrl)).text() };
+const played = checker.simulate([playTop, ...await Promise.all(checker.links(playTop).map(async ({ url }) => ({ url, text: await (await playExample(url)).text() })))], {});
+const RUNS = [["3g", "On 3G"], ["4g", "On 4G"], ["train", "In a train"]].map(([name, title]) => ({ title, p: played.play(name) }));
+if (!RUNS[0].p.findings.some((f) => f.code === "PLAYBACK_STALLS") || RUNS[1].p.stalls.length || !RUNS[2].p.stalls.length) fail("src/play-example.js doesn't show what it should");
+const runSeconds = Math.max(...RUNS.map(({ p }) => p.startup + p.stalled + p.seconds)), runShare = (s) => `${+(s / runSeconds * 100).toFixed(2)}%`;
+const runRows = [...played.qualities].reverse().map((q) => q.name), times = (n) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+const runs = RUNS.map(({ title, p }) => `
+        <div class="row"><div><h3>${title}</h3><p>Starts in ${p.startup.toFixed(1)} s and ${p.stalls.length ? `<b>stops ${times(p.stalls.length)}, for ${p.stalled.toFixed(1)} s</b>` : "never stops"}.</p></div>
+          <div class="graph" aria-hidden="true"><ul>${runRows.map((q) => `<li>${esc(q.split("x")[1])}p</li>`).join("")}</ul><svg>${p.stalls.map((s) => `<rect class="stall" x="${runShare(s.at)}" y="0" width="${runShare(s.seconds)}" height="80"/>`).join("")}${
+  runRows.map((_, i) => `<rect class="line" x="0" y="${i * 20 + 19}" width="100%" height="1"/>`).join("")}${
+  p.loads.map((l) => `<rect class="${l.abandoned ? "gone" : "load"}" x="${runShare(l.from)}" y="${runRows.indexOf(l.quality) * 20 + 5}" width="${runShare(Math.max(0.4, l.to - l.from - 0.35))}" height="9"/>`).join("")}</svg></div></div>`).join("");
 const compareSame = `It also compares the findings: <a data-check="${only.code}" href="/checks#${only.code}">${only.code}</a> is new in this one.`;
 
 // ---- the player: exactly the files of the npm package hls.js, checked again on each build
@@ -329,7 +342,7 @@ const values = {
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
   sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
-  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame, sheet,
+  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame, sheet, runs,
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
 

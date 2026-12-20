@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-304 checks in total.
+307 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -240,6 +240,16 @@ A master playlist can group its variants into pathways, usually one per CDN, and
 | `STEERING_PATHWAY_UNKNOWN` | ERROR | RFC 8216bis §4.4.6.6 | PATHWAY-ID in EXT-X-CONTENT-STEERING names a pathway that no variant belongs to. |
 | `STEERING_PRIORITY_UNKNOWN` | ERROR / WARNING | RFC 8216bis §7 | PATHWAY-PRIORITY in the steering manifest names pathways that the master playlist doesn't have. ERROR when it has none of them, so that steering has no effect. |
 | `STEERING_SERVER_UNREACHABLE` | WARNING | RFC 8216bis §7 | The steering manifest can't be loaded. Players stay on the pathway they start with. |
+
+## Playback (`--simulate`)
+
+A model of a player plays the stream on the given connections. Only a connection that never changes can say something about the stream, because one that comes and goes stops any stream.
+
+| Code | Severity | Reference | What it means |
+|---|---|---|---|
+| `PLAYBACK_STALLS` | WARNING | RFC 8216 §4.3.4.2 | The connection is steady and faster than the lowest quality declares, but playback stops. Some segments are much larger than the declared `BANDWIDTH`, or much longer than the buffer allows. |
+| `CONNECTION_TOO_SLOW` | INFO |  | Playback stops because even the lowest quality needs more than the connection has. |
+| `STARTUP_SLOW` | INFO |  | The first picture takes more than 3 seconds, and another first variant would save at least 2 of them. Many players start with the first variant in the playlist. |
 
 ## Live streams (`--watch`)
 

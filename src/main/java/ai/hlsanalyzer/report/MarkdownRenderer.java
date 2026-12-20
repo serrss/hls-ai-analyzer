@@ -4,7 +4,10 @@ import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.play.Playback;
+import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.validate.Finding;
+import java.util.Locale;
 
 /** Markdown report, e.g. for a CI job summary or a pull request comment. */
 public final class MarkdownRenderer implements ReportRenderer {
@@ -43,6 +46,9 @@ public final class MarkdownRenderer implements ReportRenderer {
     if (r.comparison() != null) {
       compared(md, r.comparison());
     }
+    if (r.simulation() != null) {
+      simulated(md, r.simulation());
+    }
 
     AiSummary ai = r.ai();
     if (ai != null) {
@@ -65,6 +71,16 @@ public final class MarkdownRenderer implements ReportRenderer {
       }
     }
     return md.toString();
+  }
+
+  private static void simulated(StringBuilder md, Simulation s) {
+    md.append("\n## Playback, simulated\n\n").append(inline(PlaybackChart.headline(s))).append("\n\n| Connection | First picture | Stalls | Average "
+        + "| On screen |\n|---|---|---|---|---|\n");
+    for (Playback p : s.connections()) {
+      md.append("| ").append(cell(PlaybackChart.name(p))).append(" | ").append(p.startup() == null ? "never"
+          : String.format(Locale.ROOT, "%.1fs", p.startup())).append(" | ").append(p.startup() == null ? "" : PlaybackChart.stalls(p)).append(" | ")
+          .append(PlaybackChart.rate(p.kbps())).append(" | ").append(cell(PlaybackChart.shares(p))).append(" |\n");
+    }
   }
 
   private static void compared(StringBuilder md, StreamComparison.Result r) {

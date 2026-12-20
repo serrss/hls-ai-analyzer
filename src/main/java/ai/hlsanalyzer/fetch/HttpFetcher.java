@@ -26,6 +26,8 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSession;
 
@@ -92,7 +94,7 @@ public final class HttpFetcher implements Fetcher {
     if (!scheme.equals("http") && !scheme.equals("https")) {
       throw new FetchException(uri, "unsupported URI scheme '" + scheme + "'", null, null);
     }
-    return request(uri, range, false, (current, resp) -> {
+    return request("GET", uri, range, false, (current, resp) -> {
       boolean[] truncated = new boolean[1];
       byte[] body = readBody(resp.body(), maxBytes, truncated);
       String contentType = resp.headers().firstValue("Content-Type").orElse(null);
@@ -106,19 +108,50 @@ public final class HttpFetcher implements Fetcher {
     if (uri.getScheme() == null || !uri.getScheme().toLowerCase(Locale.ROOT).matches("https?")) {
       return null;
     }
-    return request(uri, null, true, (current, resp) -> {
+    return request("GET", uri, null, true, (current, resp) -> {
       resp.body().close();
       return resp.statusCode() != 200 ? null
           : resp.headers().allValues("Content-Encoding").stream().anyMatch(e -> e.toLowerCase(Locale.ROOT).contains("gzip"));
     });
   }
 
+  @Override
+  public Long size(URI uri) throws FetchException {
+    if ("file".equalsIgnoreCase(uri.getScheme())) {
+      if (!allowFiles) {
+        return null;
+      }
+      try {
+        Path path = Path.of(uri);
+        return Files.isRegularFile(path) ? (Long) Files.size(path) : null;
+      } catch (IOException | IllegalArgumentException e) {
+        return null;
+      }
+    }
+    Long size = request("HEAD", uri, null, false, (current, resp) -> {
+      resp.body().close();
+      return resp.statusCode() == 200 ? length(resp) : null;
+    });
+    return size != null && size > 0 ? size : request("GET", uri, "bytes=0-0", false, (current, resp) -> { // some servers don't know HEAD, or say 0
+      resp.body().close();
+      Matcher m = TOTAL.matcher(resp.headers().firstValue("Content-Range").orElse(""));
+      return resp.statusCode() == 206 && m.matches() ? (Long) Long.parseLong(m.group(1)) : resp.statusCode() == 200 ? length(resp) : null;
+    });
+  }
+
+  private static final Pattern TOTAL = Pattern.compile("bytes \\d+-\\d+/(\\d{1,15})");
+
+  private static Long length(HttpResponse<?> resp) {
+    String length = resp.headers().firstValue("Content-Length").orElse("");
+    return length.matches("\\d{1,15}") && resp.headers().firstValue("Content-Encoding").isEmpty() ? (Long) Long.parseLong(length) : null;
+  }
+
   private interface Reader<T> {
     T read(URI finalUri, HttpResponse<InputStream> response) throws IOException;
   }
 
-  /** Sends a GET request, follows redirects, and gives the final response to {@code reader}. */
-  private <T> T request(URI uri, String range, boolean gzip, Reader<T> reader) throws FetchException {
+  /** Sends a request, follows redirects, and gives the final response to {@code reader}. */
+  private <T> T request(String method, URI uri, String range, boolean gzip, Reader<T> reader) throws FetchException {
     try {
       URI current = uri;
       for (int hop = 0; ; hop++) {
@@ -126,7 +159,7 @@ public final class HttpFetcher implements Fetcher {
         HttpRequest.Builder req = HttpRequest.newBuilder(current)
             .timeout(timeout)
             .header("User-Agent", userAgent)
-            .GET();
+            .method(method, HttpRequest.BodyPublishers.noBody());
         if (headers.appliesTo(current)) { // checked on every hop: a redirect may lead to another host
           headers.addTo(req);
         }
