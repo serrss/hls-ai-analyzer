@@ -72,7 +72,9 @@ runs:
       run: |
         if ! command -v ffprobe >/dev/null 2>&1; then
           if command -v apt-get >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+            # FFmpeg comes from the distribution. Another package source of the runner may be down.
+            sudo apt-get update -qq || echo "::notice::Not all package sources could be read."
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
           elif command -v brew >/dev/null 2>&1; then
             brew install ffmpeg
           else

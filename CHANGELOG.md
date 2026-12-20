@@ -11,6 +11,9 @@
 - In JSON, `watch` has `newSeconds`, and in `others` the same numbers for the other playlists.
 - A wrong SCTE-35 checksum is one finding with the number of messages, not one finding for each message.
 
+### Fixed
+- The GitHub Action stopped when a package source of the runner was down, even one that has nothing to do with FFmpeg.
+
 ## 0.14.0 (2026-12-20)
 
 ### Added
