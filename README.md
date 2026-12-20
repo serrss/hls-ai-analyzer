@@ -22,6 +22,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 - **Master playlists**: `BANDWIDTH`/`CODECS`/`RESOLUTION`/`FRAME-RATE` on every variant, `AUDIO`/`VIDEO`/`SUBTITLES`/`CLOSED-CAPTIONS` group references, `EXT-X-MEDIA` rendition rules (names, defaults, `INSTREAM-ID`), I-frame playlists, session data.
 - **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations and media timestamps that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
 - **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, timestamps that jump from one segment to the next, WebVTT headers, cue times and `X-TIMESTAMP-MAP` (§3.5), and subtitles that don't appear at the same time as the video they belong to. **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
+- **Picture and sound** (only with `--content`): black, frozen and silent segments, broken data, steps in loudness, and qualities that don't show the same picture at the same time, [see below](#look-at-the-picture).
 - **DRM** with FairPlay, Widevine and PlayReady, without a license: systems that ask for different keys, segments encrypted with another key or scheme than the playlist says, data that can't be read, and media that should be encrypted and isn't, [see below](#with-drm).
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
@@ -86,7 +87,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.13.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.14.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -152,6 +153,20 @@ Compared with  https://example.com/master.m3u8
 - Headers from `-H` go to the second stream only when it is on the same host.
 
 [hls-ai-analyzer.com/compare](https://hls-ai-analyzer.com/compare) does the same in the browser, from addresses, files or pasted text.
+
+### Look at the picture
+
+```sh
+java -jar hls-analyzer.jar --no-ai --content --segments 5 --sample spread -f html -o report.html https://example.com/master.m3u8
+```
+
+A stream can follow every rule and still show a black screen. `--content` decodes the checked segments with `ffmpeg` and looks at what viewers get:
+
+- **Qualities that don't show the same thing.** The pictures of all qualities are compared at the same time. A quality that runs half a second or more ahead or behind, shows something else, or is black while the others aren't, is an error: viewers see it whenever the player changes the quality.
+- **Loudness steps** of 3 LU or more between qualities, measured as in broadcasting (ITU-R BS.1770).
+- **Black, frozen or silent** segments, and **broken data** that shows as blocks or clicks.
+
+The HTML report has a picture of each checked segment, with the same time in the same column. A few segments say little about a long film, so use `--segments 5 --sample spread` or more. It takes a few seconds longer. Segments with DRM can't be decoded.
 
 ### Recordings of a player
 
@@ -240,6 +255,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 | `--ignore CODE` | Leave findings with this code out of the report, the AI review and the exit code. Repeatable and comma-separated; `SEC_*` ignores every code that starts with `SEC_`. The report notes what was ignored. |
 | `--fix DIR` | Write corrected copies of the playlists to this folder, where a mistake has only one sensible correction, [see above](#correct-what-is-obvious). |
 | `--compare URL` | Also list what is different from this stream, [see above](#compare-two-streams). |
+| `--content` | Also decode the checked segments and look at picture and sound, [see above](#look-at-the-picture). Needs `ffmpeg`. |
 | `--baseline FILE` | Report only what's new since an earlier JSON report, [see below](#only-new-findings). |
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
 | `--mcp` | Run as a server for [AI assistants](#in-an-ai-assistant). Takes no URL. |
@@ -278,7 +294,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.13.0
+- uses: serrss/hls-ai-analyzer@v0.14.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -339,7 +355,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.13.0
+- uses: serrss/hls-ai-analyzer@v0.14.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"

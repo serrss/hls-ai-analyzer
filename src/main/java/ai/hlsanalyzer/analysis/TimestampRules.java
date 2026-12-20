@@ -66,7 +66,7 @@ final class TimestampRules {
   }
 
   /** How far sound and picture of a segment start from each other. */
-  private static double apart(SegmentReport s) {
+  static double apart(SegmentReport s) {
     return s.probe().avOffset() == null ? 0 : Math.abs(s.probe().avOffset());
   }
 

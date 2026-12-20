@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-295 checks in total.
+303 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -196,6 +196,19 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `WEBVTT_NOT_UTF8` | ERROR | WebVTT §4.1 | A subtitle segment isn't valid UTF-8, so players show wrong characters. |
 | `WEBVTT_NO_TIMESTAMP_MAP` | WARNING | RFC 8216 §3.5 | A WebVTT segment has no X-TIMESTAMP-MAP header, so cue times can't be aligned with the audio and video timestamps. |
 | `WEBVTT_TIMESTAMP_MAP_INVALID` | ERROR | RFC 8216 §3.5 | X-TIMESTAMP-MAP lacks LOCAL or MPEGTS, or comes after an empty line, where players don't look for it. |
+
+## Picture and sound (`--content`, decoded with ffmpeg)
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `LOUDNESS_DIFFERS` | WARNING |  | The sound of one quality is at least 3 LU louder or quieter than that of another, in the same language and with the same channels. It changes suddenly when the player changes the quality. |
+| `MEDIA_DAMAGED` | ERROR |  | The decoder finds broken data in a segment. Viewers see blocks or hear clicks. |
+| `PICTURE_BLACK` | WARNING / INFO |  | The picture is black from the beginning to the end of a segment. A warning when that is so in all checked segments and there are at least two. |
+| `PICTURE_FROZEN` | WARNING / INFO |  | The picture doesn't move from the beginning to the end of a segment. A warning when that is so in all checked segments and there are at least two. |
+| `SEGMENT_NOT_DECODED` | INFO |  | ffmpeg could not decode the segment, so picture and sound were not checked. |
+| `SOUND_SILENT` | WARNING / INFO |  | The sound is silent from the beginning to the end of a segment. A warning when that is so in all checked segments and there are at least two. |
+| `VARIANT_PICTURE_DIFFERS` | ERROR | RFC 8216 §6.2.4 | A quality shows something else than the others at the same time, or is black while they show a picture. |
+| `VARIANT_PICTURE_SHIFTED` | ERROR | RFC 8216 §6.2.4 | A quality shows the same picture at least half a second earlier or later than the others, although the timestamps are the same. Viewers see a part again, or miss it, when the player changes the quality. |
 
 ## DRM and sample encryption
 

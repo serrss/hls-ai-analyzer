@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0 (2026-12-20)
+
+### Added
+- **Look at the picture**: `--content` decodes the checked segments with ffmpeg. It compares the pictures of all qualities and finds the one that runs ahead or behind, shows something else, or is black while the others aren't. It also finds steps in loudness between qualities, black, frozen and silent segments, and broken data. [How to use it](README.md#look-at-the-picture). Eight new checks, 303 in all.
+- The HTML report shows a picture of each decoded segment, with the same time in the same column.
+- MCP clients have it as `content`.
+
+### Security
+- ffprobe and ffmpeg only read media formats now, and only the downloaded file. With some FFmpeg versions, a server could have sent a playlist or a script for FFmpeg in place of a segment and made it open other files or addresses.
+
 ## 0.13.0 (2026-12-20)
 
 ### Added

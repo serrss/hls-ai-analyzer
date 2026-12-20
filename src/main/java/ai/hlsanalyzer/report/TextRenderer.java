@@ -209,6 +209,9 @@ public final class TextRenderer implements ReportRenderer {
       if (s.bitrateKbps() != null) {
         parts.add(String.format("%.0f kbit/s", s.bitrateKbps()));
       }
+      if (s.content() != null && s.content().loudness() != null) {
+        parts.add(String.format("%.1f LUFS", s.content().loudness()));
+      }
     }
     return String.join(" · ", parts);
   }

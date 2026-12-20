@@ -11,6 +11,7 @@ import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.mcp.McpServer.ToolException;
 import ai.hlsanalyzer.playlist.Uris;
+import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
@@ -59,11 +60,17 @@ public final class AnalyzerTools implements McpServer.Tools {
 
   private final Path workingDir;
   private final String ffprobe;
+  private final String ffmpeg;
   private final Duration timeout;
 
   public AnalyzerTools(Path workingDir, String ffprobe, Duration timeout) {
+    this(workingDir, ffprobe, "ffmpeg", timeout);
+  }
+
+  public AnalyzerTools(Path workingDir, String ffprobe, String ffmpeg, Duration timeout) {
     this.workingDir = workingDir;
     this.ffprobe = ffprobe;
+    this.ffmpeg = ffmpeg;
     this.timeout = timeout;
   }
 
@@ -83,6 +90,8 @@ public final class AnalyzerTools implements McpServer.Tools {
         + "iPhone, iPad, Apple TV and Mac. Default none.").putArray("enum").add("none").add("apple");
     property(p, "compare_with", "string", "URL or path of another playlist: the same stream in production, before a change, or from "
         + "another CDN. The report then also lists what differs.");
+    property(p, "content", "boolean", "Also decode the downloaded segments: black, frozen or silent parts, broken data, and "
+        + "qualities that don't show the same picture at the same time. Slower. Use it with 3 or more segments.");
     property(p, "stream", "string", "Only for a .har recording with several streams: a part of the URL of the one to check.");
     property(tool(out, "explain_check", "Explain a check", "Describes one check by its code: what it means, how severe it is "
         + "and which section of the specification it comes from.", false, "code"), "code", "string",
@@ -136,6 +145,10 @@ public final class AnalyzerTools implements McpServer.Tools {
     if (profile != null && !profile.equals("none") && !profile.equals("apple")) {
       throw new ToolException("\"profile\" must be none or apple.");
     }
+    boolean content = flag(arguments, "content");
+    if (content && segments == 0) {
+      throw new ToolException("\"content\" needs at least 1 segment.");
+    }
     URI uri = address("url", input);
     String compareWith = text(arguments, "compare_with", false);
     URI reference = compareWith == null ? null : address("compare_with", compareWith);
@@ -156,14 +169,18 @@ public final class AnalyzerTools implements McpServer.Tools {
       Fetcher fetcher = har ? recorded.recording() : new HttpFetcher(timeout, "hls-analyzer/" + Version.get(),
           local(uri), NetworkPolicy.forInput(uri).withoutMetadataServices());
       Ffprobe probe = new Ffprobe(ffprobe, Duration.ofSeconds(Math.max(30, timeout.toSeconds())));
-      Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, segments > 0 && probe.available() ? probe : null), options,
+      Ffmpeg decoder = content ? new Ffmpeg(ffmpeg, Duration.ofSeconds(Math.max(60, timeout.toSeconds()))) : null;
+      if (decoder != null && !(decoder.available() && probe.available())) {
+        throw new ToolException("\"content\" needs " + (decoder.available() ? "ffprobe" : "ffmpeg") + ", which is not installed here.");
+      }
+      Analyzer analyzer = new Analyzer(fetcher, checker(fetcher, segments > 0 && probe.available() ? probe : null, decoder), options,
           redacted);
       Analyzer other = null;
       FutureTask<AnalysisReport> both = null;
       if (reference != null) {
         Fetcher second = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), local(reference),
             NetworkPolicy.forInput(reference).withoutMetadataServices());
-        Analyzer a = new Analyzer(second, new SegmentChecker(second, segments > 0 && probe.available() ? probe : null), options,
+        Analyzer a = new Analyzer(second, checker(second, segments > 0 && probe.available() ? probe : null, decoder), options,
             redacted);
         both = new FutureTask<>(() -> a.analyze(reference));
         other = a;
@@ -282,6 +299,19 @@ public final class AnalyzerTools implements McpServer.Tools {
       throw new ToolException("\"" + name + "\" must be a text.");
     }
     return v.asText();
+  }
+
+  /** A few segments next to each other say nothing about the rest, so the ones to decode are spread. */
+  private static SegmentChecker checker(Fetcher fetcher, Ffprobe probe, Ffmpeg decoder) {
+    return new SegmentChecker(fetcher, probe, decoder == null ? SegmentChecker.Sample.FIRST : SegmentChecker.Sample.SPREAD, decoder);
+  }
+
+  private static boolean flag(JsonNode arguments, String name) throws ToolException {
+    JsonNode v = arguments.get(name);
+    if (v != null && !v.isNull() && !v.isBoolean()) {
+      throw new ToolException("\"" + name + "\" must be true or false.");
+    }
+    return v != null && v.asBoolean();
   }
 
   private static int number(JsonNode arguments, String name, int fallback, int max) throws ToolException {
