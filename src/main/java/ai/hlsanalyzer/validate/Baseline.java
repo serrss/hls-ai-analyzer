@@ -40,6 +40,13 @@ public final class Baseline {
   /** @throws IOException when the file can't be read or isn't a JSON report of this tool */
   public static Baseline read(Path file) throws IOException {
     JsonNode root = new ObjectMapper().readTree(Files.readAllBytes(file));
+    if (root != null && root.path("streams").isArray()) {
+      throw new IOException("it is the report of a list, so it goes with --streams");
+    }
+    return of(root);
+  }
+
+  private static Baseline of(JsonNode root) throws IOException {
     JsonNode findings = root == null ? null : root.get("findings");
     if (findings == null || !findings.isArray()) {
       throw new IOException("not a JSON report of hls-analyzer");
@@ -54,6 +61,42 @@ public final class Baseline {
       places(finding).forEach(p -> known.add(entry(finding, p, input)));
     }
     return new Baseline(known);
+  }
+
+  /** The findings of an earlier run with {@code --streams}, for each stream of the list. */
+  public static final class Streams {
+
+    /** With the query, because it may say which channel it is, but without credentials. So there can be several. */
+    private final Map<String, List<Baseline>> byUrl = new HashMap<>();
+    private final Map<String, Baseline> byName = new HashMap<>();
+
+    /** @throws IOException when the file can't be read or isn't a JSON report of a list */
+    public static Streams read(Path file) throws IOException {
+      JsonNode root = new ObjectMapper().readTree(Files.readAllBytes(file));
+      JsonNode streams = root == null ? null : root.get("streams");
+      if (streams == null || !streams.isArray()) {
+        throw new IOException("not a JSON report of hls-analyzer with --streams");
+      }
+      Streams out = new Streams();
+      for (JsonNode s : streams) {
+        if (s.has("report")) {
+          Baseline known = Baseline.of(s.get("report"));
+          out.byUrl.computeIfAbsent(address(s.path("url").asText("")), k -> new ArrayList<>()).add(known);
+          out.byName.put(s.path("name").asText(""), known);
+        }
+      }
+      return out;
+    }
+
+    /** By its address, or by its name when the address has changed. Null when the stream is new in the list. */
+    public Baseline of(String url, String name) {
+      List<Baseline> known = byUrl.getOrDefault(address(url), List.of());
+      return known.size() == 1 ? known.get(0) : byName.get(name);
+    }
+
+    private static String address(String url) {
+      return Secrets.redact(USER_INFO.matcher(url).replaceFirst("$1"));
+    }
   }
 
   /** Same as the two-argument version when no local files are involved. */

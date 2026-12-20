@@ -61,6 +61,8 @@ The build copies `samples/stream`, `samples/fix`, `samples/compare` and `samples
 
 `/simulate` plays a stream on a slow connection with the module's `simulate()`. `src/playlists.js` asks for the sizes of the segments, `src/timeline.js` turns the result into shapes, and `src/simulate.js` draws them again with each movement of the hand. `src/play-example.js` is the example: a stream with one scene that its encoder didn't limit. The build draws it on the home page, too.
 
+`/command` puts a command or a CI job together. What goes into it is in `src/compose.js`, which knows nothing about the page: `tools/compose.test.mjs` checks that each option and each input of the action exists and that what somebody types stays one word.
+
 ## The player
 
 `src/player.js` shows what hls.js does, `src/recorder.js` keeps what it received and writes the HAR file. The files in `src/vendor` are hls.js as published on npm, unchanged. The build compares them with the checksums in `tools/build.mjs`. To update them:

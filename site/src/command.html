@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/command.css">
+<link rel="modulepreload" href="/compose.js">
+<script src="/command.js" type="module"></script>
+<title>Build your HLS check command · HLS AI Analyzer</title>
+<meta name="description" content="Choose what to check, and get the command or the CI job: for a terminal, GitHub Actions, GitLab CI or an AI assistant, with each option explained.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/command">
+<meta property="og:title" content="Build your HLS check command">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-command">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    {{tools}}
+    <h1>Build your command</h1>
+    <p class="lede">Say what you want to check and where. You get the command or the CI job to copy, and what each part of it does.</p>
+  </div>
+
+  <div class="b-grid">
+    <form class="b-form" id="form" data-version="{{version}}">
+      <fieldset>
+        <legend>Where does it run?</legend>
+        <div class="b-cards">
+          <label><input type="radio" name="where" value="terminal" checked><span>Terminal</span></label>
+          <label><input type="radio" name="where" value="github"><span>GitHub Actions</span></label>
+          <label><input type="radio" name="where" value="gitlab"><span>GitLab CI</span></label>
+          <label><input type="radio" name="where" value="assistant"><span>AI assistant</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>What do you want to check?</legend>
+        <div class="b-cards">
+          <label><input type="radio" name="what" value="one" checked><span>One stream</span></label>
+          <label><input type="radio" name="what" value="list"><span>Many streams</span></label>
+          <label><input type="radio" name="what" value="files"><span>Files in a folder</span></label>
+          <label><input type="radio" name="what" value="har"><span>A recording (HAR)</span></label>
+        </div>
+        <p class="b-why" id="why-list" hidden></p>
+        <label class="b-text"><span id="target-name">Its address</span><input type="text" name="target" id="target" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+      </fieldset>
+      <fieldset>
+        <legend>What else should it look at?</legend>
+        <ul class="b-list">
+          <li><label><input type="checkbox" name="apple"><span><b>Apple devices</b> <small>The rules for iPhone, iPad, Apple TV and Mac</small></span></label></li>
+          <li><label><input type="checkbox" name="content"><span><b>Picture and sound</b> <small>Black, frozen and silent parts, wrong qualities</small></span></label></li>
+          <li><label><input type="checkbox" name="slow"><span><b>Slow connections</b> <small>Where playback stops on 3G, 4G and in a train</small></span></label></li>
+          <li><label><input type="checkbox" name="live"><span><b>A live stream as it goes on</b> <small>Late updates and qualities that fall behind</small></span></label>
+            <label class="b-text" data-for="live" hidden><span>For how long</span><select name="minutes"><option value="1m">1 minute</option><option value="5m" selected>5 minutes</option></select></label></li>
+          <li><label><input type="checkbox" name="compare"><span><b>What is different from another stream</b> <small>Staging and production, or two CDNs</small></span></label>
+            <label class="b-text" data-for="compare" hidden><span>The other address</span><input type="text" name="other" placeholder="https://staging.example.com/master.m3u8" autocomplete="off" spellcheck="false" autocapitalize="off"></label></li>
+          <li><label><input type="checkbox" name="login"><span><b>A stream behind a login</b> <small>Sends a token, and only to its host</small></span></label></li>
+          <li><label><input type="checkbox" name="fix"><span><b>Corrected copies</b> <small>For mistakes with only one sensible correction</small></span></label></li>
+        </ul>
+      </fieldset>
+      <fieldset>
+        <legend>When does it fail?</legend>
+        <div class="b-cards b-three">
+          <label><input type="radio" name="fail" value="error" checked><span>On errors</span></label>
+          <label><input type="radio" name="fail" value="warning"><span>On warnings, too</span></label>
+          <label><input type="radio" name="fail" value="new"><span>On new errors</span></label>
+        </div>
+        <p class="b-why" id="why-fail" hidden></p>
+      </fieldset>
+      <fieldset>
+        <legend>Should a model explain the findings?</legend>
+        <label class="b-text b-only"><span class="sr">Model</span><select name="ai" id="ai">
+          <option value="">No, the checks are enough</option>
+          <option value="anthropic">Claude</option>
+          <option value="openai">OpenAI</option>
+          <option value="gemini">Gemini</option>
+          <option value="ollama">Ollama, on my computer</option>
+        </select></label>
+        <p class="b-why" id="why-ai" hidden></p>
+      </fieldset>
+    </form>
+
+    <div class="b-out">
+      <div id="files"></div>
+      <p class="sr" role="status" id="said"></p>
+      <dl class="b-parts" id="parts"></dl>
+      <p class="b-needs" id="needs"></p>
+    </div>
+  </div>
+
+  <p class="p-note b-note">This page sends nothing anywhere. Write tokens and keys into the secrets of your CI or into your terminal, not into this form. The <a href="https://github.com/serrss/hls-ai-analyzer#options">README</a> has the other options.</p>
+</main>
+{{foot}}
+</body>
+</html>

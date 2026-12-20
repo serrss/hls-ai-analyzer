@@ -1,13 +1,18 @@
 name: HLS AI Analyzer
-description: Check an HLS stream against RFC 8216, with an optional AI review of the findings.
+description: Check HLS streams against RFC 8216, with an optional AI review of the findings.
 branding:
   icon: film
   color: blue
 
 inputs:
   url:
-    description: Playlist URL (http, https) or a path in the workspace.
-    required: true
+    description: Playlist URL (http, https) or a path in the workspace. Either this or streams is required.
+    default: ''
+  streams:
+    description: >-
+      Check many streams in one run: a file in the workspace with one URL or path per line and a name behind it if you like,
+      or these lines themselves.
+    default: ''
   fail-on:
     description: Fail the step when a finding is at least this severe (error, warning or info).
     default: error
@@ -19,8 +24,8 @@ inputs:
     default: none
   args:
     description: >-
-      Extra command-line arguments, on one line or several, e.g. "--variants first --sample spread". They win over
-      the other inputs. The action itself sets -f, -o, --json and --sarif.
+      Extra command-line arguments, on one line or several, e.g. "--variants first --sample spread". Quotes keep
+      the spaces in one of them. They win over the other inputs. The action itself sets -f, -o, --json and --sarif.
     default: ''
   openai-api-key:
     description: Optional OpenAI API key for the AI review. Without any key, only the deterministic checks run.
@@ -95,6 +100,7 @@ runs:
       shell: bash
       env:
         INPUT_URL: ${{ inputs.url }}
+        INPUT_STREAMS: ${{ inputs.streams }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_SEGMENTS: ${{ inputs.segments }}
         INPUT_PROFILE: ${{ inputs.profile }}

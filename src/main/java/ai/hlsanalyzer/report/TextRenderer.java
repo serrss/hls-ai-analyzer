@@ -2,6 +2,7 @@ package ai.hlsanalyzer.report;
 
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.drm.Protection;
@@ -12,6 +13,7 @@ import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.Severity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -97,6 +99,71 @@ public final class TextRenderer implements ReportRenderer {
     }
     return out.toString();
   }
+
+  @Override
+  public String render(Overview o) {
+    StringBuilder out = new StringBuilder();
+    String nl = System.lineSeparator();
+    out.append(c(BOLD, "hls-analyzer " + o.version())).append("  ").append(o.headline()).append(nl).append(nl);
+    out.append(c(BOLD, "Streams")).append(nl);
+    int width = Math.min(MAX_NAME, o.streams().stream().mapToInt(s -> Sanitize.text(s.name()).length()).max().orElse(0));
+    for (Overview.Stream s : o.byUrgency()) {
+      String name = Sanitize.text(s.name());
+      out.append("  ").append(s.status() == null ? c(RED + BOLD, "GONE") : statusWord(String.format("%-4s", s.status()))).append("  ")
+          .append(c(BOLD, name)).append(" ".repeat(Math.max(0, width - name.length()) + 2)).append(c(DIM, Sanitize.text(brief(s)))).append(nl);
+    }
+    if (!o.checks().isEmpty()) {
+      out.append(nl).append(c(BOLD, "Findings in all streams")).append(nl);
+    }
+    for (Overview.Check k : o.checks()) {
+      out.append("  ").append(severity(k.severity())).append(' ').append(c(BOLD, k.code())).append("  ").append(Sanitize.text(where(k, o))).append(nl);
+      out.append(dimmed("e.g. " + Sanitize.text(k.message()), "           ")).append(nl);
+    }
+    var n = o.counts();
+    out.append(nl).append(c(BOLD, "Result: ")).append(statusWord(o.status().name())).append(" — ").append(n.errors()).append(" error(s), ")
+        .append(n.warnings()).append(" warning(s), ").append(n.info()).append(" info in ")
+        .append(String.format(Locale.ROOT, "%.1fs", o.durationMs() / 1000.0)).append(nl);
+    if (!o.notes().isEmpty()) {
+      out.append(nl);
+    }
+    o.notes().forEach(note -> out.append(dimmed("note: " + Sanitize.text(note), "")).append(nl));
+    return out.toString();
+  }
+
+  /** Longer names are rare and don't move the column for all the others. */
+  private static final int MAX_NAME = 44;
+
+  /** What is wrong with one stream, on one line. */
+  static String brief(Overview.Stream s) {
+    if (s.report() == null) {
+      return "not loaded: " + s.error();
+    }
+    List<Finding> findings = s.report().findings();
+    if (findings.isEmpty()) {
+      return "no problems found";
+    }
+    // Hints aren't worth a place here when there is something more serious.
+    Severity worst = findings.get(0).severity();
+    List<String> codes = findings.stream().filter(f -> worst == Severity.INFO || f.severity() != Severity.INFO).map(Finding::code).distinct().toList();
+    String more = codes.size() > MAX_CODES ? " and " + (codes.size() - MAX_CODES) + " more" : "";
+    return String.join(", ", codes.subList(0, Math.min(MAX_CODES, codes.size()))) + more;
+  }
+
+  private static final int MAX_CODES = 3;
+
+  /** "in 3 streams: News, Sports, Movies". */
+  static String where(Overview.Check k, Overview o) {
+    int all = o.totals().streams() - o.totals().notLoaded();
+    if (k.streams().size() == all && all > 1) {
+      return "in all " + all + " streams";
+    }
+    int shown = Math.min(MAX_STREAMS, k.streams().size());
+    return "in " + k.streams().size() + (k.streams().size() == 1 ? " stream: " : " streams: ") + String.join(", ",
+        k.streams().subList(0, shown).stream().map(n -> n.contains(",") ? '"' + n + '"' : n).toList())
+        + (shown < k.streams().size() ? " and " + (k.streams().size() - shown) + " more" : "");
+  }
+
+  private static final int MAX_STREAMS = 6;
 
   /** In JSON, every change is listed. */
   private static final int MAX_CHANGES = 8;
@@ -241,10 +308,10 @@ public final class TextRenderer implements ReportRenderer {
   }
 
   private String statusWord(String status) {
-    return switch (status) {
-      case "FAIL" -> c(RED + BOLD, "FAIL");
-      case "WARN" -> c(YELLOW + BOLD, "WARN");
-      case "OK" -> c(GREEN + BOLD, "OK");
+    return switch (status.strip()) {
+      case "FAIL" -> c(RED + BOLD, status);
+      case "WARN" -> c(YELLOW + BOLD, status);
+      case "OK" -> c(GREEN + BOLD, status);
       default -> status;
     };
   }

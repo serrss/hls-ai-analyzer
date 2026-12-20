@@ -81,6 +81,16 @@ jobs:
           url: src/test/resources/media/valid-master.m3u8
           fail-on: warning
 
+      - name: Analyze a list
+        id: list
+        uses: ./
+        continue-on-error: true
+        with:
+          streams: |
+            src/test/resources/media/valid-master.m3u8 Valid
+            site/samples/single/vod.m3u8 Broken
+          segments: '0'
+
       - name: Analyze a broken one
         id: broken
         uses: ./
@@ -93,11 +103,13 @@ jobs:
         env:
           VALID: ${{ steps.valid.outputs.status }}
           BROKEN: ${{ steps.broken.outputs.status }}
+          LIST: ${{ steps.list.outputs.report }}
           BROKEN_OUTCOME: ${{ steps.broken.outcome }}
           SARIF: ${{ steps.broken.outputs.sarif }}
         run: |
           test "$VALID" = OK
           test "$BROKEN" = FAIL
+          jq -e '.status == "FAIL" and .totals.ok == 1 and .totals.fail == 1' "$LIST"
           test "$BROKEN_OUTCOME" = failure
           jq -e '.runs[0].results | map(.ruleId) | index("EXTINF_EXCEEDS_TARGET")' "$SARIF"
 

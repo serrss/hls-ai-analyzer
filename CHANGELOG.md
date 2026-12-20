@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.17.0 (2026-12-20)
+
+### Added
+- **Check many streams**: `--streams channels.txt` checks a list of streams, four at a time, and writes one report in any format. The worst stream is at the top, and a problem that many streams have is one line with their names. One that can't be loaded doesn't stop the others. The list is a text file with a URL or path per line and a name behind it, an M3U list of channels, or stdin.
+- `--baseline`, `--fix`, `--watch`, `--content`, `--simulate` and `--profile` work with a list, too.
+- The GitHub Action has an input `streams` for a list, in the workflow itself or in a file.
+- Website: [Build a command](https://hls-ai-analyzer.com/command) asks what you want to check and where, and gives you the command for a terminal, the workflow for GitHub Actions, the job for GitLab CI or the setup for an AI assistant, with each option explained.
+
+### Changed
+- The exit code is 3 when a stream of a list can't be loaded and the others have no findings to fail on.
+- GitHub Action: quotes in `args` keep the spaces in one argument, as in `--compare "my folder/master.m3u8"`.
+
 ## 0.16.0 (2026-12-20)
 
 ### Added

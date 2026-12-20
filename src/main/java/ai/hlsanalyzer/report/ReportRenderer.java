@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.report;
 
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.validate.Severity;
 import java.nio.file.Path;
 
@@ -8,6 +9,9 @@ import java.nio.file.Path;
 public interface ReportRenderer {
 
   String render(AnalysisReport report);
+
+  /** The report of a list of streams. */
+  String render(Overview overview);
 
   /**
    * @param color      use terminal colors in the text format

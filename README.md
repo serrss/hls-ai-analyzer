@@ -88,7 +88,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.16.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.17.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -154,6 +154,34 @@ Compared with  https://example.com/master.m3u8
 - Headers from `-H` go to the second stream only when it is on the same host.
 
 [hls-ai-analyzer.com/compare](https://hls-ai-analyzer.com/compare) does the same in the browser, from addresses, files or pasted text.
+
+### Check many streams
+
+`--streams` takes a file with one URL or path per line, and a name behind it if you like. An M3U list of channels works, too.
+
+```sh
+java -jar hls-analyzer.jar --no-ai --streams channels.txt --html report.html
+```
+
+```
+hls-analyzer 0.17.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+
+Streams
+  GONE  Music   not loaded: HTTP 404
+  FAIL  News    EXTINF_EXCEEDS_TARGET, SEC_VARIANTS_PARTLY_ENCRYPTED, VARIANT_DURATION_MISMATCH and 3 more
+  FAIL  Sports  EXTINF_EXCEEDS_TARGET
+  OK    Film    no problems found
+
+Findings in all streams
+  ERROR    EXTINF_EXCEEDS_TARGET  in 2 streams: News, Sports
+           e.g. 1 segment(s) are longer than EXT-X-TARGETDURATION 6 once rounded (first: 8.342s at line 12, longest: 8.342s). …
+```
+
+- The worst stream is at the top, and a problem that many streams have is one line, so a wrong setting of the packager stands out.
+- The HTML and the Markdown report have the full report of each stream to open. JUnit has a test suite for each one, and SARIF has the findings of all.
+- Four streams are checked at a time; `--jobs` changes that. One that can't be loaded doesn't stop the others.
+- `--watch`, `--content`, `--simulate`, `--profile`, `--baseline` and `--fix` work for all streams of the list. `--fix DIR` makes a folder for each. `--compare` and the AI review are for one stream at a time.
+- `--streams -` reads the list from stdin. Paths in a file are relative to that file.
 
 ### Look at the picture
 
@@ -305,6 +333,7 @@ const { findings } = check([{ url, text }]);
 | `--junit FILE` | Also write JUnit XML, which GitLab, Jenkins, Azure DevOps and others show as test results. Findings at or above `--fail-on` are failed tests. |
 | `--ignore CODE` | Leave findings with this code out of the report, the AI review and the exit code. Repeatable and comma-separated; `SEC_*` ignores every code that starts with `SEC_`. The report notes what was ignored. |
 | `--fix DIR` | Write corrected copies of the playlists to this folder, where a mistake has only one sensible correction, [see above](#correct-what-is-obvious). |
+| `--streams FILE` | Check all streams of a list and write one report, [see above](#check-many-streams). `-` reads the list from stdin. |
 | `--compare URL` | Also list what is different from this stream, [see above](#compare-two-streams). |
 | `--content` | Also decode the checked segments and look at picture and sound, [see above](#look-at-the-picture). Needs `ffmpeg`. |
 | `--baseline FILE` | Report only what's new since an earlier JSON report, [see below](#only-new-findings). |
@@ -338,7 +367,7 @@ const { findings } = check([{ url, text }]);
 | `0` | No findings at or above `--fail-on`. |
 | `1` | Findings at or above `--fail-on`. |
 | `2` | Invalid usage or configuration. |
-| `3` | The playlist could not be fetched. |
+| `3` | The playlist, or one of `--streams`, could not be fetched. Findings in the others have priority: then it is `1`. |
 | `4` | Unexpected error. |
 
 ### In CI
@@ -346,7 +375,7 @@ const { findings } = check([{ url, text }]);
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.16.0
+- uses: serrss/hls-ai-analyzer@v0.17.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -359,6 +388,18 @@ As a GitHub Action (it installs FFmpeg if needed and writes the report to the jo
 - run: echo "HLS status ${{ steps.hls.outputs.status }}, report at ${{ steps.hls.outputs.report }}"
   if: always()
 ```
+
+To check many streams in one job, give the action a list in place of `url`, or the name of a file with one:
+
+```yaml
+- uses: serrss/hls-ai-analyzer@v0.17.0
+  with:
+    streams: |
+      https://example.com/news/master.m3u8    News
+      https://example.com/sports/master.m3u8  Sports
+```
+
+[Build your command](https://hls-ai-analyzer.com/command) puts a whole workflow together for GitHub or GitLab, with a schedule, a token and the report as an artifact.
 
 With a release tag, the action runs the released jar after checking its checksum and [build attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations). Pinned to a commit, it builds that commit from source.
 
@@ -407,7 +448,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.16.0
+- uses: serrss/hls-ai-analyzer@v0.17.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
