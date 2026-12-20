@@ -1,0 +1,54 @@
+{
+  "version": "0.9.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 1,
+    "warnings": 5,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "EXTINF_EXCEEDS_TARGET",
+      "message": "1 segment(s) are longer than EXT-X-TARGETDURATION 6 once rounded (first: 8.342s at line 12, longest: 8.342s). Each EXTINF, rounded to the nearest integer, must be <= the target duration.",
+      "file": "1080p.m3u8",
+      "line": 12,
+      "reference": "RFC 8216 §4.3.3.1"
+    },
+    {
+      "severity": "WARNING",
+      "code": "SEC_VARIANTS_PARTLY_ENCRYPTED",
+      "message": "2 of 3 variants are not encrypted while the others are, so the protection can be avoided by choosing another variant.",
+      "file": "master.m3u8"
+    },
+    {
+      "severity": "WARNING",
+      "code": "VARIANT_DURATION_MISMATCH",
+      "message": "Variant durations differ by 12.0s (60.0s to 72.0s); every variant must present the same content.",
+      "file": "master.m3u8",
+      "reference": "RFC 8216 §4.3.4.2"
+    },
+    {
+      "severity": "WARNING",
+      "code": "VARIANT_DISCONTINUITIES_DIFFER",
+      "message": "Variant playlists have different numbers of discontinuities [2, 1]; matching content in every variant must have matching discontinuity sequence numbers.",
+      "file": "master.m3u8",
+      "reference": "RFC 8216 §6.2.4"
+    },
+    {
+      "severity": "WARNING",
+      "code": "SEC_KEY_OVER_HTTP",
+      "message": "1 decryption key(s) are delivered over plain http. Anyone on the network path can read them and decrypt the stream.",
+      "file": "720p.m3u8",
+      "line": 6,
+      "reference": "RFC 8216 §10"
+    },
+    {
+      "severity": "WARNING",
+      "code": "RENDITION_DURATION_MISMATCH",
+      "message": "The subtitle playlist lasts 54.0s, but the video lasts 72.0s.",
+      "file": "subs.m3u8",
+      "reference": "RFC 8216 §6.2.4"
+    }
+  ]
+}

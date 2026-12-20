@@ -5,7 +5,7 @@ A static site. Its only dependency is [hls.js](https://github.com/video-dev/hls.
 - the checks and their count: [`docs/CHECKS.md`](../docs/CHECKS.md)
 - the version: `pom.xml`
 - the numbers from public test streams: [`evaluation/results`](../evaluation/README.md)
-- the playlists in the header and in the game: `samples/`, with what the analyzer really reports for them
+- the stream at the top of the home page (`samples/stream`), the example playlists (`samples/single`) and the game (`samples/game`), with what the analyzer really reports for them
 
 ```sh
 node site/tools/build.mjs                      # builds site/dist
@@ -21,11 +21,17 @@ After a change to the checks or the version, refresh the samples:
 mvn -q -DskipTests package && node site/tools/samples.mjs
 ```
 
-The demo on the home page and in the README is a real session of the program, recorded and drawn by a script. It needs ffmpeg and Chrome:
+The demo on the home page and in the README is a real session of the program, recorded and drawn by a script. It shows the version, so record it again for each release. It needs ffmpeg and Chrome:
 
 ```sh
 node site/tools/demo.mjs
 ```
+
+## The design
+
+The page is drawn like the thing it checks: playlists are lanes, segments are blocks, and red is kept for things that are wrong. `tools/build.mjs` draws the lanes, the blocks and the findings from the samples; `src/style.css` holds the colors, the type and the spacing for all pages.
+
+The fonts are [Archivo](https://github.com/Omnibus-Type/Archivo) and [Martian Mono](https://github.com/evilmartians/mono), both under the SIL Open Font License (see `src/fonts`). They are the Latin files of `@fontsource-variable/archivo` and `@fontsource-variable/martian-mono` 5.3.1, unchanged.
 
 ## The player
 
