@@ -3,6 +3,7 @@ package ai.hlsanalyzer.analysis;
 import ai.hlsanalyzer.analysis.StreamRules.Target;
 import ai.hlsanalyzer.drm.DrmRules;
 import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.play.Ladder;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.security.SecurityValidator;
@@ -17,6 +18,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Checks a stream by the text of its playlists alone: no network, no files, no threads. The caller loads the playlists.
@@ -37,6 +39,24 @@ public final class TextAnalysis {
     public Document(URI uri, String text) {
       this(uri, uri, text, null);
     }
+  }
+
+  /**
+   * The qualities of a stream with the size of each segment.
+   *
+   * @param all   the playlist to play first, then those it lists
+   * @param sizes bytes of a segment, or null when unknown
+   */
+  public static Ladder ladder(List<Document> all, Function<URI, Long> sizes) {
+    Document top = all.get(0);
+    Playlist first = PlaylistParser.parse(top.text() == null ? "" : top.text(), top.uri());
+    Map<URI, Playlist> media = new HashMap<>();
+    for (Document d : all.subList(1, all.size())) {
+      if (d.text() != null && d.requested() != null) {
+        media.putIfAbsent(d.requested(), PlaylistParser.parse(d.text(), d.uri(), first.variables()));
+      }
+    }
+    return Ladder.of(first, media::get, sizes);
   }
 
   /** A playlist that a master playlist lists. */

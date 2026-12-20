@@ -10,6 +10,12 @@ import ai.hlsanalyzer.analysis.TextAnalysis.Link;
 import ai.hlsanalyzer.drm.DrmData;
 import ai.hlsanalyzer.drm.DrmInspector;
 import ai.hlsanalyzer.drm.Protection;
+import ai.hlsanalyzer.play.Ladder;
+import ai.hlsanalyzer.play.Network;
+import ai.hlsanalyzer.play.PlayRules;
+import ai.hlsanalyzer.play.Playback;
+import ai.hlsanalyzer.play.Player;
+import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Fixer;
@@ -17,6 +23,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import org.teavm.jso.JSBody;
@@ -32,7 +39,7 @@ import org.teavm.jso.typedarrays.Int8Array;
  */
 public final class HlsChecker {
 
-  static final String VERSION = "0.15.0";
+  static final String VERSION = "0.16.0";
   /** For a playlist that was pasted, so nobody knows where it is from. */
   private static final String NO_URL = "file:///playlist.m3u8";
 
@@ -179,6 +186,82 @@ public final class HlsChecker {
 
   @JSBody(params = "load", script = "return { load: load };")
   private static native JSObject watcher(Load load);
+
+  /**
+   * {@code simulate([top, ...others], sizes)}: the qualities of a stream, the segments whose size isn't known yet, and a function that
+   * plays the stream on a connection. {@code sizes} has bytes by address.
+   */
+  @JSExport
+  public static JSObject simulate(JSArrayReader<JSObject> playlists, JSObject sizes) {
+    List<Document> all = documents(playlists, "simulate() needs a list");
+    Ladder ladder = TextAnalysis.ladder(all, u -> {
+      String size = property(sizes, u.toString());
+      return size == null || !(Double.parseDouble(size) > 0) ? null : (Long) Math.round(Double.parseDouble(size));
+    });
+    Simulation s = Simulation.of(ladder, List.of(), all.get(0).uri().toString());
+    Json json = new Json().open('{').name("qualities").open('[');
+    s.qualities().forEach(q -> json.open('{').put("name", q.name()).put("kbps", q.kbps()).put("averageKbps", q.averageKbps()).close('}'));
+    json.close(']').put("first", s.first()).put("seconds", s.seconds()).name("unknown")
+        .strings(ladder.unknown().stream().map(u -> u.resolvedUri().toString()).distinct().toList()).name("notes").strings(s.notes());
+    return player(parse(json.close('}').toString()), network -> parse(play(ladder, network, all.get(0).uri().toString())));
+  }
+
+  /** {@code connections()}: those that {@code --simulate} knows by name, or {@code connections("train,5mbps*30s+0*10s")}: what these are. */
+  @JSExport
+  public static JSObject connections(JSObject text) {
+    Json json = new Json().open('[');
+    for (Network n : missing(text) ? Network.known() : Arrays.stream(string(text).split(",")).map(Network::parse).toList()) {
+      json.open('{').put("name", n.name()).put("latency", n.latency()).name("spans").open('[');
+      n.spans().forEach(x -> json.open('{').put("seconds", x.seconds()).put("kbps", x.kbps()).close('}'));
+      json.close(']').close('}');
+    }
+    return parse(json.close(']').toString());
+  }
+
+  @JSFunctor
+  private interface Play extends JSObject {
+    JSObject on(JSObject network);
+  }
+
+  @JSBody(params = {"stream", "play"}, script = "stream.play = play; return stream;")
+  private static native JSObject player(JSObject stream, Play play);
+
+  private static String play(Ladder ladder, JSObject network, String source) {
+    Json json = new Json().open('{');
+    if (ladder.qualities().isEmpty()) {
+      throw new IllegalArgumentException("There is nothing to play: no playlist with segments and a BANDWIDTH");
+    }
+    Network n = network(network);
+    Playback p = Player.play(ladder, n);
+    json.put("network", p.network()).put("startup", p.startup()).name("stalls").open('[');
+    p.stalls().forEach(x -> json.open('{').put("at", x.at()).put("seconds", x.seconds()).close('}'));
+    json.close(']').put("stalled", p.stalled()).put("seconds", p.seconds()).put("kbps", p.kbps()).put("switches", p.switches())
+        .name("watched").open('[');
+    p.watched().forEach(w -> json.open('{').put("quality", w.quality()).put("seconds", w.seconds()).close('}'));
+    json.close(']').put("wastedKb", p.wastedKb()).name("loads").open('[');
+    p.loads().forEach(l -> json.open('{').put("quality", l.quality()).put("from", l.from()).put("to", l.to()).put("at", l.at())
+        .put("seconds", l.seconds()).put("bytes", l.bytes()).put("abandoned", l.abandoned()).close('}'));
+    json.close(']').put("finished", p.finished()).name("findings").open('[');
+    PlayRules.check(ladder, n, p, source).forEach(f -> finding(json, f));
+    return json.close(']').close('}').toString();
+  }
+
+  /** A name or a speed as for {@code --simulate}, or {@code {latency, spans: [{seconds, kbps}]}}. */
+  private static Network network(JSObject o) {
+    String spans = property(o, "spans") == null ? null : spans(o);
+    if (spans == null) {
+      return Network.parse(missing(o) ? "" : string(o));
+    }
+    List<Network.Span> all = new ArrayList<>();
+    for (String s : spans.isEmpty() ? new String[0] : spans.split(";")) {
+      String[] pair = s.split(",", 2);
+      all.add(new Network.Span(Double.parseDouble(pair[0]), Double.parseDouble(pair[1])));
+    }
+    return new Network(get(o, "name", "own"), all, Double.parseDouble(get(o, "latency", "0.05")));
+  }
+
+  @JSBody(params = "o", script = "return Array.prototype.map.call(o.spans, function(s) { return Number(s.seconds) + ',' + Number(s.kbps); }).join(';');")
+  private static native String spans(JSObject o);
 
   static void data(Json json, DrmData d) {
     json.open('{').put("system", d.system()).put("systemId", d.systemId()).put("format", d.format()).name("keyIds").strings(d.keyIds())

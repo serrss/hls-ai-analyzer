@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/player.css">
+<link rel="stylesheet" href="/check.css">
+<link rel="stylesheet" href="/compare.css">
+<link rel="stylesheet" href="/simulate.css">
+<link rel="modulepreload" href="/hls-checker.js">
+<script src="/simulate.js" type="module"></script>
+<title>Simulate HLS playback on a slow connection · HLS AI Analyzer</title>
+<meta name="description" content="See how an HLS stream plays on 3G, 4G, Wi-Fi, in a train or on a connection you draw: when the first picture comes, which quality is on screen, and where playback stops. Runs in your browser.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/simulate">
+<meta property="og:title" content="Simulate HLS playback">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-check page-simulate">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    {{tools}}
+    <h1>Simulate playback</h1>
+    <p class="lede">On your own connection, every stream plays well. This page plays it on a slow one, in a train or on one you draw, with the real size of each segment, and shows when the first picture comes and where playback stops.</p>
+  </div>
+
+  <form class="p-form" id="form">
+    <label class="search"><span class="sr">Address of the stream</span><input type="text" inputmode="url" id="url" placeholder="https://example.com/master.m3u8" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <button class="btn primary" type="submit" id="go">Simulate</button>
+  </form>
+  <div class="p-samples"><span>No stream at hand?</span>
+    <button type="button" data-url="/example/play/master.m3u8">One that stops</button>
+    <button type="button" data-url="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8">A public test stream</button>
+  </div>
+
+  <p class="c-say" id="say" role="status"></p>
+
+  <section id="result" aria-labelledby="verdict" hidden>
+    <div class="c-head">
+      <div><h2 id="verdict" tabindex="-1" aria-live="polite"></h2><p id="scope"></p></div>
+      <p><button class="btn" type="button" id="link">Copy link</button></p>
+    </div>
+    <div class="s-nets" id="nets" role="group" aria-label="Connection"></div>
+    <div class="window s-window">
+      <p class="bar"><span id="which"></span><span>Drag <span class="wide">the top graph </span>to draw your own<span class="wide"> connection</span></span></p>
+      <div class="s-chart">
+        <div class="s-names">
+          <p class="s-speed">Connection</p>
+          <ul id="names"></ul>
+          <p class="s-buffer">Buffer</p>
+        </div>
+        <div class="s-plot" id="plot">
+          <svg id="svg" aria-hidden="true"></svg>
+          <div class="s-pad" id="pad" tabindex="0" role="slider" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="50000"></div>
+          <p class="s-tip" id="tip" aria-hidden="true" hidden></p>
+        </div>
+        <p class="s-axis" id="axis" aria-hidden="true"></p>
+      </div>
+      <ul class="s-key"><li class="load">Loading a segment</li><li class="gone">Given up, too slow</li><li class="stall">Playback has stopped</li></ul>
+    </div>
+    <dl class="window p-facts s-facts">
+      <div><dt>First picture</dt><dd id="f-start"></dd></div>
+      <div><dt>Stops</dt><dd id="f-stalls"></dd></div>
+      <div><dt>Average quality</dt><dd id="f-rate"></dd></div>
+      <div><dt>Changes of quality</dt><dd id="f-changes"></dd></div>
+    </dl>
+    <div class="window m-checks">
+      <p class="bar"><span>What to change in the stream</span><span class="wide">From the steady connections</span></p>
+      <ul id="found"></ul>
+    </div>
+    <ul class="c-notes" id="notes"></ul>
+  </section>
+
+  <section class="p-save" aria-labelledby="h-more">
+    <div>
+      <h2 id="h-more">The same in a terminal</h2>
+      <p>The command line plays the stream on as many connections as you list and draws each one in its HTML report. Its result is the same each time, so a CI job can tell when a new encoding starts to stall.</p>
+      <p class="p-cta"><a class="btn" href="/#start">Get the command line</a></p>
+    </div>
+    <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai --simulate 3g,4g,train https://example.com/master.m3u8</code></pre></div>
+    <p class="p-note">This is a model of a player, not a recording. It starts with the first variant, keeps 30 seconds in the buffer and picks the highest quality that fits. Real players decide in their own ways, so take the numbers as an estimate. Your browser loads the playlists directly from their server and asks for the size of each segment in the first three minutes, without loading it. The server has to allow other websites to read its answers (CORS).</p>
+  </section>
+</main>
+{{foot}}
+</body>
+</html>

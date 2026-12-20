@@ -29,6 +29,8 @@ for (const f of findings) console.log(f.severity, f.code, f.source, f.line ?? ""
 - `compare(before, after, options)` says what is different between two streams, like `--compare`. Both lists are like those of `check()`, with the master playlist first. The result has `differences`, `mistakes` (checks that found something more often in one of them) and `notes`. [hls-ai-analyzer.com/compare](https://hls-ai-analyzer.com/compare) runs on it.
 - `drm(text, file)` says what is in DRM data and whether it fits together. The text is a playlist, some of its key tags, or a pssh box or PlayReady Object in Base64. The file, an `Int8Array`, is an init segment of fMP4 or an MPEG-TS segment, and either can be missing. The result has `keys`, `drm`, `tracks`, `findings` and, when something can't be read, `problem`. [hls-ai-analyzer.com/drm](https://hls-ai-analyzer.com/drm) runs on it.
 - `watch()` follows a live stream, like `--watch`. It returns an object with one function, `load(playlist, now)`: give it each answer of each media playlist, with the time in milliseconds when it arrived. The result has the new `segments`, the `findings` that are new with this answer, and in `wait` the milliseconds until the playlist should be loaded again. See below.
+- `simulate(playlists, sizes)` plays a stream on slow connections, like `--simulate`. The list is like that of `check()`. `sizes` has the bytes of segments by address. Call it without sizes first, then `unknown` lists the segments to ask the server about. The result has the `qualities` and a function `play(connection)`, which takes the same text as `--simulate` and returns when playback starts and stops. [hls-ai-analyzer.com/simulate](https://hls-ai-analyzer.com/simulate) runs on it.
+- `connections(text)` says what these texts mean: `{ name, latency, spans }` for each. Without a text, it lists those with a name.
 - `options.profile` is `"none"` or `"apple"`. `options.now` (milliseconds since 1970) replaces the current time, for checks that compare with it.
 - `version()` is the version of the analyzer.
 
@@ -48,6 +50,19 @@ async function follow(url, name) {
 ```
 
 [hls-ai-analyzer.com/live](https://hls-ai-analyzer.com/live) runs on it.
+
+### On a slow connection
+
+```js
+import { simulate } from "./hls-checker.js";
+
+const sizes = {};
+for (const url of simulate([master, ...media], {}).unknown)
+  sizes[url] = Number((await fetch(url, { method: "HEAD" })).headers.get("content-length"));
+
+const stream = simulate([master, ...media], sizes);
+const { startup, stalls, kbps } = stream.play("5mbps*30s+0*10s");
+```
 
 ## Build it
 

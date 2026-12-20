@@ -43,6 +43,11 @@ public interface Fetcher {
     return null;
   }
 
+  /** How many bytes {@code uri} has, without loading it, or null when the server doesn't say. */
+  default Long size(URI uri) throws FetchException {
+    return null;
+  }
+
   /** The time to compare expiry dates with. */
   default Instant now() {
     return Instant.now();
