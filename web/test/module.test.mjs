@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const { check, drm, fix, links } = await import(new URL("../target/hls-checker.js", import.meta.url));
+const { check, compare, drm, fix, links } = await import(new URL("../target/hls-checker.js", import.meta.url));
 const MASTER = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",URI="audio/en.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="a"\nlow.m3u8?token=1\n';
 const MEDIA = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:9,\na.ts\n#EXT-X-ENDLIST\n";
 const codes = (report) => report.findings.map((f) => f.code);
@@ -45,6 +45,38 @@ test("drm() says what the keys name and whether they fit the media", () => {
   for (const nothing of [["", null], [], [undefined, undefined], [null]]) assert.deepEqual(drm(...nothing), { keys: [], drm: [], tracks: [], findings: [] });
 });
 
+test("compare() says what is different in the second stream", () => {
+  const stream = (host, top, ...media) => [{ url: `https://${host}.example.com/m.m3u8?token=1`, text: top }, ...media.map(([f, text]) => ({ url: `https://${host}.example.com/${f}`, text }))];
+  const LOW = "low.m3u8?token=1", AUDIO = "audio/en.m3u8", VOD = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n";
+  const before = stream("a", MASTER, [LOW, VOD], [AUDIO, VOD]);
+  assert.deepEqual(compare(before, stream("b", MASTER, [LOW, VOD], [AUDIO, VOD])), { reference: "https://a.example.com/m.m3u8?token=1", playlists: 2, differences: [], mistakes: [], notes: [] });
+
+  const after = stream("b", MASTER.replace("English", "Français").replace("800000", "1600000") + "#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720\nhigh.m3u8\n", [LOW, MEDIA]);
+  const found = compare(before, after);
+  assert.deepEqual([found.playlists, found.notes], [1, ["1 of 2 media playlists were not loaded from both, so their segments are not compared."]]);
+  assert.deepEqual(found.differences, [
+    { change: "ADDED", area: "quality", where: ["1280x720"], everywhere: false },
+    { change: "CHANGED", area: "quality", where: ["1.6 Mbps"], everywhere: false, what: "Bandwidth", before: "800 kbps", after: "1.6 Mbps" },
+    { change: "CHANGED", area: "audio", where: ["Français"], everywhere: false, what: "Name", before: "English", after: "Français" },
+    { change: "CHANGED", area: "quality", where: ["1.6 Mbps"], everywhere: false, what: "Segment duration", before: "6 s", after: "9 s" },
+    { change: "CHANGED", area: "quality", where: ["1.6 Mbps"], everywhere: false, what: "Length", before: "6 s", after: "9 s" },
+  ]);
+  const long = found.mistakes.find((m) => m.code === "EXTINF_EXCEEDS_TARGET");
+  assert.deepEqual([long.severity, long.before, long.after, typeof long.message], ["ERROR", 0, 1, "string"]);
+});
+
+test("compare() without an address, with something else, and with the options of check()", () => {
+  assert.deepEqual(compare([{ text: MEDIA }], [{ text: MEDIA }]).differences, []);
+  assert.equal(compare([{ text: MEDIA }], [{ text: MASTER }]).differences[0].what, "Playlist");
+  assert.deepEqual(compare([{ text: "<html>" }], [{ text: MEDIA }]).notes, ["What it was compared with isn't an HLS playlist: its first line is not #EXTM3U."]);
+  assert.deepEqual(compare([{ url: "https://example.com/a", problem: "HTTP 404" }], [{ text: MEDIA }]).differences, []);
+  const apple = (profile) => compare([{ text: MEDIA }], [{ text: MASTER }], { profile }).mistakes.filter((m) => m.code.startsWith("APPLE_")).length;
+  assert.equal(apple("none"), 0);
+  assert.ok(apple("apple") > 0);
+  const from = [{ url: "https://example.com/m.m3u8", finalUrl: "https://cdn.example.com/x/m.m3u8", text: MASTER }, { url: "https://cdn.example.com/x/low.m3u8?token=1", text: MEDIA }];
+  assert.deepEqual([compare(from, from).reference, compare(from, from).playlists], ["https://example.com/m.m3u8", 1]);
+});
+
 test("a playlist without an address", () => assert.ok(codes(check([{ text: MEDIA }])).includes("EXTINF_EXCEEDS_TARGET")));
 
 test("a playlist that the server didn't send", () => {
@@ -64,4 +96,8 @@ test("wrong arguments", () => {
   assert.throws(() => check([]), /at least one playlist/);
   assert.throws(() => check([{ text: MEDIA }], { profile: "android" }), /Unknown profile android/);
   assert.throws(() => check([{ url: "no t", text: MEDIA }]), /Not a valid URL/);
+  const one = [{ text: MEDIA }];
+  for (const lists of [[], [one], [[], one], [one, []], [null, one], [one, undefined]]) assert.throws(() => compare(...lists), /compare\(\) needs two lists with at least one playlist/);
+  assert.throws(() => compare(one, one, { profile: "android" }), /Unknown profile android/);
+  assert.throws(() => compare(one, [{ url: "no t", text: MEDIA }]), /Not a valid URL/);
 });

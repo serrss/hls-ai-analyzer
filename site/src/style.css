@@ -363,6 +363,31 @@ table { width: 100%; border-collapse: collapse; }
 .lost .cta { margin-top: 30px; }
 
 /* ---------- Smaller screens ---------- */
+/* The pages that do something link to each other */
+.kit { display: flex; gap: 6px 26px; margin-bottom: clamp(28px, 3vw, 40px); overflow-x: auto; scrollbar-width: none; }
+.kit a { flex: none; padding: 6px 0 7px; border-bottom: 2px solid transparent; color: var(--faint); font-size: 15px; font-weight: 500; text-decoration: none; transition: color .15s; }
+.kit a:hover { color: var(--text); }
+.kit a[aria-current] { border-color: var(--text); color: var(--text); }
+@media (max-width: 640px) { .kit { flex-wrap: wrap; gap: 2px 22px; margin-bottom: 26px; } .kit a { padding: 9px 0 8px; } }
+
+/* Two streams next to each other, on the home page and on /compare */
+.diff { width: 100%; border-collapse: collapse; text-align: left; font-size: 15px; line-height: 1.55; }
+.diff thead th { padding: 13px 20px; color: var(--faint); font-size: 14px; font-weight: 400; }
+.diff tbody th, .diff td { padding: 13px 20px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+.diff tbody th { width: 25%; font-weight: 500; overflow-wrap: anywhere; }
+.diff td { color: var(--muted); }
+.diff td:nth-last-child(-n+2) { width: 19%; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.diff td:last-child { color: var(--text); }
+.diff .note { display: block; max-width: 36em; color: var(--faint); font-size: 14px; }
+.same { margin-top: 18px; color: var(--faint); font-size: 14.5px; } .same a { color: var(--muted); }
+@media (max-width: 640px) {
+  .diff thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .diff tbody, .diff tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .diff tbody { display: block; }
+  .diff tbody th { grid-column: 1 / -1; width: auto; padding: 15px 18px 0; }
+  .diff td, .diff td:nth-last-child(-n+2) { width: auto; padding: 0 18px 14px; border-top: 0; } .diff td:first-of-type { grid-column: 1 / -1; padding: 9px 18px 6px; color: var(--text); }
+  .diff td[data-side]::before { content: attr(data-side); display: block; color: var(--faint); font-size: 13px; }
+}
+
 @media (max-width: 1080px) {
   .hero .wrap, .title, .split, .tried, .models { grid-template-columns: minmax(0, 1fr); }
   .hero h1 { max-width: 12em; } .pitch { max-width: 40em; } .split .title { position: static; }

@@ -8,6 +8,8 @@ import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Analyzer;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.analysis.StreamComparison.Difference;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.testutil.MapFetcher;
@@ -21,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -124,6 +127,45 @@ class ReviewPromptTest {
     String line = "#" + "x".repeat(1998 - secret.indexOf("CANARY")) + " " + secret;
     String content = promptFor("#EXTM3U\n#EXT-X-TARGETDURATION:6\n" + line + "\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n");
     assertFalse(content.contains("canary"), "the start of the password is in the prompt");
+  }
+
+  // ---------------------------------------------------------------- the comparison with another stream
+
+  private static JsonNode comparison(String reference, int differences) throws Exception {
+    List<Difference> all = IntStream.range(0, differences).mapToObj(i -> new Difference(StreamComparison.Change.CHANGED, "quality",
+        List.of(i + "p"), false, "Codecs", "a " + reference, "b " + reference, null)).toList();
+    AnalysisReport r = report(Reports.URL, List.of(), List.of(), Map.of()).withComparison(new StreamComparison.Result(reference, 7, all,
+        List.of(new StreamComparison.Mistake(Severity.ERROR, "X", 0, 2, "See " + reference)), List.of("note " + reference)));
+    String content = ReviewPrompt.userContent(r);
+    assertFalse(content.contains("canary"), content);
+    assertEquals(differences, r.comparison().differences().size(), "the report itself is not changed");
+    return JSON.readTree(content).path("comparison");
+  }
+
+  @Test
+  void theComparisonWithoutCredentials() throws Exception {
+    JsonNode c = comparison("https://user:canary1@example.com/a.m3u8?token=canary2", 1);
+    String clean = "https://REDACTED@example.com/a.m3u8?token=REDACTED";
+    assertEquals(JSON.readTree("{\"reference\":\"" + clean + "\",\"playlists\":7,\"differences\":[{\"change\":\"CHANGED\",\"area\":\"quality\","
+        + "\"where\":[\"0p\"],\"everywhere\":false,\"what\":\"Codecs\",\"before\":\"a " + clean + "\",\"after\":\"b " + clean + "\"}],"
+        + "\"mistakes\":[{\"severity\":\"ERROR\",\"code\":\"X\",\"before\":0,\"after\":2,\"message\":\"See " + clean + "\"}],"
+        + "\"notes\":[\"note " + clean + "\"]}"), c);
+  }
+
+  @Test
+  void eightyDifferencesAreEnough() throws Exception {
+    JsonNode c = comparison("https://example.com/a.m3u8", 80);
+    assertEquals(80, c.path("differences").size());
+    assertTrue(c.path("differencesOmitted").isMissingNode(), c.toString());
+    c = comparison("https://example.com/a.m3u8", 300);
+    assertEquals(80, c.path("differences").size());
+    assertEquals("79p", c.at("/differences/79/where/0").asText(), "the first ones matter most");
+    assertEquals(220, c.path("differencesOmitted").asInt());
+  }
+
+  @Test
+  void withoutAComparisonThereIsNoField() throws Exception {
+    assertFalse(JSON.readTree(ReviewPrompt.userContent(Reports.report())).has("comparison"));
   }
 
   @Test

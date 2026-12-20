@@ -1,0 +1,31 @@
+/* The page that compares two streams. Forms come from player.css and check.css, the table (.diff) from style.css. */
+.m-in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.m-in .window { display: flex; flex-direction: column; min-width: 0; }
+.m-in .bar { padding: 0 8px 0 20px; }
+.m-in .bar label { color: var(--text); font-weight: 500; }
+.m-in textarea { display: block; width: 100%; height: 132px; padding: 16px 20px; border: 0; background: none; color: var(--text); font: 400 13px/1.85 var(--mono); font-stretch: 87.5%; overflow-wrap: anywhere; resize: vertical; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+.m-in textarea::placeholder { color: #85858f; opacity: 1; }
+.m-in textarea:focus-visible { outline: 1px solid #5a5a64; outline-offset: -1px; }
+.m-files { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; min-height: 132px; padding: 16px 8px 16px 20px; }
+.m-files[hidden] { display: none; }
+.m-files p { min-width: 0; font: 400 13px/1.85 var(--mono); font-stretch: 87.5%; overflow-wrap: anywhere; }
+.page-compare .m-go { margin: 16px 0 28px; }
+.m-go .btn { margin-right: 14px; }
+.p-samples .btn.primary { min-height: 46px; padding: 0 22px; border-color: transparent; background: var(--text); color: var(--ground); font-size: 16px; }
+.p-samples .btn.primary:hover { color: var(--ground); }
+.m-checks { margin-top: 16px; }
+.m-checks li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 24px; padding: 15px 20px 16px; }
+.m-checks li + li { border-top: 1px solid var(--line); }
+.m-checks b { font: 600 13px/1.6 var(--mono); font-stretch: 87.5%; color: var(--sev-text, var(--sev)); overflow-wrap: anywhere; }
+.m-checks b a { color: inherit; text-decoration: none; } .m-checks b a:hover { text-decoration: underline; }
+.m-checks li p { grid-column: 1; max-width: 60em; color: var(--muted); font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
+.m-checks span { color: var(--text); font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.m-checks .bar span { color: inherit; font-size: inherit; }
+
+@media (max-width: 720px) {
+  .m-in { grid-template-columns: minmax(0, 1fr); gap: 12px; } .m-in textarea { height: 108px; font-size: 16px; line-height: 1.6; } .m-files { min-height: 0; }
+  .m-go .btn { flex-basis: 100%; margin: 0 0 6px; justify-content: center; }
+  .m-checks li { grid-template-columns: minmax(0, 1fr); } .m-checks span { order: 1; }
+}
+.page-compare .c-say { white-space: pre-line; }
+.m-in .target { box-shadow: 0 0 0 2px var(--text); }

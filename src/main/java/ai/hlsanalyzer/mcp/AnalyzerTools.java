@@ -4,6 +4,7 @@ import ai.hlsanalyzer.Version;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Analyzer;
+import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.HttpFetcher;
@@ -16,6 +17,7 @@ import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.CheckCatalog;
+import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.LiveWatcher;
 import ai.hlsanalyzer.watch.RecordedStream;
@@ -31,6 +33,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -76,6 +81,8 @@ public final class AnalyzerTools implements McpServer.Tools {
         + "60 is enough for most problems.").put("minimum", 0).put("maximum", MAX_WATCH_SECONDS);
     property(p, "profile", "string", "apple: also check Apple's HLS authoring specification, for streams that should play well on "
         + "iPhone, iPad, Apple TV and Mac. Default none.").putArray("enum").add("none").add("apple");
+    property(p, "compare_with", "string", "URL or path of another playlist: the same stream in production, before a change, or from "
+        + "another CDN. The report then also lists what differs.");
     property(p, "stream", "string", "Only for a .har recording with several streams: a part of the URL of the one to check.");
     property(tool(out, "explain_check", "Explain a check", "Describes one check by its code: what it means, how severe it is "
         + "and which section of the specification it comes from.", false, "code"), "code", "string",
@@ -129,17 +136,12 @@ public final class AnalyzerTools implements McpServer.Tools {
     if (profile != null && !profile.equals("none") && !profile.equals("apple")) {
       throw new ToolException("\"profile\" must be none or apple.");
     }
-    URI uri;
-    try {
-      uri = Uris.ofInput(input, workingDir);
-    } catch (IllegalArgumentException e) {
-      throw new ToolException("\"url\" is neither a URL nor a path.");
+    URI uri = address("url", input);
+    String compareWith = text(arguments, "compare_with", false);
+    URI reference = compareWith == null ? null : address("compare_with", compareWith);
+    if (reference != null && RecordedStream.isRecording(reference)) {
+      throw new ToolException("\"compare_with\" must be a playlist, not a recording.");
     }
-    String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
-    if (!List.of("http", "https", "file").contains(scheme)) {
-      throw new ToolException("\"url\" must be an http(s) URL or a local path.");
-    }
-    refuseMetadataServices(uri);
     boolean har = RecordedStream.isRecording(uri);
     if (har ? watch > 0 : stream != null) {
       throw new ToolException(har ? "\"watch_seconds\" doesn't go with a recording. Its reloads are always checked."
@@ -149,16 +151,30 @@ public final class AnalyzerTools implements McpServer.Tools {
     try {
       RecordedStream recorded = har ? RecordedStream.open(uri, stream) : null;
       URI target = har ? recorded.uri() : uri;
+      AnalysisOptions options = new AnalysisOptions(AnalysisOptions.VariantMode.ALL, segments, AnalysisOptions.DEFAULT_JOBS,
+          AnalysisOptions.DEFAULT_INTERSTITIALS, "apple".equals(profile) ? AnalysisOptions.Profile.APPLE : AnalysisOptions.Profile.NONE);
       Fetcher fetcher = har ? recorded.recording() : new HttpFetcher(timeout, "hls-analyzer/" + Version.get(),
-          scheme.equals("file"), NetworkPolicy.forInput(uri).withoutMetadataServices());
+          local(uri), NetworkPolicy.forInput(uri).withoutMetadataServices());
       Ffprobe probe = new Ffprobe(ffprobe, Duration.ofSeconds(Math.max(30, timeout.toSeconds())));
-      Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, segments > 0 && probe.available() ? probe : null),
-          new AnalysisOptions(AnalysisOptions.VariantMode.ALL, segments, AnalysisOptions.DEFAULT_JOBS,
-              AnalysisOptions.DEFAULT_INTERSTITIALS, "apple".equals(profile) ? AnalysisOptions.Profile.APPLE
-              : AnalysisOptions.Profile.NONE), redacted);
-      AnalysisReport report = analyzer.analyze(target);
-      if (report.findings().stream().anyMatch(f -> f.code().equals("MISSING_EXTM3U") && report.url().equals(f.source()))) {
-        throw new ToolException("This is not an HLS playlist: its first line is not #EXTM3U.");
+      Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, segments > 0 && probe.available() ? probe : null), options,
+          redacted);
+      Analyzer other = null;
+      FutureTask<AnalysisReport> both = null;
+      if (reference != null) {
+        Fetcher second = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), local(reference),
+            NetworkPolicy.forInput(reference).withoutMetadataServices());
+        Analyzer a = new Analyzer(second, new SegmentChecker(second, segments > 0 && probe.available() ? probe : null), options,
+            redacted);
+        both = new FutureTask<>(() -> a.analyze(reference));
+        other = a;
+        Thread thread = new Thread(both, "compare"); // at the same time, because a live stream goes on
+        thread.setDaemon(true);
+        thread.start();
+      }
+      AnalysisReport report = playlist(analyzer.analyze(target));
+      if (reference != null) {
+        List<Finding> known = reference(both).findings(); // waits for it, so this comes before its documents
+        report = report.withComparison(StreamComparison.compare(other.documents(), known, analyzer.documents(), report.findings()));
       }
       AnalysisReport full = har ? recorded.check(report) : watch > 0
           ? new LiveWatcher(fetcher, redacted).watch(report, Duration.ofSeconds(watch)) : report;
@@ -170,6 +186,49 @@ public final class AnalyzerTools implements McpServer.Tools {
       throw new ToolException("Could not read the recording: " + (e instanceof java.nio.file.FileSystemException ? "no such file"
           : e.getMessage()) + ".");
     }
+  }
+
+  /** What the analysis of {@code compare_with} says, with problems that name it. */
+  private static AnalysisReport reference(Future<AnalysisReport> loading) throws ToolException {
+    try {
+      return playlist(loading.get());
+    } catch (ToolException e) {
+      throw new ToolException("\"compare_with\": " + e.getMessage());
+    } catch (ExecutionException e) {
+      if (e.getCause() instanceof FetchException f) {
+        throw new ToolException("Could not analyze \"compare_with\": " + Sanitize.text(Secrets.redact(f.getMessage())));
+      }
+      throw new IllegalStateException(e.getCause());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new ToolException("Interrupted.");
+    }
+  }
+
+  private URI address(String name, String input) throws ToolException {
+    URI uri;
+    try {
+      uri = Uris.ofInput(input, workingDir);
+    } catch (IllegalArgumentException e) {
+      throw new ToolException("\"" + name + "\" is neither a URL nor a path.");
+    }
+    if (!List.of("http", "https", "file").contains(uri.getScheme().toLowerCase(Locale.ROOT))) {
+      throw new ToolException("\"" + name + "\" must be an http(s) URL or a local path.");
+    }
+    refuseMetadataServices(uri);
+    return uri;
+  }
+
+  private static boolean local(URI uri) {
+    return "file".equalsIgnoreCase(uri.getScheme());
+  }
+
+  /** Findings quote lines, and those of another file aren't for the assistant. */
+  private static AnalysisReport playlist(AnalysisReport report) throws ToolException {
+    if (report.findings().stream().anyMatch(f -> f.code().equals("MISSING_EXTM3U") && report.url().equals(f.source()))) {
+      throw new ToolException("This is not an HLS playlist: its first line is not #EXTM3U.");
+    }
+    return report;
   }
 
   /** Cloud servers hand out credentials at link-local addresses. No stream is there. */

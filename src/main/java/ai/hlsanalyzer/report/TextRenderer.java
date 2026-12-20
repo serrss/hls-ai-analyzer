@@ -3,6 +3,7 @@ package ai.hlsanalyzer.report;
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Fixer;
@@ -63,6 +64,9 @@ public final class TextRenderer implements ReportRenderer {
     if (r.fixes() != null) {
       r.fixes().forEach(f -> corrected(f, out));
     }
+    if (r.comparison() != null) {
+      compared(r.comparison(), out);
+    }
 
     AiSummary ai = r.ai();
     if (ai != null) {
@@ -113,6 +117,31 @@ public final class TextRenderer implements ReportRenderer {
     }
     if (f.changes().size() > MAX_CHANGES) {
       out.append("  and ").append(f.changes().size() - MAX_CHANGES).append(" more lines").append(nl);
+    }
+  }
+
+  private void compared(StreamComparison.Result r, StringBuilder out) {
+    String nl = System.lineSeparator();
+    out.append(nl).append(c(BOLD, "Compared with")).append("  ").append(c(CYAN, Sanitize.text(r.reference()))).append(nl);
+    out.append(lines(r.headline() + ".", "  ", null)).append(nl);
+    for (StreamComparison.Difference d : r.differences()) {
+      String sign = switch (d.change()) {
+        case ADDED -> c(GREEN, "+");
+        case REMOVED -> c(RED, "-");
+        case CHANGED -> c(YELLOW, "~");
+      };
+      out.append("  ").append(sign).append(' ').append(c(BOLD, Sanitize.text(d.subject()))).append("  ")
+          .append(Sanitize.text(d.text())).append(nl);
+      if (d.effect() != null) {
+        out.append(dimmed(Sanitize.text(d.effect()), "    ")).append(nl);
+      }
+    }
+    for (StreamComparison.Mistake m : r.mistakes()) {
+      out.append("  ").append(m.after() > m.before() ? c(RED, "+") : c(GREEN, "-")).append(' ').append(severity(m.severity())).append(' ')
+          .append(c(BOLD, m.code())).append("  ").append(m.text()).append(nl);
+    }
+    for (String note : r.notes()) {
+      out.append(dimmed("note: " + Sanitize.text(note), "  ")).append(nl);
     }
   }
 

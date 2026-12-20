@@ -8,6 +8,7 @@ import ai.hlsanalyzer.ai.Explainers;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Analyzer;
+import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.fetch.FetchException;
@@ -44,6 +45,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -126,6 +129,11 @@ public final class Main implements Callable<Integer> {
       description = "Write corrected copies of the playlists to DIR, where a mistake has only one sensible correction. The "
           + "originals stay as they are, and so do the findings in the report.")
   Path fix;
+
+  @Option(names = "--compare", paramLabel = "URL",
+      description = "Also say what is different from this stream: the one in production, the one before a change, or the same "
+          + "one from another CDN. Differences don't change the exit code.")
+  String compare;
 
   @Option(names = "--baseline", paramLabel = "FILE",
       description = "Report only what's new since this earlier JSON report (--json FILE).")
@@ -308,6 +316,20 @@ public final class Main implements Callable<Integer> {
       return EXIT_USAGE;
     }
 
+    URI referenceUri = null;
+    if (compare != null) {
+      try {
+        referenceUri = Uris.ofInput(compare, workingDir);
+      } catch (IllegalArgumentException e) {
+        err.println("hls-analyzer: --compare: not a valid URL or path: " + Sanitize.text(clean(compare)));
+        return EXIT_USAGE;
+      }
+      if (RecordedStream.isRecording(referenceUri)) {
+        err.println("hls-analyzer: --compare needs the URL or path of a playlist, not a recording");
+        return EXIT_USAGE;
+      }
+    }
+
     RecordedStream recorded = null;
     if (RecordedStream.isRecording(uri)) {
       if (watchFor != null || !headers.isEmpty()) {
@@ -363,12 +385,40 @@ public final class Main implements Callable<Integer> {
     Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample),
         new AnalysisOptions(variants, segments, jobs, interstitials, profile), progress);
 
+    Analyzer other = null;
+    FutureTask<AnalysisReport> reference = null;
+    if (referenceUri != null) {
+      // The headers only go to the host they are for, so they are sent here when both streams are there.
+      Fetcher otherFetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), "file".equalsIgnoreCase(referenceUri.getScheme()),
+          NetworkPolicy.forInput(referenceUri), ownHeaders);
+      Analyzer a = new Analyzer(otherFetcher, new SegmentChecker(otherFetcher, probe ? ffprobe : null, sample),
+          new AnalysisOptions(variants, segments, jobs, interstitials, profile), progress);
+      URI with = referenceUri;
+      reference = new FutureTask<>(() -> a.analyze(with));
+      other = a;
+      Thread both = new Thread(reference, "compare"); // at the same time, because a live stream goes on
+      both.setDaemon(true);
+      both.start();
+    }
+
     AnalysisReport report;
     try {
       report = analyzer.analyze(uri);
+      if (reference != null) {
+        AnalysisReport of = reference.get(); // waits for it, so this comes before its documents
+        report = report.withComparison(StreamComparison.compare(other.documents(), of.without(ignored).findings(),
+            analyzer.documents(), report.without(ignored).findings()));
+      }
     } catch (FetchException e) {
-      err.println("hls-analyzer: could not fetch " + Sanitize.text(clean(e.uri() + ": " + e.getMessage())));
-      return EXIT_FETCH;
+      return notFetched(e, err);
+    } catch (ExecutionException e) {
+      if (e.getCause() instanceof FetchException f) {
+        return notFetched(f, err);
+      }
+      throw new IllegalStateException(e.getCause());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return EXIT_ERROR;
     }
 
     if (recorded != null) {
@@ -429,6 +479,11 @@ public final class Main implements Callable<Integer> {
       out.flush();
     }
     return report.hasAtLeast(failOn) ? EXIT_FINDINGS : EXIT_OK;
+  }
+
+  private int notFetched(FetchException e, PrintWriter err) {
+    err.println("hls-analyzer: could not fetch " + Sanitize.text(clean(e.uri() + ": " + e.getMessage())));
+    return EXIT_FETCH;
   }
 
   private int serve(PrintWriter err) {
