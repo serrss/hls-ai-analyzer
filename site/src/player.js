@@ -235,6 +235,7 @@ function play(address) {
     problem("error", "Only https:// addresses work here", "The browser doesn't let a secure page load a stream without encryption. The command line takes http:// and local files too.");
     return;
   }
+  $("to-check").href = `/check#${url.href}`;
   if (!Hls?.isSupported()) {
     if (!video.canPlayType("application/vnd.apple.mpegurl")) {
       problem("error", "This browser can't play HLS", "It has no Media Source Extensions. A recent Chrome, Edge, Firefox or Safari has them.");

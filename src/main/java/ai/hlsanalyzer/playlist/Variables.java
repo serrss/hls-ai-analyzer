@@ -91,6 +91,7 @@ final class Variables {
     }
     Matcher m = REFERENCE.matcher(text);
     StringBuilder out = new StringBuilder();
+    int done = 0;
     while (m.find()) {
       String name = m.group(1);
       String value = values.get(name);
@@ -102,9 +103,10 @@ final class Variables {
         value = m.group();
       }
       added += value.length();
-      m.appendReplacement(out, Matcher.quoteReplacement(value));
+      out.append(text, done, m.start()).append(value);
+      done = m.end();
     }
-    return m.appendTail(out).toString();
+    return out.append(text, done, text.length()).toString();
   }
 
   Map<String, String> values() {

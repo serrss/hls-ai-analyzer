@@ -1,0 +1,39 @@
+import ai.hlsanalyzer.analysis.AnalysisOptions.Profile;
+import ai.hlsanalyzer.analysis.TextAnalysis;
+import ai.hlsanalyzer.analysis.TextAnalysis.Document;
+import ai.hlsanalyzer.playlist.Uris;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import java.io.PrintWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * For parity.test.mjs: runs the checks in Java. Reads one {@code {playlists, profile, now}} per line and writes one report per
+ * line. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
+ */
+public class Reference {
+
+  public static void main(String[] args) throws Exception {
+    ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule())
+        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(Path.of(args[1])))) {
+      for (String line : Files.readAllLines(Path.of(args[0]))) {
+        JsonNode c = json.readTree(line);
+        List<Document> docs = new ArrayList<>();
+        for (JsonNode p : c.get("playlists")) {
+          String url = p.get("url").asText();
+          docs.add(new Document(Uris.parse(url), Uris.parse(p.path("finalUrl").asText(url)),
+              p.has("text") ? p.get("text").asText() : null, p.path("problem").asText("nothing")));
+        }
+        out.println(json.writeValueAsString(TextAnalysis.check(docs.get(0), docs.subList(1, docs.size()),
+            Profile.valueOf(c.get("profile").asText().toUpperCase()), Instant.ofEpochMilli(c.get("now").asLong()), args[2])));
+      }
+    }
+  }
+}

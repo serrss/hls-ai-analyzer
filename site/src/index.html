@@ -24,8 +24,8 @@
     <h1>Find the line that breaks your stream</h1>
     <div class="pitch">
       <p>HLS AI Analyzer checks the playlists, segments, encryption and security of a whole video stream against the specification. It names the line and the rule. An AI model of your choice can explain what to fix first.</p>
-      <p class="cta"><a class="btn primary" href="#start">Check a stream</a><a class="btn" href="/player">Open the player</a></p>
-      <p class="small">Open source, version {{version}}. Runs on your machine and needs no account.</p>
+      <form class="ask" id="ask"><label class="search"><span class="sr">Address of a stream</span><input type="text" inputmode="url" id="ask-url" placeholder="https://example.com/master.m3u8" autocomplete="off" spellcheck="false" autocapitalize="off"></label><button class="btn primary" type="submit">Check</button></form>
+      <p class="small">Runs in your browser, nothing is uploaded. <a href="/check#/example/master.m3u8">See an example</a>, or <a href="#start">get the command line</a>, which checks the media too. Open source, version {{version}}.</p>
     </div>
   </div>
 </section>
@@ -195,6 +195,7 @@
       <button role="tab" type="button" id="tab-gha" aria-controls="c-gha" aria-selected="false" tabindex="-1">GitHub Actions</button>
       <button role="tab" type="button" id="tab-docker" aria-controls="c-docker" aria-selected="false" tabindex="-1">Docker</button>
       <button role="tab" type="button" id="tab-mcp" aria-controls="c-mcp" aria-selected="false" tabindex="-1">In an assistant</button>
+      <button role="tab" type="button" id="tab-js" aria-controls="c-js" aria-selected="false" tabindex="-1">JavaScript</button>
       <button role="tab" type="button" id="tab-ai" aria-controls="c-ai" aria-selected="false" tabindex="-1">With AI</button>
     </div>
     <div class="code" role="tabpanel" id="c-jar" aria-labelledby="tab-jar"><button class="copy" type="button">Copy</button><pre><code>curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
@@ -216,6 +217,14 @@ claude mcp add hls -- java -jar /path/to/hls-analyzer.jar --mcp
 
 # others, in their list of MCP servers
 { "mcpServers": { "hls": { "command": "java", "args": ["-jar", "/path/to/hls-analyzer.jar", "--mcp"] } } }</code></pre></div>
+    <div class="code" role="tabpanel" id="c-js" aria-labelledby="tab-js" hidden><button class="copy" type="button">Copy</button><pre><code>// hls-checker.js is in each release. It checks the text of playlists, in browsers and Node.
+import { check, links } from "./hls-checker.js";
+
+const get = async (url) =&gt; ({ url, text: await (await fetch(url)).text() });
+const master = await get("https://example.com/master.m3u8");
+const media = await Promise.all(links(master).map((l) =&gt; get(l.url)));
+
+const { status, findings } = check([master, ...media]);</code></pre></div>
     <div class="code" role="tabpanel" id="c-docker" aria-labelledby="tab-docker" hidden><button class="copy" type="button">Copy</button><pre><code>git clone https://github.com/serrss/hls-ai-analyzer.git
 docker build -t hls-analyzer hls-ai-analyzer
 docker run --rm -v "$PWD:/data:ro" hls-analyzer --no-ai /data/out/master.m3u8</code></pre></div>

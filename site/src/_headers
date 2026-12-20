@@ -7,7 +7,20 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Cross-Origin-Opener-Policy: same-origin
 
+# no-transform keeps the CDN from adding scripts to pages. It also keeps it from compressing, so not for these.
+/*.js
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+/*.css
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+
 # The player loads streams from anywhere. Its own code still comes from here only.
 /player
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https: data:; media-src https: blob: data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+
+# The checker loads playlists from anywhere, and nothing else.
+/check
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests

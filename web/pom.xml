@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>ai.hls-analyzer</groupId>
+  <artifactId>hls-analyzer-web</artifactId>
+  <version>0.10.0</version>
+  <packaging>jar</packaging>
+
+  <name>HLS AI Analyzer for JavaScript</name>
+  <description>The playlist checks of the analyzer, compiled to a JavaScript module</description>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <teavm.version>0.17.1</teavm.version>
+  </properties>
+  <dependencies>
+    <dependency><groupId>ai.hls-analyzer</groupId><artifactId>hls-analyzer</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>org.teavm</groupId><artifactId>teavm-classlib</artifactId><version>${teavm.version}</version><scope>provided</scope></dependency>
+    <dependency><groupId>org.teavm</groupId><artifactId>teavm-jso</artifactId><version>${teavm.version}</version><scope>provided</scope></dependency>
+    <dependency><groupId>org.teavm</groupId><artifactId>teavm-jso-apis</artifactId><version>${teavm.version}</version><scope>provided</scope></dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.teavm</groupId><artifactId>teavm-maven-plugin</artifactId><version>${teavm.version}</version>
+        <executions><execution><goals><goal>compile</goal></goals><phase>process-classes</phase>
+          <configuration>
+            <mainClass>ai.hlsanalyzer.web.HlsChecker</mainClass>
+            <targetType>JAVASCRIPT</targetType>
+            <jsModuleType>ES2015</jsModuleType>
+            <targetFileName>checks.js</targetFileName>
+            <targetDirectory>${project.build.directory}/teavm</targetDirectory>
+            <minifying>true</minifying>
+            <optimizationLevel>ADVANCED</optimizationLevel>
+          </configuration></execution></executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-antrun-plugin</artifactId><version>3.2.0</version>
+        <executions><execution><goals><goal>run</goal></goals><phase>package</phase>
+          <configuration><target>
+            <concat destfile="${project.build.directory}/hls-checker.js" encoding="UTF-8" outputencoding="UTF-8">
+              <header>/*! HLS AI Analyzer ${project.version}, https://hls-ai-analyzer.com, Apache License 2.0. With parts of the class library of TeaVM, https://teavm.org, Apache License 2.0. */${line.separator}</header>
+              <fileset file="${project.build.directory}/teavm/checks.js"/>
+            </concat>
+          </target></configuration></execution></executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

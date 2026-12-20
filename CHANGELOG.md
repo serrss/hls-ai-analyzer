@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0 (2026-12-20)
+
+### Added
+- **In the browser**: [hls-ai-analyzer.com/check](https://hls-ai-analyzer.com/check) checks the playlists of a stream from an address, a pasted text or dropped files, and shows each finding on its line. Edit a playlist there and the findings follow. Nothing is uploaded.
+- **A JavaScript module**: `hls-checker.js` has all checks that need only the text of playlists, compiled from the same Java classes. A test breaks the sample playlists in thousands of ways and makes sure that both say the same. [How to use it](web/README.md).
+
+### Changed
+- Whether a host is internal no longer depends on the computer: an IPv6 link-local address with the name of a network interface, such as `fe80::1%eth0`, always is.
+
 ## 0.9.0 (2026-12-19)
 
 ### Added

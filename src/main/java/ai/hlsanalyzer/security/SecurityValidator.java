@@ -1,6 +1,5 @@
 package ai.hlsanalyzer.security;
 
-import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.DateRange;
 import ai.hlsanalyzer.playlist.IFrameVariant;
@@ -81,7 +80,7 @@ public final class SecurityValidator {
     List<Finding> out = new ArrayList<>();
     String source = p.uri() == null ? "(input)" : p.uri().toString();
     boolean remote = isHttp(p.uri());
-    boolean publicPlaylist = remote && !NetworkPolicy.isInternalHost(p.uri().getHost());
+    boolean publicPlaylist = remote && !Hosts.isInternal(p.uri().getHost());
     List<Ref> refs = refs(p);
 
     if (publicPlaylist && scheme(p.uri()).equals("http")) {
@@ -94,7 +93,7 @@ public final class SecurityValidator {
               + "the network path can replace the media.", source, line, null));
     }
     if (publicPlaylist) {
-      group(refs, r -> isHttp(r.resolved()) && NetworkPolicy.isInternalHost(r.resolved().getHost()), out,
+      group(refs, r -> isHttp(r.resolved()) && Hosts.isInternal(r.resolved().getHost()), out,
           (n, line) -> warning("SEC_PRIVATE_ADDRESS", n + " URI(s) in this public playlist point at a private, "
               + "loopback or internal host. Viewers can't reach it, and the playlist reveals internal names or "
               + "addresses.", source, line, null));
@@ -185,7 +184,7 @@ public final class SecurityValidator {
         .filter(t -> KEY_TAGS.contains(t.name()) && isIdentityKey(new Key(t.attributes(), t.line())))
         .map(Tag::line).collect(Collectors.toSet());
     List<Ref> keys = refs.stream().filter(r -> r.key() && clearKeyLines.contains(r.line())).toList();
-    group(keys, r -> scheme(r.resolved()).equals("http") && !NetworkPolicy.isInternalHost(r.resolved().getHost()), out,
+    group(keys, r -> scheme(r.resolved()).equals("http") && !Hosts.isInternal(r.resolved().getHost()), out,
         (n, line) -> warning("SEC_KEY_OVER_HTTP", n + " decryption key(s) are delivered over plain http. Anyone on the "
             + "network path can read them and decrypt the stream.", source, line, RFC));
     group(keys, r -> r.raw().regionMatches(true, 0, "data:", 0, 5), out, (n, line) -> warning("SEC_KEY_IN_PLAYLIST",
@@ -286,7 +285,7 @@ public final class SecurityValidator {
    */
   public static List<Finding> key(Response r, boolean ownHeaders) {
     List<Finding> out = new ArrayList<>();
-    if (!isHttp(r.finalUri()) || NetworkPolicy.isInternalHost(r.finalUri().getHost())) {
+    if (!isHttp(r.finalUri()) || Hosts.isInternal(r.finalUri().getHost())) {
       return out;
     }
     String source = r.finalUri().toString();

@@ -96,6 +96,13 @@ $("#tally")?.addEventListener("pointerover", (e) => {
   $("#tally-say").replaceChildren(name, text);
 });
 
+// The address on the home page goes to the checker, after the #, so that no server gets to see it.
+$("#ask")?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const url = $("#ask-url").value.trim();
+  location.href = url ? `/check#${/^[a-z]+:/i.test(url) ? url : `https://${url}`}` : "/check";
+});
+
 // Copy buttons.
 for (const b of $$(".copy")) b.addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("code", b.parentElement).textContent); b.textContent = "Copied"; }

@@ -92,7 +92,9 @@ table { width: 100%; border-collapse: collapse; }
 .hero .wrap { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 28px 72px; align-items: start; }
 .hero h1 { max-width: 10.5em; margin-top: -4px; }
 .pitch > p:first-child { font-size: 17.5px; line-height: 1.6; color: var(--muted); }
-.pitch .cta { margin: 26px 0 16px; }
+.ask { display: flex; gap: 10px; margin: 26px 0 16px; }
+.ask .search { flex: 1; max-width: none; margin: 0; min-width: 0; }
+.ask .search input { height: 46px; padding: 0 16px; font-family: var(--mono); font-stretch: 87.5%; font-size: 13.5px; }
 
 /* ---------- Sections ---------- */
 .sec { padding-top: var(--gap); }
@@ -385,7 +387,7 @@ table { width: 100%; border-collapse: collapse; }
 @media (max-width: 640px) {
   .wrap { width: calc(100% - 40px); }
   .window { --r-window: 12px; } .lede, .pitch > p:first-child { font-size: 17px; }
-  .pitch .btn { flex: 1; }
+  .ask .search input { font-size: 16px; }
   .scenes ol, .steps, .areas, .foot .wrap { grid-template-columns: minmax(0, 1fr); } .steps { gap: 22px; }
   .scenes li:nth-child(odd) { border-right: 0; } .scenes li button { padding: 15px 18px 16px; }
   .knobs { padding: 8px 6px; } .knobs button, .tabs button, .seg button, .copy { min-height: 44px; }

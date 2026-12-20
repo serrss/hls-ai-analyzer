@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.hlsanalyzer.security.Hosts;
 import java.net.InetAddress;
 import java.net.URI;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class NetworkPolicyTest {
       "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "2002:a00:1::1", "2002:7f00:1::",
       "2001:0:4136:e378:8000:63bf:3fff:fdd2"})
   void nonPublicAddresses(String literal) throws Exception {
-    assertTrue(NetworkPolicy.isPrivate(InetAddress.getByName(literal)), literal);
+    assertTrue(Hosts.isPrivate(InetAddress.getByName(literal).getAddress()), literal);
   }
 
   @ParameterizedTest
@@ -38,7 +39,7 @@ class NetworkPolicyTest {
       "192.0.1.1", "192.169.0.1", "198.17.0.1", "198.20.0.1", "223.255.255.255",
       "2600::1", "2a00:1450::1", "::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1"})
   void publicAddresses(String literal) throws Exception {
-    assertFalse(NetworkPolicy.isPrivate(InetAddress.getByName(literal)), literal);
+    assertFalse(Hosts.isPrivate(InetAddress.getByName(literal).getAddress()), literal);
   }
 
   @Test
@@ -90,7 +91,7 @@ class NetworkPolicyTest {
       "localhost", "LOCALHOST", "packager", "app.localhost", "nas.local", "db.internal", "DB.Internal",
       "router.home.arpa", "tv.lan", "wiki.intranet", "git.corp"})
   void internalHostsAreRecognizedByNameOrAddress(String host) {
-    assertTrue(NetworkPolicy.isInternalHost(host), host);
+    assertTrue(Hosts.isInternal(host), host);
   }
 
   @ParameterizedTest
@@ -98,7 +99,7 @@ class NetworkPolicyTest {
   @ValueSource(strings = {"", "8.8.8.8", "172.32.0.1", "[2600::1]", "example.com", "internal.example.com",
       "local.example.com", "example.notlocal", "corp.example.com"})
   void otherHostsAreNotInternal(String host) {
-    assertFalse(NetworkPolicy.isInternalHost(host), host);
+    assertFalse(Hosts.isInternal(host), host);
   }
 
   @Test

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/player.css">
+<link rel="stylesheet" href="/check.css">
+<link rel="modulepreload" href="/hls-checker.js">
+<script src="/check.js" type="module"></script>
+<title>Check an HLS playlist in the browser · HLS AI Analyzer</title>
+<meta name="description" content="Paste the address of an HLS stream, or an m3u8 playlist itself, and see each mistake with its line and the rule behind it. The checks run in your browser and nothing is uploaded.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/check">
+<meta property="og:title" content="Check an HLS playlist in the browser">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-check">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    <h1>Paste it, see what's wrong</h1>
+    <p class="lede">Give it the address of a stream, or the playlist itself. The same checks as on the command line run here in your browser. Nothing is uploaded.</p>
+  </div>
+
+  <form class="p-form" id="form">
+    <label class="search"><span class="sr">Address of the playlist</span><input type="text" inputmode="url" id="url" placeholder="https://example.com/master.m3u8" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <button class="btn primary" type="submit" id="go">Check</button>
+  </form>
+  <div class="p-samples"><span>No stream at hand?</span>
+    <button type="button" data-url="/example/master.m3u8">One with mistakes</button>
+    <button type="button" data-url="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8">Big Buck Bunny</button>
+    <button type="button" data-url="https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8">Apple's example</button>
+    <label class="c-apple"><input type="checkbox" id="apple"> Also check Apple's rules for iPhone and Apple TV</label>
+  </div>
+
+  <p class="c-say" id="say" role="status"></p>
+
+  <div class="window c-paste" id="paste">
+    <label class="sr" for="text">Text of a playlist</label>
+    <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Or paste a playlist here&#10;&#10;#EXTM3U&#10;#EXT-X-VERSION:7"></textarea>
+    <p class="c-foot"><span>You can also drop files on this page. A whole folder works too, then the playlists in it are checked together.</span><button class="btn" type="button" id="open">Open files</button><button class="btn" type="button" id="check-text">Check this text</button></p>
+    <input type="file" id="files" accept=".m3u8,.m3u,.txt,application/vnd.apple.mpegurl,application/x-mpegurl,audio/mpegurl" multiple hidden>
+  </div>
+
+  <section id="result" aria-labelledby="verdict" hidden>
+    <div class="c-head">
+      <div><h2 id="verdict" tabindex="-1"></h2><p id="scope"></p></div>
+      <p><button class="btn" type="button" id="link">Copy link</button><button class="btn" type="button" id="json">Save as JSON</button></p>
+    </div>
+    <div class="window sample">
+      <div class="file">
+        <p class="bar"><label class="c-which"><span class="sr">Playlist</span><select id="which"></select></label><button type="button" class="c-edit" id="edit" aria-pressed="false">Edit</button></p>
+        <ol class="pl" id="lines" tabindex="0" aria-label="The playlist"></ol>
+        <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Edit the playlist" hidden></textarea>
+      </div>
+      <div class="found"><p class="bar"><span>Findings</span><span id="count"></span></p><ul id="found"></ul></div>
+    </div>
+    <ul class="c-notes" id="notes"></ul>
+  </section>
+
+  <section class="p-save" aria-labelledby="h-more">
+    <div>
+      <h2 id="h-more">The other half is in the segments</h2>
+      <p>This page reads the text of playlists. The command line also downloads segments, decrypts them, measures bitrate, codecs and timestamps, looks at what the servers answer, and follows a live stream over time. It finds what no playlist shows.</p>
+      <p class="p-cta"><a class="btn" href="/#start">Get the command line</a></p>
+    </div>
+    <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai https://example.com/master.m3u8</code></pre></div>
+    <p class="p-note">Your browser loads the playlists directly from their server, which has to allow other websites to read them (CORS). Where it doesn't, paste the text or open the files. The checks are the analyzer's own Java classes, compiled to <a href="https://github.com/serrss/hls-ai-analyzer/tree/main/web">a JavaScript module</a> that you can use in your own pages and tools.</p>
+  </section>
+</main>
+{{foot}}
+</body>
+</html>

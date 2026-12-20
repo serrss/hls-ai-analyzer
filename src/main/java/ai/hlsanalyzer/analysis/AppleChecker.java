@@ -77,7 +77,10 @@ final class AppleChecker {
   private final Map<URI, Loaded> byUri = new HashMap<>();
   private final List<Finding> out = new ArrayList<>();
 
-  /** @param master the master playlist and its response, or null when there is only one media playlist */
+  /**
+   * @param fetcher null when the playlists didn't come from a server, so that there is no delivery to check
+   * @param master  the master playlist and its response, or null when there is only one media playlist
+   */
   AppleChecker(Fetcher fetcher, Playlist master, Response masterResponse, List<Loaded> media) {
     this.fetcher = fetcher;
     this.master = master;
@@ -102,7 +105,9 @@ final class AppleChecker {
       bitrates();
       copyProtection();
     }
-    delivery();
+    if (fetcher != null) {
+      delivery();
+    }
     return out;
   }
 

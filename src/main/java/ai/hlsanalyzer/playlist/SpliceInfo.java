@@ -1,7 +1,6 @@
 package ai.hlsanalyzer.playlist;
 
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -49,7 +48,11 @@ public record SpliceInfo(int command, boolean checksumOk, boolean encrypted, boo
     if (hex.length() > 2 * (0xFFF + 3 + 1)) {
       throw new IllegalArgumentException("it is longer than a message can be");
     }
-    return new Reader(HexFormat.of().parseHex(hex, 2, hex.length())).message();
+    byte[] bytes = new byte[hex.length() / 2 - 1];
+    for (int i = 0; i < bytes.length; i++) {
+      bytes[i] = (byte) (Character.digit(hex.charAt(2 * i + 2), 16) << 4 | Character.digit(hex.charAt(2 * i + 3), 16));
+    }
+    return new Reader(bytes).message();
   }
 
   private static final class Reader {

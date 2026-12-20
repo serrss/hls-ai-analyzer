@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.analysis;
 
 import ai.hlsanalyzer.Version;
+import ai.hlsanalyzer.analysis.StreamRules.Target;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.NotRecordedException;
@@ -195,36 +196,9 @@ public final class Analyzer {
   /** Returns the variants' media playlists, in all versions. */
   private List<Playlist> analyzeMaster(Playlist master, Response top, List<Finding> findings, List<PlaylistReport> reports,
                                        Map<String, String> excerpts, List<String> notes) {
-    // Collect the media playlists to visit, de-duplicated by URI, keeping the first role/label seen.
-    Map<URI, Target> targets = new LinkedHashMap<>();
-    List<Variant> variants = master.variants();
-    if (options.variants() != AnalysisOptions.VariantMode.NONE) {
-      List<Variant> chosen = options.variants() == AnalysisOptions.VariantMode.FIRST && !variants.isEmpty()
-          ? List.of(variants.get(0)) : variants;
-      for (Variant v : chosen) {
-        if (v.resolvedUri() != null) {
-          targets.putIfAbsent(v.resolvedUri(), new Target("variant", v.label(), v.resolvedUri(), v, null, v.uriLine()));
-        }
-      }
-    }
-    if (options.variants() == AnalysisOptions.VariantMode.ALL) {
-      for (Rendition r : master.renditions()) {
-        if (r.resolvedUri() != null) {
-          String role = roleOf(r);
-          String label = (r.name() == null ? "" : r.name()) + (r.groupId() == null ? "" : " (" + r.groupId() + ")");
-          targets.putIfAbsent(r.resolvedUri(), new Target(role, label.trim(), r.resolvedUri(), null, r, r.line()));
-        }
-      }
-      for (IFrameVariant iv : master.iFrameVariants()) {
-        if (iv.resolvedUri() != null) {
-          String label = iv.attributes().get("RESOLUTION").orElse("I-frames");
-          targets.putIfAbsent(iv.resolvedUri(), new Target("iframe", label, iv.resolvedUri(), null, null, iv.line()));
-        }
-      }
-    }
-
     String masterSource = master.uri() == null ? "(input)" : master.uri().toString();
-    List<Target> list = targets.values().stream().limit(MAX_PLAYLISTS).toList();
+    List<Target> targets = StreamRules.targets(master, options.variants());
+    List<Target> list = targets.stream().limit(MAX_PLAYLISTS).toList();
     if (list.size() < targets.size()) {
       notes.add("The master playlist lists " + targets.size() + " media playlists. Only the first " + MAX_PLAYLISTS
           + " were checked.");
@@ -281,7 +255,7 @@ public final class Analyzer {
         checked.add(new TimestampRules.Checked(r.variantPlaylist(), r.report().segments()));
       }
     }
-    crossCheckVariants(fetchedVariants, masterSource, findings, fetcher.isRecorded());
+    StreamRules.compare(fetchedVariants, masterSource, findings, fetcher.isRecorded());
     findings.addAll(TimestampRules.alignment(checked));
     findings.addAll(RenditionRules.check(checked, loaded.stream().filter(l -> l.rendition() != null)
         .map(l -> new RenditionRules.Rendered(l.role(), new TimestampRules.Checked(l.playlist(), l.segments()))).toList()));
@@ -296,9 +270,6 @@ public final class Analyzer {
     }
     return fetchedVariants;
   }
-
-  /** A media playlist referenced by the master playlist. */
-  private record Target(String role, String label, URI uri, Variant variant, Rendition rendition, Integer masterLine) {}
 
   /**
    * What one target contributed.
@@ -338,24 +309,14 @@ public final class Analyzer {
     if (!media.startsWithExtM3u()) {
       // Something other than a playlist (an error page, or a URI aimed at some other service).
       // Report that, and keep everything derived from its body out of the report and the AI prompt.
-      findings.add(new Finding(Severity.ERROR, "NOT_A_PLAYLIST_RESPONSE", "The " + t.role() + " URI " + t.uri()
-          + " did not return an HLS playlist (no #EXTM3U on the first line).", masterSource, t.masterLine(),
-          "RFC 8216 §4.3.1.1"));
+      findings.add(StreamRules.notAPlaylist(t, masterSource));
       return TargetResult.failed(findings, errorSummary(t.role(), t.uri(), t.label(), "not an HLS playlist (no #EXTM3U)"));
     }
     checkContentType(resp, findings);
     checkCaching(resp, media, findings);
     findings.addAll(PlaylistValidator.validate(media));
     checkSecurity(resp, media, findings);
-    if (!media.isMedia()) {
-      findings.add(new Finding(Severity.ERROR, "VARIANT_NOT_MEDIA_PLAYLIST", "The " + t.role() + " URI must point "
-          + "to a media playlist, but " + t.uri() + " is a " + media.type().name().toLowerCase(Locale.ROOT)
-          + " playlist.", masterSource, t.masterLine(), "RFC 8216 §4.3.4.2"));
-    }
-    if (t.role().equals("iframe") && media.isMedia() && !media.iFramesOnly()) {
-      findings.add(new Finding(Severity.ERROR, "IFRAME_PLAYLIST_NOT_IFRAMES_ONLY", "EXT-X-I-FRAME-STREAM-INF points "
-          + "to a playlist without EXT-X-I-FRAMES-ONLY.", masterSource, t.masterLine(), "RFC 8216 §4.3.4.3"));
-    }
+    StreamRules.checkType(t, media, masterSource, findings);
     List<ai.hlsanalyzer.probe.SegmentReport> segs = List.of();
     if (media.isMedia() && !t.role().equals("iframe")) {
       SegmentChecker.Result r = probe(media, t.variant());
@@ -373,75 +334,6 @@ public final class Analyzer {
     Instant now = fetcher.now();
     findings.addAll(SecurityValidator.response(r, now, fetcher.sentOwnHeaders(r)));
     findings.addAll(SecurityValidator.playlist(p, now));
-  }
-
-  /** A fixed role name for a rendition; never echoes the playlist's own TYPE text. */
-  private static String roleOf(Rendition r) {
-    String type = r.type();
-    if (type == null) {
-      return "rendition";
-    }
-    return switch (type) {
-      case "AUDIO" -> "audio";
-      case "VIDEO" -> "video";
-      case "SUBTITLES" -> "subtitles";
-      case "CLOSED-CAPTIONS" -> "captions";
-      default -> "rendition";
-    };
-  }
-
-  /** Checks that need all variant playlists together. */
-  private static void crossCheckVariants(List<Playlist> variants, String masterSource, List<Finding> findings,
-                                         boolean recorded) {
-    if (variants.size() < 2) {
-      return;
-    }
-    long live = variants.stream().filter(Playlist::isLive).count();
-    // A player loads another variant when it switches. A live stream may have changed a lot by then.
-    boolean comparable = live == 0 || !recorded;
-    if (comparable) {
-      findings.addAll(SecurityValidator.variants(variants, masterSource));
-      findings.addAll(DateRangeRules.variants(variants, masterSource));
-    }
-    if (comparable && live > 0 && live < variants.size()) {
-      findings.add(new Finding(Severity.WARNING, "VARIANTS_LIVE_MISMATCH", live + " of " + variants.size()
-          + " variant playlists are live (no EXT-X-ENDLIST) while the others are not.", masterSource, null,
-          "RFC 8216 §4.3.4.2"));
-    }
-    if (live == 0) {
-      double min = variants.stream().mapToDouble(Playlist::totalDuration).min().orElse(0);
-      double max = variants.stream().mapToDouble(Playlist::totalDuration).max().orElse(0);
-      long target = variants.stream().map(Playlist::targetDuration).filter(java.util.Objects::nonNull)
-          .mapToLong(Long::longValue).max().orElse(10);
-      if (max - min > Math.max(target, 1)) {
-        findings.add(new Finding(Severity.WARNING, "VARIANT_DURATION_MISMATCH", String.format(
-            "Variant durations differ by %.1fs (%.1fs to %.1fs); every variant must present the same content.",
-            max - min, min, max), masterSource, null, "RFC 8216 §4.3.4.2"));
-      }
-    }
-    if (live == 0) {
-      Map<Long, Long> byCount = new LinkedHashMap<>();
-      for (Playlist v : variants) {
-        long n = v.discontinuitySequence() + v.segments().stream().filter(MediaSegment::discontinuity).count();
-        byCount.merge(n, 1L, Long::sum);
-      }
-      if (byCount.size() > 1) {
-        findings.add(new Finding(Severity.WARNING, "VARIANT_DISCONTINUITIES_DIFFER", "Variant playlists have different "
-            + "numbers of discontinuities " + byCount.keySet() + "; matching content in every variant must have "
-            + "matching discontinuity sequence numbers.", masterSource, null, "RFC 8216 §6.2.4"));
-      }
-    }
-    Set<Long> targets = new LinkedHashSet<>();
-    variants.forEach(v -> {
-      if (v.targetDuration() != null) {
-        targets.add(v.targetDuration());
-      }
-    });
-    if (targets.size() > 1) {
-      findings.add(new Finding(Severity.INFO, "VARIANT_TARGET_DURATIONS_DIFFER", "Variant playlists use different "
-          + "target durations " + targets + "; matching segment boundaries make switching smoother.", masterSource,
-          null, null));
-    }
   }
 
   private SegmentChecker.Result probe(Playlist media, Variant variant) {
@@ -513,7 +405,7 @@ public final class Analyzer {
         media && p.isLowLatency() ? p.partTarget() : null);
   }
 
-  private static PlaylistReport errorSummary(String role, URI uri, String label, String error) {
+  static PlaylistReport errorSummary(String role, URI uri, String label, String error) {
     return new PlaylistReport(role, uri.toString(), label, null, null, null, null, null, null, null, null, null, null,
         error);
   }

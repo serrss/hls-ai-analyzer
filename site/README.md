@@ -8,12 +8,13 @@ A static site. Its only dependency is [hls.js](https://github.com/video-dev/hls.
 - the example stream on the home page (`samples/stream`), the single playlists (`samples/single`), the recorded session of a player (`samples/session`) and the game (`samples/game`), with what the analyzer really reports for them
 
 ```sh
-node site/tools/build.mjs                      # builds site/dist
+mvn -q install -DskipTests && mvn -q -f web/pom.xml package   # the checks as a JavaScript module
+node site/tools/build.mjs                      # builds site/dist, with Node 22
 cd site && npx wrangler dev --host localhost   # shows it on http://localhost:8787
 cd site && npx wrangler deploy                 # puts it online (Cloudflare Workers)
 ```
 
-`worker.js` redirects http and www to one address and sends videos in parts, so that browsers can jump in them. `node --test site/tools/worker.test.mjs` tests it.
+`worker.js` redirects http and www to one address and sends videos in parts, so that browsers can jump in them. `node --test site/tools/*.test.mjs` tests it, and the script that collects playlists.
 
 The build stops when the page names a check that doesn't exist, when a sample comes from another version than the rest, or when inline scripts or styles would break the content security policy in `src/_headers`.
 
@@ -42,6 +43,12 @@ node site/tools/frames.mjs
 ```
 
 The fonts are [Mona Sans](https://github.com/github/mona-sans) and [Martian Mono](https://github.com/evilmartians/mono), both under the SIL Open Font License (see `src/fonts`). They are the Latin files of `@fontsource-variable/mona-sans` and `@fontsource-variable/martian-mono` 5.3.1, unchanged.
+
+## The checker
+
+`/check` runs the analyzer's checks in the browser, with the module from [`web/`](../web/README.md). `src/playlists.js` gets the playlists: from their server, from files or from a text. `src/check.js` shows them with the findings. The page loads playlists from any https address, so it has its own content security policy in `src/_headers`. An address in a link follows the `#`, as in `/check#https://example.com/master.m3u8`, so it never reaches this site's server.
+
+The build copies `samples/stream` to `/example`, for a stream with mistakes to try.
 
 ## The player
 

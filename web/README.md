@@ -1,0 +1,43 @@
+# The checks as a JavaScript module
+
+`hls-checker.js` is the part of the analyzer that needs only the text of playlists, for browsers and Node. It is compiled from the same Java classes with [TeaVM](https://teavm.org), so it says exactly what the command line says: same codes, same messages, same lines. [hls-ai-analyzer.com/check](https://hls-ai-analyzer.com/check) runs on it.
+
+It covers the RFC 8216 rules of a playlist, Low-Latency HLS, `EXT-X-DATERANGE` with interstitials and SCTE-35, content steering, the comparison of variants and renditions, the security checks of playlists, and Apple's rules as far as they are about playlists. It loads nothing itself. Segments, keys, response headers and live updates are only for the command line.
+
+## Use it
+
+Take `hls-checker.js` from the [latest release](https://github.com/serrss/hls-ai-analyzer/releases/latest): one file, without dependencies, 290 KB compressed. The types are in [`hls-checker.d.ts`](hls-checker.d.ts).
+
+```js
+import { check, links } from "./hls-checker.js";
+
+const get = async (url) => {
+  const answer = await fetch(url);
+  return answer.ok ? { url, finalUrl: answer.url, text: await answer.text() } : { url, problem: `HTTP ${answer.status}` };
+};
+
+const master = await get("https://example.com/master.m3u8");
+const media = await Promise.all(links(master).map((l) => get(l.url)));
+
+const { status, findings } = check([master, ...media]);
+for (const f of findings) console.log(f.severity, f.code, f.source, f.line ?? "", f.message);
+```
+
+- `links(playlist)` lists the media playlists of a master playlist as `{ role, label, url }`. For a media playlist, the list is empty.
+- `check(playlists, options)` returns the report that `--format json` prints. The first playlist is the one to check, the others are those it lists. A playlist that isn't given is mentioned in `notes`. One with a `problem` instead of a `text` is reported as `PLAYLIST_UNREACHABLE`.
+- `options.profile` is `"none"` or `"apple"`. `options.now` (milliseconds since 1970) replaces the current time, for checks that compare with it.
+- `version()` is the version of the analyzer.
+
+## Build it
+
+With Java 17 and Maven, from the root of the repository:
+
+```sh
+mvn install -DskipTests          # the analyzer, for the local Maven repository
+mvn -f web/pom.xml package       # writes web/target/hls-checker.js
+node --test web/test/*.test.mjs  # needs Node 22
+```
+
+`parity.test.mjs` breaks the sample playlists in thousands of ways and compares the module's reports with those of the Java classes. If it fails after a change, the new code probably uses a part of the Java library that TeaVM does differently. Two examples are in `playlist/Text.java` and `Uris.parse`.
+
+The file contains parts of TeaVM's class library, which is under the Apache License 2.0 like the analyzer.
