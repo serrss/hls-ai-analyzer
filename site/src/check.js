@@ -281,7 +281,11 @@ $("json").addEventListener("click", () => {
 });
 
 // /check#https://… checks that stream at once. What follows the # never leaves the browser.
-function start() { const url = location.hash.slice(1); if (/^(https?:\/\/|\/example\/)/.test(url)) checkUrl(url); }
+function start() {
+  let url = location.hash.slice(1);
+  if (/^https?%3a/i.test(url)) try { url = decodeURIComponent(url); } catch { return; } // from the home page
+  if (/^(https?:\/\/|\/example\/)/.test(url)) checkUrl(url);
+}
 $("apple").checked = new URLSearchParams(location.search).has("apple");
 addEventListener("hashchange", start);
 start();

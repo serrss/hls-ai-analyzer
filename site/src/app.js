@@ -100,7 +100,7 @@ $("#tally")?.addEventListener("pointerover", (e) => {
 $("#ask")?.addEventListener("submit", (e) => {
   e.preventDefault();
   const url = $("#ask-url").value.trim();
-  location.href = url ? `/check#${/^[a-z]+:/i.test(url) ? url : `https://${url}`}` : "/check";
+  location.href = url ? `/check#${encodeURIComponent(/^[a-z]+:/i.test(url) ? url : `https://${url}`)}` : "/check";
 });
 
 // Copy buttons.

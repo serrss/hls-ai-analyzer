@@ -27,7 +27,7 @@ const CHANGES = [
   (lines, i) => lines.splice(i, 0, one(every)),
   (lines, i) => { lines[i] = lines[i].slice(0, pick(lines[i].length + 1)); },
   (lines, i) => { lines[i] = lines[i].replace(/\d+(\.\d+)?/, () => String(one([0, -1, 1e10, 3.5, 99999999999999999999n, 7]))); },
-  (lines, i) => { lines[i] = lines[i].replace('"', ""); },
+  (lines, i) => { const k = lines[i].indexOf('"'); if (k >= 0) lines[i] = lines[i].slice(0, k) + lines[i].slice(k + 1); },
   (lines, i) => { lines[i] = lines[i].replace(",", ",,"); },
   (lines, i) => { lines[i] += one(ENDS); },
   (lines, i) => { const k = pick(lines.length); [lines[i], lines[k]] = [lines[k], lines[i]]; },
