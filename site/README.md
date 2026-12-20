@@ -50,7 +50,7 @@ The fonts are [Mona Sans](https://github.com/github/mona-sans) and [Martian Mono
 
 Its Fix button corrects what `--fix` corrects, with the same code, and shows the old lines crossed out. Several corrected playlists are saved as a zip file, which `src/playlists.js` writes.
 
-The build copies `samples/stream` and `samples/fix` to `/example`, for a stream with mistakes to try and a playlist to correct.
+The build copies `samples/stream`, `samples/fix` and `samples/drm` to `/example`, for a stream with mistakes to try, a playlist to correct and DRM tags to read. `tools/drm-sample.mjs` makes the last ones: a picture without content, encrypted with ffmpeg, and keys that belong to nothing.
 
 ## The player
 

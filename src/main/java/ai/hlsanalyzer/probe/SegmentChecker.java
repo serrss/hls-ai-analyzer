@@ -1,5 +1,7 @@
 package ai.hlsanalyzer.probe;
 
+import ai.hlsanalyzer.drm.DrmRules;
+import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.Response;
@@ -34,7 +36,7 @@ import javax.crypto.spec.SecretKeySpec;
 /**
  * Downloads a sample of segments from a media playlist and checks them against what the playlists
  * declare: reachability, MPEG-TS structure, WebVTT headers, AES-128 keys, duration, codecs,
- * resolution and peak bitrate.
+ * resolution, peak bitrate and how the samples are encrypted.
  */
 public final class SegmentChecker {
 
@@ -165,12 +167,10 @@ public final class SegmentChecker {
   private SegmentReport checkOne(MediaSegment s, Context ctx) {
     String uri = s.resolvedUri().toString();
     List<Finding> findings = ctx.findings;
-    if (s.encrypted() && !"AES-128".equals(s.key().method())) {
-      ctx.addOnce("encrypted", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "Segments are encrypted with "
-          + s.key().method() + "; media checks were skipped for them.", uri, null, null));
-      return new SegmentReport(s.sequence(), uri, null, null, s.duration(), null, true, null,
-          "encrypted (" + s.key().method() + "); not checked");
-    }
+    String method = s.encrypted() ? s.key().method() : null;
+    // Only the samples are encrypted, not the containers around them.
+    boolean samples = DrmRules.sampleEncryption(method);
+    boolean whole = s.encrypted() && !samples;
 
     String range = s.byteRange() == null ? null : s.byteRange().httpRange();
     Response resp;
@@ -209,20 +209,26 @@ public final class SegmentChecker {
               + "the peak segment bitrate.", bitrateKbps, variant.bandwidth() / 1000), uri, null, "RFC 8216 §4.3.4.2"));
     }
 
-    if (s.encrypted() && s.byteRange() != null) {
+    if (whole && !"AES-128".equals(method)) {
+      ctx.addOnce("encrypted", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "Segments are encrypted with " + method
+          + " as a whole; what is in them was not checked.", uri, null, null));
+      return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps, true, null,
+          "encrypted (" + method + "); not decrypted");
+    }
+    if (whole && s.byteRange() != null) {
       // The CBC chain and padding usually span the whole resource, not each sub-range.
       ctx.addOnce("encrypted-byterange", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "AES-128 segments addressed by "
           + "EXT-X-BYTERANGE were not decrypted; media checks were skipped for them.", uri, null, null));
       return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps,
           true, null, "encrypted (AES-128 byte range); not decrypted");
     }
-    if (s.map() != null && s.map().encrypted()) {
+    if (s.map() != null && s.map().encrypted() && !DrmRules.sampleEncryption(s.map().key().method())) {
       ctx.addOnce("encrypted-init", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "The EXT-X-MAP init section is "
           + "encrypted; media checks were skipped for segments that use it.", uri, s.map().line(), null));
       return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps,
           s.encrypted(), null, "encrypted init section; not probed");
     }
-    if (s.encrypted()) {
+    if (whole) {
       byte[] clear = decrypt(s, data, ctx);
       if (clear == null) {
         return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps,
@@ -248,8 +254,19 @@ public final class SegmentChecker {
       return new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(), bitrateKbps,
           s.encrypted(), null, null).with(cues);
     }
+    Protection protection = null;
     if (map == null && looksLikeTs(s, data)) {
       checkTsStructure(data, uri, findings);
+      protection = Protection.ofTs(data);
+    } else if (init != null) {
+      protection = Protection.ofMp4(init, data);
+    }
+    if (protection != null) {
+      findings.addAll(DrmRules.media(s, protection, uri));
+    }
+    if (samples && (protection == null || !protection.clear())) {
+      ctx.addOnce("encrypted", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "Samples are encrypted with " + method
+          + ". Timing, codecs and key IDs were checked without the key; picture and sound were not.", uri, null, null));
     }
 
     ProbeResult probe = null;
@@ -267,15 +284,19 @@ public final class SegmentChecker {
         probe = ffprobe.probe(tmp);
         compare(s, variant, probe, uri, findings);
         if (ctx.independent && !probe.ofType("video").isEmpty()
-            && Boolean.FALSE.equals(ffprobe.firstVideoFrameIsKey(tmp))) {
+            && Boolean.FALSE.equals(startsWithKeyFrame(probe, protection, tmp))) {
           findings.add(finding(Severity.ERROR, "INDEPENDENT_SEGMENT_NO_KEYFRAME", "EXT-X-INDEPENDENT-SEGMENTS is "
               + "declared, but this segment does not start with a video key frame, so it can't be decoded on its own.",
               uri, null, "RFC 8216 §4.3.5.1"));
         }
       } catch (Ffprobe.ProbeException e) {
         error = e.getMessage();
-        findings.add(finding(Severity.WARNING, "PROBE_FAILED", "ffprobe could not read the segment: " + e.getMessage()
-            + ".", uri, null, null));
+        if (samples) {
+          error = "encrypted (" + method + "); ffprobe could not read it";
+        } else {
+          findings.add(finding(Severity.WARNING, "PROBE_FAILED", "ffprobe could not read the segment: " + e.getMessage()
+              + ".", uri, null, null));
+        }
       } catch (IOException e) {
         error = e.getMessage();
       } finally {
@@ -288,8 +309,19 @@ public final class SegmentChecker {
         }
       }
     }
-    return new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(), bitrateKbps,
-        s.encrypted(), probe, error);
+    SegmentReport report = new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(),
+        bitrateKbps, s.encrypted(), probe, error);
+    boolean known = protection != null && (!protection.drm().isEmpty()
+        || protection.tracks().stream().anyMatch(t -> t.scheme() != null));
+    return known ? report.with(protection) : report;
+  }
+
+  /** Encrypted frames can't be decoded, but their container says which are key frames. */
+  private Boolean startsWithKeyFrame(ProbeResult probe, Protection protection, Path file) throws Ffprobe.ProbeException {
+    if (protection != null && !protection.clear() && protection.tracks().stream().anyMatch(t -> t.scheme() != null)) {
+      return probe.keyFrames() == null ? null : (Boolean) probe.keyFrames().atStart();
+    }
+    return ffprobe.firstVideoFrameIsKey(file);
   }
 
   // ---------------------------------------------------------------- AES-128 (RFC 8216 §5.2)

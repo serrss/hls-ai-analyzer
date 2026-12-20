@@ -225,8 +225,10 @@ const tally = [...groups].sort((a, b) => b.checks.length - a.checks.length).map(
         <section><h3><a href="/checks#${slug(g.name)}">${esc(g.name)}</a></h3><p aria-hidden="true">${[...g.checks].sort((a, b) => RANK[level(a.severity)] - RANK[level(b.severity)]).map((c) =>
     `<a class="${level(c.severity)}" href="/checks#${c.code}" tabindex="-1" data-t="${esc(c.text)}" data-c="${c.code}"></a>`).join("")}</p><span>${g.checks.length}</span></section>`).join("");
 const about = (code) => { const c = checks.find((x) => x.code === code) ?? fail(`no check ${code}`); return `<b>${c.code}</b><p>${esc(c.text)}</p>`; };
+const GROUP_NOTES = { "DRM and sample encryption": `<p class="cg-note">A key tag, a pssh box or a PlayReady header alone is easier to read on <a href="/drm">its own page</a>.</p>` };
+for (const name in GROUP_NOTES) if (!groups.some((g) => g.name === name)) fail(`no section ${name} in docs/CHECKS.md`);
 const checkRows = groups.map((g) => `
-      <section class="cg" id="${slug(g.name)}" data-group="${slug(g.name)}"><h2>${esc(g.name)} <sup>${g.checks.length}</sup></h2>
+      <section class="cg" id="${slug(g.name)}" data-group="${slug(g.name)}"><h2>${esc(g.name)} <sup>${g.checks.length}</sup></h2>${GROUP_NOTES[g.name] ?? ""}
         <ul>${g.checks.map((c) => `
           <li class="ck ${level(c.severity)}" id="${c.code}" data-sev="${esc(c.severity.toLowerCase())}${fixable.has(c.code) ? " fix" : ""}">
             <a class="ck-code" href="#${c.code}">${c.code}</a><span class="sev">${esc(c.severity[0] + c.severity.slice(1).toLowerCase().replace(" / ", " or "))}</span>
@@ -275,6 +277,13 @@ const row = (n, text, name) => `<li${name ? ` class="${name}"` : ""} data-n="${n
 const fixRows = mendedLines.map((l, i) => [...(olds.get(i + 1) ?? []).map((t) => row("", visible(t), "old")), row(i + 1, l, fresh.has(i + 1) ? "new" : "")].join("")).join("");
 const fixSummary = `${left(broken.text)} mistakes, none left`;
 
+// ---- the example of the DRM page has to show what its buttons say
+const drmInit = new Int8Array(readFileSync(join(site, "samples", "drm", "init.mp4")));
+for (const [f, codes] of [["keys.txt", ""], ["old-key.txt", "DRM_KEY_IDS_DIFFER"]]) {
+  const found = checker.drm(read(site, "samples", "drm", f), drmInit).findings.map((x) => x.code).join();
+  if (found !== codes) fail(`samples/drm/${f} should give ${codes || "no findings"}, not ${found}`);
+}
+
 // ---- the player: exactly the files of the npm package hls.js, checked again on each build
 const HLSJS = "1.7.5";
 const VENDOR = {
@@ -307,6 +316,7 @@ cpSync(join(site, "src"), dist, { recursive: true });
 cpSync(module, join(dist, "hls-checker.js"));
 for (const f of readdirSync(join(site, "samples", "stream")).filter((f) => f.endsWith(".m3u8"))) cpSync(join(site, "samples", "stream", f), join(dist, "example", f));
 cpSync(join(site, "samples", "fix", "broken.m3u8"), join(dist, "example", "broken.m3u8"));
+for (const f of readdirSync(join(site, "samples", "drm"))) cpSync(join(site, "samples", "drm", f), join(dist, "example", `drm-${f}`));
 const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_top.html"), foot: read(site, "src", "_foot.html") };
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }

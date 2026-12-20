@@ -23,6 +23,7 @@ import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.playlist.Variant;
+import ai.hlsanalyzer.testutil.DrmMedia;
 import ai.hlsanalyzer.testutil.FfprobeSupport;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
@@ -628,30 +629,52 @@ class SegmentCheckerTest {
     }
 
     @Test
-    void sampleAesIsSkippedWithoutDownloading() {
+    void sampleAesIsDownloadedButNotDecrypted() {
       Playlist p = parse("#EXTM3U", "#EXT-X-VERSION:5", "#EXT-X-TARGETDURATION:2",
           "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\",KEYFORMAT=\"com.example.keydelivery\"",
           "#EXTINF:2,", "a.ts", "#EXTINF:2,", "b.ts");
-      MapFetcher f = new MapFetcher();
+      byte[] media = DrmMedia.ts(0xDB, 0xCF);
+      MapFetcher f = new MapFetcher().ok(DIR + "a.ts", media, null).ok(DIR + "b.ts", media, null);
       SegmentChecker.Result r = check(f, p, null, 2);
+      assertEquals(List.of("SEGMENT_ENCRYPTED"), codes(r.findings()), describe(r.findings()));
       Finding e = single(r.findings(), "SEGMENT_ENCRYPTED");
       assertEquals(Severity.INFO, e.severity());
-      assertTrue(f.calls().isEmpty());
+      assertEquals(List.of(DIR + "a.ts", DIR + "b.ts"), f.calledUris());
       assertEquals(2, r.segments().size());
       assertTrue(r.segments().stream().allMatch(SegmentReport::encrypted));
+      assertTrue(r.segments().stream().allMatch(s -> s.bytes() == media.length && s.protection().encrypted()));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"SAMPLE-AES-CTR", "AES-256-GCM"})
-    void rfc8216bisMethodsAreSkippedWithoutDownloading(String method) {
+    void rfc8216bisMethodsAreDownloadedButNotDecrypted(String method) {
       Playlist p = parse("#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-TARGETDURATION:2",
           "#EXT-X-KEY:METHOD=" + method + ",URI=\"k.bin\"", "#EXTINF:2,", "a.ts");
-      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "a.ts", SEG0, null);
+      MapFetcher f = new MapFetcher().ok(DIR + "k.bin", KEY, null).ok(DIR + "a.ts", DrmMedia.ts(0xDB), null);
       SegmentChecker.Result r = check(f, p, null, 1);
+      assertEquals(List.of("SEGMENT_ENCRYPTED"), codes(r.findings()), describe(r.findings()));
       Finding e = single(r.findings(), "SEGMENT_ENCRYPTED");
+      assertEquals(Severity.INFO, e.severity());
       assertTrue(e.message().contains(method), e.message());
-      assertTrue(f.calls().isEmpty(), "no AES-128-CBC attempt on " + method + ": " + f.calledUris());
+      assertEquals(List.of(DIR + "a.ts"), f.calledUris(), "no AES-128-CBC attempt on " + method);
       assertTrue(r.segments().get(0).encrypted());
+    }
+
+    /** The whole file is encrypted, so ffprobe would only see noise. */
+    @Test
+    void aes256GcmIsNeverProbed() {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXT-X-KEY:METHOD=AES-256-GCM,URI=\"k.bin\"", "#EXTINF:2,", "a.ts",
+          "#EXTINF:2,", "b.ts");
+      MapFetcher f = new MapFetcher().ok(DIR + "a.ts", fill(1000), null).ok(DIR + "b.ts", fill(1000), null);
+      SegmentChecker.Result r = new SegmentChecker(f, BROKEN_FFPROBE).check(p, null, 2);
+      assertEquals(List.of("SEGMENT_ENCRYPTED"), codes(r.findings()), describe(r.findings()));
+      for (SegmentReport s : r.segments()) {
+        assertTrue(s.encrypted());
+        assertEquals(1000L, s.bytes());
+        assertNull(s.probe());
+        assertNull(s.protection());
+        assertEquals("encrypted (AES-256-GCM); not decrypted", s.error());
+      }
     }
 
     @Test
@@ -675,6 +698,183 @@ class SegmentCheckerTest {
 
     private Key key(String extra) {
       return new Key(AttributeList.parse("METHOD=AES-128,URI=\"k.bin\"" + (extra.isEmpty() ? "" : "," + extra)), 5);
+    }
+  }
+
+  // ------------------------------------------------------------------ sample encryption and DRM
+
+  @Nested
+  class SampleEncryption {
+
+    private static final String AES = "SAMPLE-AES";
+    private static final String WIDEVINE = DrmMedia.widevineKey(AES, DrmMedia.widevine("cbcs", DrmMedia.KEY_A));
+    private static final String NONE = "#EXT-X-KEY:METHOD=NONE";
+    private static final String MAP = "#EXT-X-MAP:URI=\"init.mp4\"";
+
+    private final byte[] sealed = DrmMedia.encryptedVideo("cbcs", DrmMedia.KEY_A);
+    private final byte[] init = DrmMedia.init(DrmMedia.track(1, "vide", sealed, DrmMedia.clearVideo()),
+        DrmMedia.track(2, "soun", DrmMedia.encryptedAudio("cbcs", DrmMedia.KEY_A), DrmMedia.clearAudio()));
+    private final byte[] clearInit = DrmMedia.init(DrmMedia.track(1, "vide", DrmMedia.clearVideo()));
+    private final byte[] media = DrmMedia.segment(DrmMedia.traf(1, 1), DrmMedia.traf(2, 1));
+    private final byte[] clearLead = DrmMedia.segment(DrmMedia.traf(1, 2), DrmMedia.traf(2, 2));
+
+    private MapFetcher net(byte[] init, byte[] a, byte[] b) {
+      return new MapFetcher().ok(DIR + "init.mp4", init, null).ok(DIR + "a.m4s", a, null).ok(DIR + "b.m4s", b, null);
+    }
+
+    /** Two segments, with these lines before each. */
+    private Playlist two(String beforeA, String beforeB) {
+      return parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", beforeA, "#EXTINF:6,", "a.m4s", beforeB, "#EXTINF:6,", "b.m4s");
+    }
+
+    private void assertFound(SegmentChecker.Result r, String... codes) {
+      assertEquals(List.of(codes), codes(r.findings()), describe(r.findings()));
+    }
+
+    @Test
+    void keysThatFitGiveOnlyTheNote() {
+      MapFetcher f = net(init, media, media);
+      SegmentChecker.Result r = check(f, two(WIDEVINE + "\n" + MAP, ""), null, 2);
+      assertFound(r, "SEGMENT_ENCRYPTED");
+      assertTrue(r.findings().get(0).message().contains("encrypted with SAMPLE-AES."), r.findings().get(0).message());
+      assertEquals(List.of(DIR + "a.m4s", DIR + "init.mp4", DIR + "b.m4s"), f.calledUris());
+      for (SegmentReport s : r.segments()) {
+        assertTrue(s.encrypted());
+        assertNull(s.error());
+        assertEquals(List.of(DrmMedia.KEY_A, DrmMedia.KEY_A), s.protection().tracks().stream().map(t -> t.keyId()).toList());
+      }
+    }
+
+    @Test
+    void anEncryptedSegmentWithoutAKey() {
+      SegmentChecker.Result r = check(net(init, media, media), two(MAP, ""), null, 2);
+      assertFound(r, "DRM_KEY_MISSING", "DRM_KEY_MISSING");
+      assertEquals(List.of(DIR + "a.m4s", DIR + "b.m4s"), r.findings().stream().map(Finding::source).toList());
+      assertFalse(r.segments().get(0).encrypted(), "the playlist doesn't say so");
+      assertTrue(r.segments().get(0).protection().encrypted());
+    }
+
+    @Test
+    void aClearLeadAndAClearEnd() {
+      assertFound(check(net(init, clearLead, media), two(MAP, WIDEVINE), null, 2), "SEGMENT_ENCRYPTED");
+      assertFound(check(net(init, media, clearLead), two(WIDEVINE + "\n" + MAP, NONE), null, 2), "SEGMENT_ENCRYPTED");
+      assertNull(check(net(init, clearLead, media), two(MAP, WIDEVINE), null, 2).segments().get(0).protection());
+    }
+
+    @Test
+    void anotherKeyOrScheme() {
+      assertFound(check(net(init, media, media), two(DrmMedia.widevineKey(AES, DrmMedia.widevine("cbcs", DrmMedia.KEY_B)) + "\n" + MAP, ""),
+          null, 1), "DRM_KEY_ID_MISMATCH", "DRM_KEY_ID_MISMATCH", "SEGMENT_ENCRYPTED");
+      assertFound(check(net(init, media, media), two(DrmMedia.widevineKey("SAMPLE-AES-CTR", DrmMedia.widevine("cenc", DrmMedia.KEY_A))
+          + "\n" + MAP, ""), null, 1), "DRM_SCHEME_MISMATCH", "SEGMENT_ENCRYPTED");
+    }
+
+    @Test
+    void announcedButNotEncrypted() {
+      SegmentChecker.Result r = check(net(clearInit, DrmMedia.segment(DrmMedia.traf(1, 0)), media), two(WIDEVINE + "\n" + MAP, ""), null, 1);
+      assertFound(r, "DRM_MEDIA_NOT_ENCRYPTED");
+      assertEquals(Severity.WARNING, r.findings().get(0).severity());
+      assertNull(r.segments().get(0).protection());
+    }
+
+    @Test
+    void transportStreams() {
+      Playlist clear = parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", "#EXTINF:6,", "a.ts");
+      Playlist key = parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", WIDEVINE, "#EXTINF:6,", "a.ts");
+      MapFetcher sealed = new MapFetcher().ok(DIR + "a.ts", DrmMedia.ts(0xDB, 0xCF), null);
+      assertFound(check(sealed, clear, null, 1), "DRM_KEY_MISSING");
+      assertFound(check(sealed, key, null, 1), "SEGMENT_ENCRYPTED");
+      MapFetcher open = new MapFetcher().ok(DIR + "a.ts", SEG0, null);
+      assertFound(check(open, clear, null, 1));
+      assertFound(check(open, key, null, 1), "DRM_MEDIA_NOT_ENCRYPTED");
+    }
+
+    /** What isn't in a container that can be read is only noted. */
+    @Test
+    void packedAudioAndSubtitles() {
+      Playlist aac = parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", WIDEVINE, "#EXTINF:6,", "a.aac");
+      SegmentChecker.Result r = check(new MapFetcher().ok(DIR + "a.aac", fill(500), null), aac, null, 1);
+      assertFound(r, "SEGMENT_ENCRYPTED");
+      assertNull(r.segments().get(0).protection());
+      byte[] subtitles = DrmMedia.init(DrmMedia.track(1, "text", DrmMedia.entry("text", "wvtt")));
+      assertFound(check(net(subtitles, DrmMedia.segment(DrmMedia.traf(1, 0)), media), two(WIDEVINE + "\n" + MAP, ""), null, 1),
+          "SEGMENT_ENCRYPTED");
+    }
+
+    @Test
+    void downloadProblemsAreReported() {
+      MapFetcher f = net(init, media, media).status(DIR + "a.m4s", 404).status(DIR + "init.mp4", 404);
+      SegmentChecker.Result r = check(f, two(WIDEVINE + "\n" + MAP, ""), null, 2);
+      assertFound(r, "SEGMENT_UNREACHABLE", "INIT_SEGMENT_UNREACHABLE", "SEGMENT_ENCRYPTED");
+      assertTrue(r.segments().stream().allMatch(SegmentReport::encrypted));
+    }
+
+    /** RFC 8216 §4.3.2.5: an AES-128 key before EXT-X-MAP encrypts the init section as a whole. */
+    @Test
+    void anInitSectionThatIsEncryptedAsAWhole() {
+      Playlist p = two("#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\",IV=0x1\n" + MAP + "\n" + NONE + "\n" + WIDEVINE, "");
+      SegmentChecker.Result r = check(net(fill(64), media, media), p, null, 2);
+      assertFound(r, "SEGMENT_ENCRYPTED");
+      assertEquals("encrypted init section; not probed", r.segments().get(0).error());
+    }
+
+    @Test
+    void ffprobeMayFailOnEncryptedSamples() {
+      SegmentChecker.Result r = new SegmentChecker(net(init, media, media), BROKEN_FFPROBE).check(two(WIDEVINE + "\n" + MAP, ""), null, 1);
+      assertFound(r, "SEGMENT_ENCRYPTED");
+      assertEquals("encrypted (SAMPLE-AES); ffprobe could not read it", r.segments().get(0).error());
+    }
+
+    /** Says what the packets are, and that no frame can be decoded. */
+    private Ffprobe cannotDecode(Path dir, String flags) throws Exception {
+      Path json = Files.writeString(dir.resolve("out.json"), "{\"format\":{},\"streams\":[{\"index\":0,\"codec_type\":\"video\","
+          + "\"codec_name\":\"h264\"}],\"packets\":[{\"stream_index\":0,\"dts_time\":\"0\",\"duration_time\":\"6\",\"flags\":\""
+          + flags + "\"}]}");
+      Path exe = Files.writeString(dir.resolve("ffprobe"),
+          "#!/bin/sh\ncase \"$*\" in *key_frame*) echo '{\"frames\":[]}';; *) cat '" + json + "';; esac\n");
+      assertTrue(exe.toFile().setExecutable(true));
+      return new Ffprobe(exe.toString(), Duration.ofSeconds(10));
+    }
+
+    /** Encrypted frames can't be decoded, so the container has to say which are key frames. */
+    @ParameterizedTest
+    @CsvSource({"K__, true, SEGMENT_ENCRYPTED", "___, true, SEGMENT_ENCRYPTED INDEPENDENT_SEGMENT_NO_KEYFRAME",
+        "K__, false, DRM_MEDIA_NOT_ENCRYPTED INDEPENDENT_SEGMENT_NO_KEYFRAME"})
+    @DisabledOnOs(OS.WINDOWS)
+    void keyFramesOfEncryptedVideo(String flags, boolean encrypted, String codes, @TempDir Path dir) throws Exception {
+      MapFetcher f = net(encrypted ? init : clearInit, DrmMedia.segment(DrmMedia.traf(1, 1)), media);
+      SegmentChecker.Result r = new SegmentChecker(f, cannotDecode(dir, flags)).check(two(WIDEVINE + "\n" + MAP, ""), null, 1, true);
+      assertFound(r, codes.split(" "));
+      assertNotNull(r.segments().get(0).probe());
+    }
+
+    /** Real media whose sample entries say that it is encrypted: size, time and codecs are checked as usual. */
+    @Test
+    void realMediaIsProbedWithoutItsKey() throws Exception {
+      assumeFfprobe();
+      byte[] real = DrmMedia.encrypt(Fixtures.bytes("fmp4/init.mp4"), "cenc", DrmMedia.KEY_A);
+      MapFetcher f = net(real, Fixtures.bytes("fmp4/seg0.m4s"), Fixtures.bytes("fmp4/seg1.m4s"));
+      String key = DrmMedia.widevineKey("SAMPLE-AES-CTR", DrmMedia.widevine("cenc", DrmMedia.KEY_A));
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", key, MAP, "#EXTINF:2,", "a.m4s", "#EXTINF:4,", "b.m4s");
+      SegmentChecker.Result r = new SegmentChecker(f, FfprobeSupport.ffprobe())
+          .check(p, variant("BANDWIDTH=400000,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=160x90"), 2, true);
+      assertFound(r, "SEGMENT_ENCRYPTED", "SEGMENT_DURATION_MISMATCH");
+      assertEquals(List.of("h264", "aac"), r.segments().get(0).probe().streams().stream().map(ProbeResult.StreamInfo::codec).toList());
+      assertEquals(2.0, r.segments().get(0).probe().mediaDuration(), 0.05);
+      assertTrue(r.segments().get(0).protection().encrypted());
+    }
+
+    /** The container is only readable after AES-128 is decrypted. METHOD says nothing about samples then. */
+    @Test
+    void theContainerInsideOfAes128IsRead() throws Exception {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", "#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin?t=1\",IV=0x" + "0".repeat(32),
+          "#EXTINF:6,", "a.ts");
+      MapFetcher f = new MapFetcher().ok(DIR + "a.ts", aes(KEY, new byte[16], DrmMedia.ts(0xDB, 0xCF)), null)
+          .respond(DIR + "k.bin?t=1", c -> new Response(c.uri(), c.uri(), 200, KEY, null, 1, false,
+              Map.of("cache-control", List.of("no-store")), null));
+      SegmentChecker.Result r = check(f, p, null, 1);
+      assertFound(r);
+      assertTrue(r.segments().get(0).protection().encrypted());
     }
   }
 

@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.ai.AiSummary;
+import ai.hlsanalyzer.drm.DrmData;
+import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.Reports;
@@ -27,9 +29,11 @@ class RedactedReportTest {
 
   private static AnalysisReport report(String url) {
     Finding f = new Finding(Severity.WARNING, "C", "See " + url + " twice: " + url, url, 7, "RFC 8216 §4.1");
-    SegmentReport seg = new SegmentReport(3, url, 200, 10L, 2.0, 1.5, true, null, "failed for " + url);
+    DrmData drm = new DrmData("PlayReady", "id", "pssh box, version 0", List.of("k"), "cenc", null, null, url, true);
+    SegmentReport seg = new SegmentReport(3, url, 200, 10L, 2.0, 1.5, true, null, "failed for " + url, "video/mp4", url, null,
+        new Protection(List.of(new Protection.Track("video", "avc1", "cenc", "k", null, true)), List.of(drm)));
     PlaylistReport p = new PlaylistReport("media", url, "label " + url, "media", 3, 6L, 10, 60.0, true, "EVENT", 1, 2,
-        List.of(seg), "error " + url, 0.5);
+        List.of(seg), "error " + url, 0.5, List.of("PlayReady"));
     AnalysisReport.WatchSummary watch = new AnalysisReport.WatchSummary(url, 30, 5, 1, 3, 1L, 4L, 6.0, true);
     AiSummary review = new AiSummary("test-model", "WARN", "Summary " + url,
         List.of(new AiSummary.Issue("warning", "T " + url, "E " + url, "R " + url)), 42);

@@ -48,6 +48,7 @@ public final class PlaylistParser {
     String pendingProgramDateTime = null;
     // State that stays in effect until replaced.
     Key currentKey = null;
+    List<Key> currentKeys = List.of();
     InitSection currentMap = null;
     // Byte-range continuation.
     String prevSegmentUri = null;
@@ -110,7 +111,10 @@ public final class PlaylistParser {
           case "EXT-X-DISCONTINUITY" -> pendingDiscontinuity = true;
           case "EXT-X-GAP" -> pendingGap = true;
           case "EXT-X-PROGRAM-DATE-TIME" -> pendingProgramDateTime = value;
-          case "EXT-X-KEY" -> currentKey = new Key(tag.attributes(), lineNo);
+          case "EXT-X-KEY" -> {
+            currentKey = new Key(tag.attributes(), lineNo);
+            currentKeys = inEffect(currentKeys, currentKey);
+          }
           case "EXT-X-MAP" -> {
             AttributeList a = tag.attributes();
             String mapUri = a.getOrNull("URI");
@@ -231,7 +235,7 @@ public final class PlaylistParser {
       pendingParts.clear();
       p.segments.add(new MediaSegment(mediaSequence + index++, lineNo, line, resolved, duration, durationText,
           extinfLine, title, byteRange, pendingDiscontinuity, pendingGap, currentKey, currentMap,
-          pendingProgramDateTime));
+          pendingProgramDateTime, currentKeys));
       pendingExtinf = null;
       pendingByteRange = null;
       pendingDiscontinuity = false;
@@ -261,6 +265,25 @@ public final class PlaylistParser {
       p.type = Playlist.Type.MEDIA;
     }
     return p;
+  }
+
+  /** Keys for the same segments, each for another system. Real streams have three or four. */
+  private static final int MAX_KEYS = 32;
+
+  /** RFC 8216 §4.3.2.4: a key applies until the next one with the same KEYFORMAT, or until METHOD=NONE. */
+  private static List<Key> inEffect(List<Key> before, Key key) {
+    if ("NONE".equals(key.method())) {
+      return List.of();
+    }
+    String format = key.attributes().get("KEYFORMAT").orElse("identity");
+    List<Key> out = new ArrayList<>();
+    for (Key k : before) {
+      if (!k.attributes().get("KEYFORMAT").orElse("identity").equals(format)) {
+        out.add(k);
+      }
+    }
+    out.add(key);
+    return List.copyOf(out.subList(Math.max(0, out.size() - MAX_KEYS), out.size()));
   }
 
   private static long preScanMediaSequence(List<String> lines) {

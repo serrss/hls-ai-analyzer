@@ -70,11 +70,13 @@ class CheckCatalogTest {
 
     @Test
     void sectionsComeFromTheHeadings() {
-      assertEquals(List.of("Playlist rules", "Across playlists", "Segments", "Content steering",
-          "Live streams", "Recordings", "Interstitials", "Apple devices", "Security"),
+      assertEquals(List.of("Playlist rules", "Across playlists", "Segments", "DRM and sample encryption",
+          "Content steering", "Live streams", "Recordings", "Interstitials", "Apple devices", "Security"),
           CATALOG.all().stream().map(CheckCatalog.Check::section).distinct().toList());
       assertTrue(CATALOG.all().stream().filter(c -> c.code().startsWith("SEC_"))
           .allMatch(c -> c.section().equals("Security")));
+      assertEquals(CATALOG.all().stream().filter(c -> c.code().startsWith("DRM_")).toList(),
+          CATALOG.all().stream().filter(c -> c.section().equals("DRM and sample encryption")).toList());
     }
 
     @Test

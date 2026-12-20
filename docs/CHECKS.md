@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-286 checks in total.
+295 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -185,7 +185,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `RESOLUTION_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | The video in a segment has another size than the variant's RESOLUTION declares. |
 | `SEGMENT_DURATION_MISMATCH` | WARNING | RFC 8216 §4.3.2.1 | The media in a segment lasts longer or shorter than its EXTINF says. |
 | `SEGMENT_EMPTY` | ERROR |  | Segment is empty (0 bytes). |
-| `SEGMENT_ENCRYPTED` | INFO |  | Segments are encrypted with a method the analyzer can't decrypt; media checks were skipped for them. |
+| `SEGMENT_ENCRYPTED` | INFO |  | Segments are encrypted. With SAMPLE-AES and SAMPLE-AES-CTR, timing, codecs and key IDs are checked without the key, but not picture and sound. With other methods that the analyzer can't decrypt, only size and delivery are checked. |
 | `SEGMENT_UNREACHABLE` | ERROR |  | A segment could not be downloaded. |
 | `TIMESTAMPS_JUMP` | WARNING | RFC 8216 §4.3.2.3 | The media of a segment starts more than 0.5 s before or after the one before it ends, without EXT-X-DISCONTINUITY between them. Needs `--segments 2` or more. |
 | `TS_NO_PAT` | ERROR | RFC 8216 §3.2 | A segment contains no PAT (PID 0); every MPEG-TS segment without EXT-X-MAP must carry a PAT and PMT. |
@@ -196,6 +196,22 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `WEBVTT_NOT_UTF8` | ERROR | WebVTT §4.1 | A subtitle segment isn't valid UTF-8, so players show wrong characters. |
 | `WEBVTT_NO_TIMESTAMP_MAP` | WARNING | RFC 8216 §3.5 | A WebVTT segment has no X-TIMESTAMP-MAP header, so cue times can't be aligned with the audio and video timestamps. |
 | `WEBVTT_TIMESTAMP_MAP_INVALID` | ERROR | RFC 8216 §3.5 | X-TIMESTAMP-MAP lacks LOCAL or MPEGTS, or comes after an empty line, where players don't look for it. |
+
+## DRM and sample encryption
+
+FairPlay, Widevine and PlayReady. These checks need no license and no key: they compare what the playlist tells each system with the containers of the segments, which stay readable.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `DRM_CTR_NEEDS_FMP4` | ERROR | RFC 8216bis, EXT-X-KEY | SAMPLE-AES-CTR is used for segments without EXT-X-MAP. It is only defined for fMP4. |
+| `DRM_DATA_INVALID` | ERROR | RFC 8216bis, EXT-X-KEY; PlayReady Header Specification | The Widevine or PlayReady data in a key's URI can't be read: broken Base64, a pssh box that is cut off, or data for another system. |
+| `DRM_DATA_SCHEME_MISMATCH` | WARNING | RFC 8216bis, EXT-X-KEY; PlayReady Header Specification | The Widevine or PlayReady data in a key is for another encryption scheme than METHOD: SAMPLE-AES means cbcs, SAMPLE-AES-CTR means cenc. |
+| `DRM_KEY_IDS_DIFFER` | ERROR | RFC 8216bis, EXT-X-KEY | The keys for the same segments name different key IDs: in Widevine data, in a PlayReady header or in KEYID. All systems have to get the same key. |
+| `DRM_KEY_ID_MISMATCH` | ERROR | RFC 8216bis, EXT-X-KEY | A segment is encrypted with another key than the playlist names. |
+| `DRM_KEY_MISSING` | ERROR | RFC 8216bis, EXT-X-KEY | A segment is encrypted, but the playlist has no EXT-X-KEY for it. |
+| `DRM_MEDIA_NOT_ENCRYPTED` | WARNING | RFC 8216bis, EXT-X-KEY | The playlist announces SAMPLE-AES or SAMPLE-AES-CTR, but the audio and video of a segment aren't encrypted, so anybody can play it. A clear beginning that the initialization section prepares for isn't reported. |
+| `DRM_METHODS_DIFFER` | ERROR | RFC 8216bis, EXT-X-KEY | The keys for the same segments have different methods, such as SAMPLE-AES for FairPlay and SAMPLE-AES-CTR for Widevine. |
+| `DRM_SCHEME_MISMATCH` | ERROR | RFC 8216bis, EXT-X-KEY | A segment is encrypted with another scheme than METHOD means: cbcs for SAMPLE-AES, cenc for SAMPLE-AES-CTR. |
 
 ## Content steering
 

@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/player.css">
+<link rel="stylesheet" href="/check.css">
+<link rel="stylesheet" href="/drm.css">
+<link rel="modulepreload" href="/hls-checker.js">
+<script src="/drm.js" type="module"></script>
+<title>Read pssh boxes, PlayReady headers and EXT-X-KEY tags · HLS AI Analyzer</title>
+<meta name="description" content="Paste the DRM keys of an HLS playlist, a pssh box or a PlayReady header, add the init segment, and see key IDs, encryption schemes and what doesn't fit. Everything stays in your browser.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/drm">
+<meta property="og:title" content="Read the DRM tags of an HLS stream">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-check page-drm">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    <h1>Read the DRM tags</h1>
+    <p class="lede">See what FairPlay, Widevine and PlayReady are told about a stream, and whether it fits the media. It takes no key and no license, and nothing is uploaded.</p>
+  </div>
+
+  <div class="d-in">
+    <div class="window">
+      <p class="bar"><label for="text">Keys</label><button type="button" class="c-edit" id="clear" hidden>Clear</button></p>
+      <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Paste a playlist, its #EXT-X-KEY lines,&#10;a pssh box or a PlayReady Object in Base64"></textarea>
+    </div>
+    <div class="window">
+      <p class="bar"><span>Media</span><button type="button" class="c-edit" id="remove" hidden>Remove</button></p>
+      <div class="d-file">
+        <p id="file-say">The init segment says which key the media really needs. It's the file that EXT-X-MAP names. An MPEG-TS segment works too.</p>
+        <button class="btn" type="button" id="open">Open a file</button>
+        <input type="file" id="file" hidden>
+      </div>
+    </div>
+  </div>
+  <div class="p-samples"><span>Nothing at hand?</span>
+    <button type="button" data-keys="/example/drm-keys.txt">Three systems, one key</button>
+    <button type="button" data-keys="/example/drm-old-key.txt">One system with an old key</button>
+  </div>
+  <p class="c-say" id="say" role="status"></p>
+
+  <section id="result" aria-labelledby="verdict" hidden>
+    <div class="c-head"><div><h2 id="verdict"></h2><p id="scope"></p></div></div>
+    <div class="window found d-found" id="findings" hidden><ul id="found"></ul></div>
+    <div class="window">
+      <table class="d-keys">
+        <thead><tr><th scope="col">Where</th><th scope="col">Key ID</th><th scope="col">Encryption</th></tr></thead>
+        <tbody id="keys"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="p-save" aria-labelledby="h-more">
+    <div>
+      <h2 id="h-more">Check the whole stream</h2>
+      <p>The command line does this for every quality and language: it loads the init segments, compares each with its keys, and checks timing, codecs and bitrate of encrypted segments without decrypting them. It also finds media that should be encrypted and isn't.</p>
+      <p class="p-cta"><a class="btn" href="/#start">Get the command line</a><a class="btn" href="/checks#DRM_KEY_ID_MISMATCH">See the DRM checks</a></p>
+    </div>
+    <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai https://example.com/master.m3u8</code></pre></div>
+    <p class="p-note">A pssh box names keys but never contains them, so it isn't secret. Whether a license server really answers can only be seen with a player that has a license.</p>
+  </section>
+</main>
+{{foot}}
+</body>
+</html>

@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.playlist;
 
 import java.net.URI;
+import java.util.List;
 
 /**
  * One media segment of a media playlist.
@@ -16,9 +17,10 @@ import java.net.URI;
  * @param byteRange       EXT-X-BYTERANGE in effect for this segment, or null
  * @param discontinuity   preceded by EXT-X-DISCONTINUITY
  * @param gap             marked with EXT-X-GAP
- * @param key             EXT-X-KEY in effect, or null (unencrypted)
+ * @param key             the last EXT-X-KEY in effect, or null (unencrypted)
  * @param map             EXT-X-MAP in effect, or null
  * @param programDateTime EXT-X-PROGRAM-DATE-TIME value applying to this segment, or null
+ * @param keys            every EXT-X-KEY in effect: one for each KEYFORMAT, such as those of several DRM systems
  */
 public record MediaSegment(
     long sequence,
@@ -34,7 +36,15 @@ public record MediaSegment(
     boolean gap,
     Key key,
     InitSection map,
-    String programDateTime) {
+    String programDateTime,
+    List<Key> keys) {
+
+  public MediaSegment(long sequence, int line, String uri, URI resolvedUri, Double duration, String durationText,
+                      Integer extinfLine, String title, ByteRange byteRange, boolean discontinuity, boolean gap, Key key,
+                      InitSection map, String programDateTime) {
+    this(sequence, line, uri, resolvedUri, duration, durationText, extinfLine, title, byteRange, discontinuity, gap, key, map,
+        programDateTime, key == null || "NONE".equals(key.method()) ? List.of() : List.of(key));
+  }
 
   /** True when the segment is encrypted with a method other than NONE. */
   public boolean encrypted() {

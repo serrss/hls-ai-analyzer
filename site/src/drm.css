@@ -1,0 +1,31 @@
+/* The DRM page. Forms come from player.css and check.css, windows and findings from style.css. */
+.d-in { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+.d-in .window { display: flex; flex-direction: column; min-width: 0; }
+.d-in .bar { padding: 0 12px 0 20px; }
+.d-in textarea { flex: 1; display: block; width: 100%; min-height: 232px; padding: 16px 20px; border: 0; background: none; color: var(--text); font: 400 13px/1.85 var(--mono); font-stretch: 87.5%; word-break: break-all; resize: none; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+.d-in textarea::placeholder { color: #85858f; opacity: 1; word-break: normal; }
+.d-in textarea:focus-visible { outline: 1px solid #5a5a64; outline-offset: -1px; }
+.d-file { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 18px 20px 20px; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.d-file .name { color: var(--text); font: 400 13px/1.85 var(--mono); font-stretch: 87.5%; overflow-wrap: anywhere; }
+.d-keys { width: 100%; border-collapse: collapse; text-align: left; }
+.d-keys th { padding: 13px 20px; color: var(--faint); font-size: 14px; font-weight: 400; }
+.d-keys td { padding: 15px 20px; border-top: 1px solid var(--line); vertical-align: top; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.d-keys td:first-child { width: 31%; } .d-keys td:last-child { width: 25%; }
+.d-keys strong { display: block; color: var(--text); font-weight: 500; }
+.d-keys .id { color: var(--text); font: 400 13px/1.85 var(--mono); font-stretch: 87.5%; overflow-wrap: anywhere; }
+.d-keys .id span { display: block; }
+.d-keys .other { color: var(--err-text); }
+.d-keys .note { display: block; color: var(--faint); font: 400 14px/1.6 var(--sans); overflow-wrap: anywhere; }
+.d-keys .media td { background: var(--raised); }
+.d-found { margin-bottom: 16px; }
+.page-drm .d-found ul { height: auto; max-height: none; }
+.d-found .f-in { padding: 16px 20px 6px; overflow-wrap: anywhere; }
+.page-drm .d-found .about { margin: 0; padding: 0 20px 16px; }
+
+@media (max-width: 720px) {
+  .d-in { grid-template-columns: minmax(0, 1fr); } .d-in textarea { min-height: 190px; font-size: 16px; line-height: 1.65; }
+  .d-keys thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .d-keys tr { display: block; padding: 14px 18px; border-top: 1px solid var(--line); } .d-keys tbody tr:first-child { border-top: 0; }
+  .d-keys td, .d-keys td:first-child, .d-keys td:last-child { display: block; width: auto; padding: 0; border: 0; } .d-keys td + td { margin-top: 5px; }
+  .d-keys .media { background: var(--raised); } .d-keys .media td { background: none; }
+}

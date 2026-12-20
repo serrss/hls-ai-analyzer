@@ -309,6 +309,68 @@ class PlaylistParserTest {
     }
   }
 
+  /** RFC 8216 §4.3.2.4: one key for each KEYFORMAT, until the next with the same KEYFORMAT or METHOD=NONE. */
+  @Nested
+  class KeysInEffect {
+
+    private static final String SEGMENT = "#EXTINF:2,\na.ts";
+
+    private static String key(String uri, String format) {
+      return "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"" + uri + "\"" + (format == null ? "" : ",KEYFORMAT=\"" + format + "\"");
+    }
+
+    /** The URIs of the keys of each segment. */
+    private static List<List<String>> uris(String... lines) {
+      return parse(lines).segments().stream().map(s -> s.keys().stream().map(Key::uri).toList()).toList();
+    }
+
+    @Test
+    void noneWithoutAKey() {
+      assertEquals(List.of(List.of()), uris("#EXTM3U", SEGMENT));
+    }
+
+    @Test
+    void oneForEachKeyFormat() {
+      Playlist p = parse("#EXTM3U", key("w", "com.widevine"), key("p", "com.microsoft.playready"), key("i", null), SEGMENT, SEGMENT);
+      for (MediaSegment s : p.segments()) {
+        assertEquals(List.of("w", "p", "i"), s.keys().stream().map(Key::uri).toList());
+        assertEquals(List.of(2, 3, 4), s.keys().stream().map(Key::line).toList());
+        assertSame(s.keys().get(2), s.key(), "the last one");
+      }
+    }
+
+    @Test
+    void theNextWithTheSameKeyFormatReplacesOnlyThatOne() {
+      assertEquals(List.of(List.of("w1", "p1"), List.of("p1", "w2"), List.of("w2", "p2")), uris("#EXTM3U", key("w1", "com.widevine"),
+          key("p1", "com.microsoft.playready"), SEGMENT, key("w2", "com.widevine"), SEGMENT, key("p2", "com.microsoft.playready"),
+          SEGMENT));
+    }
+
+    @Test
+    void replacedBeforeItsFirstSegment() {
+      assertEquals(List.of(List.of("w2")), uris("#EXTM3U", key("w1", "com.widevine"), key("w2", "com.widevine"), SEGMENT));
+    }
+
+    /** The format is "identity" when the attribute is missing. */
+    @Test
+    void identityIsTheDefault() {
+      assertEquals(List.of(List.of("b")), uris("#EXTM3U", key("a", null), key("b", "identity"), SEGMENT));
+      assertEquals(List.of(List.of("b")), uris("#EXTM3U", key("a", "identity"), key("b", null), SEGMENT));
+    }
+
+    @Test
+    void noneEndsAllOfThem() {
+      assertEquals(List.of(List.of("w", "i"), List.of(), List.of("p")), uris("#EXTM3U", key("w", "com.widevine"), key("i", null),
+          SEGMENT, "#EXT-X-KEY:METHOD=NONE", SEGMENT, key("p", "com.microsoft.playready"), SEGMENT));
+    }
+
+    @Test
+    void theListCannotBeChanged() {
+      MediaSegment s = parse("#EXTM3U", key("w", "com.widevine"), SEGMENT).segments().get(0);
+      assertThrows(UnsupportedOperationException.class, () -> s.keys().clear());
+    }
+  }
+
   @Nested
   class Master {
 

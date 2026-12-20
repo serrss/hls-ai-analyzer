@@ -32,7 +32,7 @@ export type Report = {
   playlists: {
     role: string; uri: string; label?: string; type?: string; version?: number; targetDuration?: number; segmentCount?: number;
     totalDuration?: number; live?: boolean; playlistType?: string; variantCount?: number; renditionCount?: number;
-    partTarget?: number; error?: string;
+    partTarget?: number; drm?: string[]; error?: string;
   }[];
   findings: Finding[];
   notes: string[];
@@ -57,5 +57,40 @@ export type Change = {
 
 /** Corrects mistakes that have only one sensible correction. Returns the playlists that changed. */
 export function fix(playlists: Playlist[]): { url: string; text: string; changes: Change[] }[];
+
+export type DrmData = {
+  /** "Widevine", for example, or the SystemID of a system without a known name. */
+  system: string;
+  systemId: string;
+  format: string;
+  keyIds: string[];
+  /** "cenc" or "cbcs", for example. Missing when the data doesn't say it. */
+  scheme?: string;
+  provider?: string;
+  contentId?: string;
+  licenseUrl?: string;
+};
+
+export type Inspection = {
+  keys: {
+    line: number; tag: string; method?: string; scheme?: string; system?: string; keyFormat: string; uri?: string; keyId?: string;
+    data?: DrmData; problem?: string;
+  }[];
+  /** pssh boxes and PlayReady Objects outside of a playlist. */
+  drm: DrmData[];
+  /** The audio and video in the file. */
+  tracks: { type: "audio" | "video"; format: string; scheme?: string; keyId?: string; pattern?: string; encrypted?: boolean }[];
+  /** What doesn't fit together. */
+  findings: Finding[];
+  /** Why the text or the file can't be read. */
+  problem?: string;
+};
+
+/**
+ * Says what is in DRM data, and whether it fits together.
+ * @param text a playlist, key tags from one, or a pssh box or PlayReady Object in Base64
+ * @param file an fMP4 initialization section or an MPEG-TS segment
+ */
+export function drm(text: string, file?: Int8Array | null): Inspection;
 
 export function version(): string;

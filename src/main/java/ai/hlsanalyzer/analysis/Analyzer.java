@@ -2,6 +2,7 @@ package ai.hlsanalyzer.analysis;
 
 import ai.hlsanalyzer.Version;
 import ai.hlsanalyzer.analysis.StreamRules.Target;
+import ai.hlsanalyzer.drm.DrmRules;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.NotRecordedException;
@@ -349,6 +350,7 @@ public final class Analyzer {
     Instant now = fetcher.now();
     findings.addAll(SecurityValidator.response(r, now, fetcher.sentOwnHeaders(r)));
     findings.addAll(SecurityValidator.playlist(p, now));
+    findings.addAll(DrmRules.playlist(p));
   }
 
   private SegmentChecker.Result probe(Playlist media, Variant variant) {
@@ -417,7 +419,7 @@ public final class Analyzer {
         p.isMaster() ? p.variants().size() : null,
         p.isMaster() ? p.renditions().size() : null,
         segs.isEmpty() ? null : segs, error,
-        media && p.isLowLatency() ? p.partTarget() : null);
+        media && p.isLowLatency() ? p.partTarget() : null, DrmRules.systems(p));
   }
 
   static PlaylistReport errorSummary(String role, URI uri, String label, String error) {

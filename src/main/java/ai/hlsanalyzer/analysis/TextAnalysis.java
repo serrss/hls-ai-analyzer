@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.analysis;
 
 import ai.hlsanalyzer.analysis.StreamRules.Target;
+import ai.hlsanalyzer.drm.DrmRules;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
@@ -69,6 +70,7 @@ public final class TextAnalysis {
       reports.add(Analyzer.errorSummary("input", top.uri(), null, "not an HLS playlist (no #EXTM3U)"));
     } else {
       findings.addAll(SecurityValidator.playlist(root, now));
+      findings.addAll(DrmRules.playlist(root));
       if (root.isMaster()) {
         reports.add(Analyzer.summary("master", root, null, List.of(), null));
         checkMaster(root, others, apple, now, findings, reports, notes);
@@ -120,6 +122,7 @@ public final class TextAnalysis {
       }
       findings.addAll(PlaylistValidator.validate(media));
       findings.addAll(SecurityValidator.playlist(media, now));
+      findings.addAll(DrmRules.playlist(media));
       StreamRules.checkType(t, media, source, findings);
       reports.add(Analyzer.summary(t.role(), media, t.label(), List.of(), null));
       if (!media.isMedia()) {

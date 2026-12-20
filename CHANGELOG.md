@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0 (2026-12-20)
+
+### Added
+- **DRM without a license**: what FairPlay, Widevine and PlayReady are told in a playlist is compared with the media, without a key. 9 new checks, `DRM_*`: systems that ask for different keys, segments encrypted with another key or scheme than the playlist says, broken Widevine and PlayReady data, and media that should be encrypted and isn't.
+- **Encrypted segments are measured**: segments with `SAMPLE-AES` and `SAMPLE-AES-CTR` were skipped until now. Their containers stay readable, so duration, bitrate, codecs, resolution, timestamps and key frames are checked like those of others.
+- **A page for DRM tags**: [hls-ai-analyzer.com/drm](https://hls-ai-analyzer.com/drm) reads key tags, pssh boxes and PlayReady headers, and compares them with an init segment. Nothing is uploaded. The JavaScript module has it as `drm()`.
+- The JSON report has the encryption of each probed segment as `protection`.
+
+### Changed
+- `SEGMENT_ENCRYPTED` is only about what encryption keeps the analyzer from checking.
+
 ## 0.11.0 (2026-12-20)
 
 ### Added
