@@ -3,11 +3,13 @@ package ai.hlsanalyzer.report;
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.Severity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /** Human-readable terminal output. */
@@ -162,11 +164,18 @@ public final class TextRenderer implements ReportRenderer {
         parts.add(String.format("LL-HLS part %.3fs", p.partTarget()));
       }
     }
+    if (p.drm() != null) {
+      parts.add(String.join("+", p.drm()));
+    }
     if (p.segments() != null && !p.segments().isEmpty()) {
       var s = p.segments().get(0);
       if (s.probe() != null) {
         List<String> codecs = s.probe().streams().stream().map(st -> st.codec()).filter(c -> c != null).toList();
         parts.add("probed: " + String.join("+", codecs));
+      }
+      if (s.protection() != null && s.protection().encrypted()) {
+        parts.add(s.protection().tracks().stream().map(Protection.Track::scheme).filter(Objects::nonNull).distinct()
+            .collect(Collectors.joining("+")) + " encryption");
       }
       if (s.bitrateKbps() != null) {
         parts.add(String.format("%.0f kbit/s", s.bitrateKbps()));

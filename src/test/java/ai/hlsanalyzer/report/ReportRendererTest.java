@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.probe.ProbeResult;
 import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.testutil.Reports;
@@ -130,6 +131,44 @@ class ReportRendererTest {
           null, null, List.of(new SegmentReport(0, "s", 200, 36848L, 2.0, 147.4, false, probe, null)), null));
       assertTrue(probed.contains("probed: h264+aac"), probed);
       assertTrue(probed.contains(String.format("%.0f kbit/s", 147.4)), probed);
+    }
+
+    private String details(List<String> drm, Protection protection) {
+      SegmentReport s = new SegmentReport(0, "s", 200, 750_000L, 6.0, 1000.0, true, null, null, null, null, null, protection);
+      return TextRenderer.details(new PlaylistReport("media", "u", null, "media", 6, 6L, 1, null, false, "VOD", null, null,
+          List.of(s), null, null, drm));
+    }
+
+    private Protection.Track track(String type, String scheme, Boolean encrypted) {
+      return new Protection.Track(type, "x", scheme, null, null, encrypted);
+    }
+
+    @Test
+    void detailsNameTheDrmSystemsAndTheEncryption() {
+      Protection cbcs = new Protection(List.of(track("video", "cbcs", true), track("audio", "cbcs", true)), List.of());
+      assertEquals("v6 · VOD · 1 segments · target 6s · FairPlay+PlayReady+Widevine · cbcs encryption · 1000 kbit/s",
+          details(List.of("FairPlay", "PlayReady", "Widevine"), cbcs));
+      assertEquals("v6 · VOD · 1 segments · target 6s · cbcs encryption · 1000 kbit/s", details(null, cbcs));
+      assertEquals("v6 · VOD · 1 segments · target 6s · Widevine · 1000 kbit/s", details(List.of("Widevine"), null));
+      assertTrue(details(null, new Protection(List.of(track("video", "cenc", true), track("audio", "cbcs", true)), List.of()))
+          .contains(" · cenc+cbcs encryption · "));
+      assertTrue(details(null, new Protection(List.of(track("video", "cbcs", true), track("audio", null, false)), List.of()))
+          .contains(" · cbcs encryption · "), "clear audio has no scheme");
+    }
+
+    /** A scheme that isn't used, or that can't be told, isn't "encryption". */
+    @Test
+    void detailsOnlyCallEncryptedWhatIsEncrypted() {
+      for (Protection p : List.of(new Protection(List.of(track("video", "cenc", false)), List.of()),
+          new Protection(List.of(track("video", "cenc", null)), List.of()), new Protection(List.of(), List.of()))) {
+        assertEquals("v6 · VOD · 1 segments · target 6s · 1000 kbit/s", details(null, p));
+      }
+    }
+
+    @Test
+    void detailsOfAMasterPlaylistNameTheDrmSystems() {
+      assertEquals("v6 · FairPlay+Widevine", TextRenderer.details(new PlaylistReport("master", "u", null, "master", 6, null, null, null,
+          null, null, 2, 0, null, null, null, List.of("FairPlay", "Widevine"))));
     }
 
     @Test

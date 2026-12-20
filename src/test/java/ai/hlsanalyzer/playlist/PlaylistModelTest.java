@@ -52,6 +52,14 @@ class PlaylistModelTest {
   }
 
   @Test
+  void aSegmentWithOneKeyHasItInItsList() {
+    Key aes = new Key(AttributeList.parse("METHOD=AES-128,URI=\"k.bin\""), 4);
+    assertEquals(List.of(aes), segment(aes).keys());
+    assertEquals(List.of(), segment(new Key(AttributeList.parse("METHOD=NONE"), 1)).keys());
+    assertEquals(List.of(), segment(null).keys());
+  }
+
+  @Test
   void renditionAccessors() {
     Rendition r = new Rendition(AttributeList.parse("TYPE=AUDIO,GROUP-ID=\"g\",NAME=\"n\""), 1, null);
     assertEquals("AUDIO", r.type());

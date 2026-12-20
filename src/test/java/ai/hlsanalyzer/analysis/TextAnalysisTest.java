@@ -14,6 +14,7 @@ import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.testutil.AppleStream;
+import ai.hlsanalyzer.testutil.DrmMedia;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.validate.Finding;
 import java.io.IOException;
@@ -23,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -232,5 +234,21 @@ class TextAnalysisTest {
       master.append("#EXT-X-STREAM-INF:BANDWIDTH=1000\n").append(i).append(".m3u8\n");
     }
     assertEquals(Analyzer.MAX_PLAYLISTS, TextAnalysis.links(master.toString(), MASTER).size());
+  }
+
+  @Test
+  void drmSystemsAndKeysAreCheckedInBothWays() throws FetchException {
+    String widevine = DrmMedia.widevineKey("SAMPLE-AES", DrmMedia.widevine("cbcs", DrmMedia.KEY_A));
+    String media = lines("#EXTM3U", "#EXT-X-VERSION:6", "#EXT-X-TARGETDURATION:6", DrmMedia.fairPlayKey("SAMPLE-AES"), widevine,
+        DrmMedia.playReadyKey("SAMPLE-AES", DrmMedia.playReady("AESCBC", DrmMedia.KEY_B)), "#EXT-X-MAP:URI=\"init.mp4\"",
+        "#EXTINF:6,", "a.m4s", "#EXT-X-ENDLIST");
+    AnalysisReport r = same(Map.of("master.m3u8", TWO_VARIANTS.replace("#EXT-X-VERSION:3",
+            "#EXT-X-VERSION:6\n" + widevine.replace("EXT-X-KEY", "EXT-X-SESSION-KEY")), "low.m3u8", media, "high.m3u8", MEDIA),
+        "master.m3u8", Profile.NONE);
+    assertEquals(Arrays.asList(List.of("Widevine"), List.of("FairPlay", "PlayReady", "Widevine"), null),
+        r.playlists().stream().map(PlaylistReport::drm).toList());
+    Finding f = single(r.findings(), "DRM_KEY_IDS_DIFFER");
+    assertEquals(D + "low.m3u8", f.source());
+    assertEquals(6, f.line());
   }
 }

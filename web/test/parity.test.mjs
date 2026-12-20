@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
-const { check, fix, version } = await import(new URL("../target/hls-checker.js", import.meta.url));
+const { check, drm, fix, version } = await import(new URL("../target/hls-checker.js", import.meta.url));
 const samples = join(repo, "site", "samples");
 const NOW = 1797780000000, EACH = Number(process.env.MUTATIONS ?? 60);
 
@@ -86,6 +86,36 @@ test(`the same reports as in Java for ${cases.length} cases`, () => {
   });
   assert.ok(codes.size > 90, `only ${codes.size} checks found something`);
   assert.ok(fixed.size > 20, `only ${fixed.size} of them were corrected: ${[...fixed]}`);
+});
+
+test("the same about DRM data as in Java", () => {
+  const raw = (f) => readFileSync(join(samples, "drm", f)), init = raw("init.mp4"), texts = ["keys.txt", "old-key.txt"].map((f) => raw(f).toString());
+  // The same tracks as they would be without encryption.
+  const clear = Buffer.from(init.toString("latin1").replaceAll("encv", "avc1").replaceAll("enca", "mp4a").replaceAll("sinf", "free"), "latin1");
+  const boxes = texts.flatMap((t) => [...t.matchAll(/base64,([^"]+)/g)].map((m) => m[1])), drmCases = [{ text: "", file: null }];
+  const METHODS = ["SAMPLE-AES", "SAMPLE-AES-CTR", "AES-128", "NONE", "X"];
+  const bent = (b) => { // some bytes are others, or the end is missing
+    const c = Buffer.from(b);
+    for (let k = pick(4); k--;) c[pick(c.length)] = one([0, 1, 7, 8, 16, 127, 128, 255, pick(256)]);
+    return pick(3) ? c : c.subarray(0, pick(c.length + 1));
+  };
+  const text = () => {
+    if (!pick(3)) { const b = bent(Buffer.from(one(boxes), "base64")); return one([b.toString("base64"), b.toString("hex"), `0x${b.toString("hex")}`, `data:text/plain;base64,${b.toString("base64")}`]); }
+    let t = one(texts).split("\n").filter(() => pick(5)).map((l) => l.replace("SAMPLE-AES", () => pick(4) ? "SAMPLE-AES" : one(METHODS))).join("\n");
+    if (!pick(2)) t = t.replace(/base64,([^"]+)/, (_, d) => `base64,${bent(Buffer.from(d, "base64")).toString("base64")}`);
+    return pick(4) ? t : broken(t);
+  };
+  for (let k = 0; k < EACH * 60; k++) drmCases.push({ text: text(), file: pick(3) ? bent(pick(6) ? init : clear).toString("base64") : null });
+  const input = join(dir, "drm.jsonl"), output = join(dir, "drm-out.jsonl"), codes = new Set();
+  writeFileSync(input, drmCases.map((c) => JSON.stringify({ drm: c })).join("\n"));
+  execFileSync("java", ["-cp", join(repo, "target", "hls-analyzer.jar"), fileURLToPath(new URL("Reference.java", import.meta.url)), input, output, version()]);
+  const bare = (o) => JSON.parse(JSON.stringify(o, (_, v) => v === null ? undefined : v));
+  readFileSync(output, "utf8").trim().split("\n").forEach((line, i) => {
+    const java = bare(JSON.parse(line)), { text, file } = drmCases[i];
+    for (const f of java.findings) codes.add(f.code);
+    assert.deepEqual(drm(text, file === null ? null : new Int8Array(Buffer.from(file, "base64"))), java, `case ${i}: ${JSON.stringify(drmCases[i])}`);
+  });
+  for (const c of ["DRM_DATA_INVALID", "DRM_DATA_SCHEME_MISMATCH", "DRM_KEY_IDS_DIFFER", "DRM_KEY_ID_MISMATCH", "DRM_KEY_MISSING", "DRM_MEDIA_NOT_ENCRYPTED", "DRM_METHODS_DIFFER", "DRM_SCHEME_MISMATCH"]) assert.ok(codes.has(c), `${c} never came up`);
 });
 
 test("a corrected playlist has fewer problems and the same media", () => {

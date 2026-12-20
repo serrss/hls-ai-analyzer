@@ -340,6 +340,7 @@ table { width: 100%; border-collapse: collapse; }
 .count { color: var(--faint); font-size: 14px; }
 .cg { padding-top: 48px; scroll-margin-top: 60px; }
 .cg h2 { margin-bottom: 14px; font-size: 24px; line-height: 1.2; letter-spacing: -.02em; font-stretch: 100%; }
+.cg-note { margin: -4px 0 18px; color: var(--muted); }
 .cg sup { margin-left: 3px; font-size: 14px; color: var(--faint); font-weight: 400; letter-spacing: 0; vertical-align: 6px; line-height: 0; }
 .ck { display: grid; grid-template-columns: minmax(0, 5fr) 108px minmax(0, 7fr) 168px; gap: 6px 24px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--line); scroll-margin-top: 84px; }
 .ck p { color: var(--muted); font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }

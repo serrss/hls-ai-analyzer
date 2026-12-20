@@ -6,6 +6,9 @@ import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.TextAnalysis;
 import ai.hlsanalyzer.analysis.TextAnalysis.Document;
 import ai.hlsanalyzer.analysis.TextAnalysis.Link;
+import ai.hlsanalyzer.drm.DrmData;
+import ai.hlsanalyzer.drm.DrmInspector;
+import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Fixer;
@@ -19,6 +22,7 @@ import org.teavm.jso.JSBody;
 import org.teavm.jso.JSExport;
 import org.teavm.jso.JSObject;
 import org.teavm.jso.core.JSArrayReader;
+import org.teavm.jso.typedarrays.Int8Array;
 
 /**
  * What {@code hls-checker.js} exports. The same classes as on the command line do the checks, so both always say the same.
@@ -26,7 +30,7 @@ import org.teavm.jso.core.JSArrayReader;
  */
 public final class HlsChecker {
 
-  static final String VERSION = "0.11.0";
+  static final String VERSION = "0.12.0";
   /** For a playlist that was pasted, so nobody knows where it is from. */
   private static final String NO_URL = "file:///playlist.m3u8";
 
@@ -92,6 +96,44 @@ public final class HlsChecker {
     return parse(json.close(']').toString());
   }
 
+  /**
+   * {@code drm(text, bytes)}: what DRM data says, and whether it fits. The text is a playlist, key tags from one, or a pssh box or
+   * PlayReady Object in Base64. The bytes, or null, are an fMP4 initialization section or an MPEG-TS segment.
+   */
+  @JSExport
+  public static JSObject drm(JSObject text, Int8Array bytes) {
+    byte[] file = missing(bytes) ? null : new byte[bytes.getLength()];
+    for (int i = 0; file != null && i < file.length; i++) {
+      file[i] = bytes.get(i);
+    }
+    DrmInspector.Inspection r = DrmInspector.inspect(missing(text) ? "" : string(text), file);
+    Json json = new Json().open('{').name("keys").open('[');
+    for (DrmInspector.KeyTag k : r.keys()) {
+      json.open('{').put("line", k.line()).put("tag", k.tag()).put("method", k.method()).put("scheme", k.scheme())
+          .put("system", k.system()).put("keyFormat", k.keyFormat()).put("uri", k.uri()).put("keyId", k.keyId());
+      if (k.data() != null) {
+        data(json.name("data"), k.data());
+      }
+      json.put("problem", k.problem()).close('}');
+    }
+    json.close(']').name("drm").open('[');
+    r.drm().forEach(d -> data(json, d));
+    json.close(']').name("tracks").open('[');
+    for (Protection.Track t : r.tracks()) {
+      json.open('{').put("type", t.type()).put("format", t.format()).put("scheme", t.scheme()).put("keyId", t.keyId())
+          .put("pattern", t.pattern()).put("encrypted", t.encrypted()).close('}');
+    }
+    json.close(']').name("findings").open('[');
+    r.findings().forEach(f -> finding(json, f));
+    return parse(json.close(']').put("problem", r.problem()).close('}').toString());
+  }
+
+  private static void data(Json json, DrmData d) {
+    json.open('{').put("system", d.system()).put("systemId", d.systemId()).put("format", d.format()).name("keyIds").strings(d.keyIds())
+        .put("scheme", d.scheme()).put("provider", d.provider()).put("contentId", d.contentId()).put("licenseUrl", d.licenseUrl())
+        .close('}');
+  }
+
   @JSExport
   public static String version() {
     return VERSION;
@@ -114,6 +156,12 @@ public final class HlsChecker {
     return value == null ? otherwise : value;
   }
 
+  @JSBody(params = "o", script = "return o === undefined || o === null;")
+  private static native boolean missing(JSObject o);
+
+  @JSBody(params = "o", script = "return String(o);")
+  private static native String string(JSObject o);
+
   @JSBody(params = {"o", "name"}, script = "var v = o ? o[name] : null; return v === undefined || v === null ? null : String(v);")
   private static native String property(JSObject o, String name);
 
@@ -128,18 +176,24 @@ public final class HlsChecker {
           .put("version", p.version()).put("targetDuration", p.targetDuration()).put("segmentCount", p.segmentCount())
           .put("totalDuration", p.totalDuration()).put("live", p.live()).put("playlistType", p.playlistType())
           .put("variantCount", p.variantCount()).put("renditionCount", p.renditionCount()).put("error", p.error())
-          .put("partTarget", p.partTarget()).close('}');
-    }
-    json.close(']').name("findings").open('[');
-    for (Finding f : r.findings()) {
-      json.open('{').put("severity", f.severity().name()).put("code", f.code()).put("message", f.message())
-          .put("source", f.source()).put("line", f.line()).put("reference", f.reference());
-      if (!f.alsoIn().isEmpty()) {
-        json.name("alsoIn").strings(f.alsoIn());
+          .put("partTarget", p.partTarget());
+      if (p.drm() != null) {
+        json.name("drm").strings(p.drm());
       }
       json.close('}');
     }
+    json.close(']').name("findings").open('[');
+    r.findings().forEach(f -> finding(json, f));
     return json.close(']').name("notes").strings(r.notes()).close('}').toString();
+  }
+
+  private static void finding(Json json, Finding f) {
+    json.open('{').put("severity", f.severity().name()).put("code", f.code()).put("message", f.message())
+        .put("source", f.source()).put("line", f.line()).put("reference", f.reference());
+    if (!f.alsoIn().isEmpty()) {
+      json.name("alsoIn").strings(f.alsoIn());
+    }
+    json.close('}');
   }
 
   @JSBody(params = "json", script = "return JSON.parse(json);")

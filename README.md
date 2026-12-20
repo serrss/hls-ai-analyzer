@@ -22,6 +22,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 - **Master playlists**: `BANDWIDTH`/`CODECS`/`RESOLUTION`/`FRAME-RATE` on every variant, `AUDIO`/`VIDEO`/`SUBTITLES`/`CLOSED-CAPTIONS` group references, `EXT-X-MEDIA` rendition rules (names, defaults, `INSTREAM-ID`), I-frame playlists, session data.
 - **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations and media timestamps that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
 - **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, timestamps that jump from one segment to the next, WebVTT headers, cue times and `X-TIMESTAMP-MAP` (§3.5), and subtitles that don't appear at the same time as the video they belong to. **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
+- **DRM** with FairPlay, Widevine and PlayReady, without a license: systems that ask for different keys, segments encrypted with another key or scheme than the playlist says, data that can't be read, and media that should be encrypted and isn't, [see below](#with-drm).
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
 - **Live streams**: a playlist that caches keep too long. With `--watch`: segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls. Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
@@ -85,7 +86,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.11.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.12.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -142,6 +143,16 @@ No page at hand? The [player on the website](https://hls-ai-analyzer.com/player)
 When a page plays several streams, such as an ad first, the one with the most requests is checked. `--stream TEXT` chooses the one with `TEXT` in its URL.
 
 > A HAR file can contain cookies and tokens of the person who recorded it. Handle it like a password. `--redact` keeps the ones it recognizes out of the report.
+
+### With DRM
+
+Streams with FairPlay, Widevine or PlayReady need no extra option, and no key or license either. Only the samples are encrypted. Everything around them stays readable, so the analyzer
+
+- reads what the playlist gives each system, a Widevine `pssh` box or a PlayReady header, and finds systems that ask for different keys,
+- compares that with the segments: the key ID, the scheme (`cbcs` or `cenc`), and whether they are encrypted at all,
+- still checks duration, bitrate, codecs, resolution and key frames.
+
+A clear beginning before the encrypted part is recognized and isn't a mistake. Whether a license server answers is something only a player with a license can tell. To read a single key tag or a `pssh` box, use the [page on the website](https://hls-ai-analyzer.com/drm). It works in the browser and uploads nothing.
 
 ### For Apple devices
 
@@ -238,7 +249,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.11.0
+- uses: serrss/hls-ai-analyzer@v0.12.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -299,7 +310,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.11.0
+- uses: serrss/hls-ai-analyzer@v0.12.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"

@@ -2,7 +2,7 @@
 
 `hls-checker.js` is the part of the analyzer that needs only the text of playlists, for browsers and Node. It is compiled from the same Java classes with [TeaVM](https://teavm.org), so it says exactly what the command line says: same codes, same messages, same lines. [hls-ai-analyzer.com/check](https://hls-ai-analyzer.com/check) runs on it.
 
-It covers the RFC 8216 rules of a playlist, Low-Latency HLS, `EXT-X-DATERANGE` with interstitials and SCTE-35, content steering, the comparison of variants and renditions, the security checks of playlists, and Apple's rules as far as they are about playlists. It loads nothing itself. Segments, keys, response headers and live updates are only for the command line.
+It covers the RFC 8216 rules of a playlist, Low-Latency HLS, `EXT-X-DATERANGE` with interstitials and SCTE-35, content steering, the comparison of variants and renditions, the security checks of playlists, and Apple's rules as far as they are about playlists. `drm()` also reads the init segment of a stream with DRM. The module loads nothing itself. Segments, keys, response headers and live updates are only for the command line.
 
 ## Use it
 
@@ -26,6 +26,7 @@ for (const f of findings) console.log(f.severity, f.code, f.source, f.line ?? ""
 - `links(playlist)` lists the media playlists of a master playlist as `{ role, label, url }`. For a media playlist, the list is empty.
 - `check(playlists, options)` returns the report that `--format json` prints. The first playlist is the one to check, the others are those it lists. A playlist that isn't given is mentioned in `notes`. One with a `problem` instead of a `text` is reported as `PLAYLIST_UNREACHABLE`.
 - `fix(playlists)` corrects mistakes that have only one sensible correction, like `--fix`. It returns the playlists that changed as `{ url, text, changes }`, and each change is `{ codes, line, newLine, before, after }`.
+- `drm(text, file)` says what is in DRM data and whether it fits together. The text is a playlist, some of its key tags, or a pssh box or PlayReady Object in Base64. The file, an `Int8Array`, is an init segment of fMP4 or an MPEG-TS segment, and either can be missing. The result has `keys`, `drm`, `tracks`, `findings` and, when something can't be read, `problem`. [hls-ai-analyzer.com/drm](https://hls-ai-analyzer.com/drm) runs on it.
 - `options.profile` is `"none"` or `"apple"`. `options.now` (milliseconds since 1970) replaces the current time, for checks that compare with it.
 - `version()` is the version of the analyzer.
 

@@ -1,8 +1,9 @@
 // What the module offers to other programs, see web/README.md.  node --test web/test/*.mjs
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const { check, fix, links } = await import(new URL("../target/hls-checker.js", import.meta.url));
+const { check, drm, fix, links } = await import(new URL("../target/hls-checker.js", import.meta.url));
 const MASTER = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",URI="audio/en.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="a"\nlow.m3u8?token=1\n';
 const MEDIA = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:9,\na.ts\n#EXT-X-ENDLIST\n";
 const codes = (report) => report.findings.map((f) => f.code);
@@ -30,6 +31,18 @@ test("fix() corrects what has only one sensible correction", () => {
   assert.deepEqual(fixed.changes, [{ codes: ["EXTINF_EXCEEDS_TARGET"], line: 2, newLine: 2, before: "#EXT-X-TARGETDURATION:6", after: "#EXT-X-TARGETDURATION:9" }]);
   assert.deepEqual(fix([{ url, text: fixed.text }]), [], "nothing is left to correct");
   assert.deepEqual(fix([{ text: MASTER }, { text: "<html>\nnot found\n</html>" }]), []);
+});
+
+test("drm() says what the keys name and whether they fit the media", () => {
+  const sample = (f) => readFileSync(new URL(`../../site/samples/drm/${f}`, import.meta.url)), init = new Int8Array(sample("init.mp4"));
+  const good = drm(sample("keys.txt").toString(), init), id = "6d0f3a52-c1b8-4e7f-9a2d-5c80e1f7b346";
+  assert.deepEqual(good.keys.map((k) => [k.line, k.system, k.scheme, k.data?.keyIds[0]]), [[1, "FairPlay", "cbcs", undefined], [2, "Widevine", "cbcs", id], [3, "PlayReady", "cbcs", id]]);
+  assert.deepEqual(good.tracks, [{ type: "video", format: "avc1", scheme: "cbcs", keyId: id, pattern: "1:9", encrypted: true }]);
+  assert.deepEqual([good.findings, good.problem], [[], undefined]);
+  const bad = drm(sample("old-key.txt").toString());
+  assert.deepEqual(bad.findings.map((f) => [f.code, f.line]), [["DRM_KEY_IDS_DIFFER", 3]]);
+  assert.match(drm("hello world!").problem, /neither/);
+  for (const nothing of [["", null], [], [undefined, undefined], [null]]) assert.deepEqual(drm(...nothing), { keys: [], drm: [], tracks: [], findings: [] });
 });
 
 test("a playlist without an address", () => assert.ok(codes(check([{ text: MEDIA }])).includes("EXTINF_EXCEEDS_TARGET")));
