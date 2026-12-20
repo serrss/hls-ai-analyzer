@@ -122,6 +122,19 @@
   </div>
 </section>
 
+<section class="sec" id="compare">
+  <div class="wrap">
+    <div class="title"><h2>Is it still the same stream?</h2><p>A new encoder or a second CDN should change nothing for viewers. With <code>--compare</code>, the analyzer reads both streams and lists what is different.</p></div>
+    <div class="window">
+      <table class="diff">
+        <thead><tr><th scope="col">Where</th><th scope="col">What</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tbody>{{compareRows}}</tbody>
+      </table>
+    </div>
+    <p class="same">{{compareSame}} <a href="/compare">Compare two of your own in the browser</a></p>
+  </div>
+</section>
+
 <section class="sec" id="security">
   <div class="wrap">
     <div class="split">

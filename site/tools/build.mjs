@@ -284,6 +284,20 @@ for (const [f, codes] of [["keys.txt", ""], ["old-key.txt", "DRM_KEY_IDS_DIFFER"
   if (found !== codes) fail(`samples/drm/${f} should give ${codes || "no findings"}, not ${found}`);
 }
 
+// ---- two versions of one stream, with the same table as on /compare
+const { rows: diffRows } = await import(pathToFileURL(join(site, "src", "diff.js")));
+const pair = (name) => ["before", "after"].map((side) => {
+  const get = (url) => ({ url, text: read(site, "samples", "compare", name, side, url.split("/").at(-1)) });
+  const top = get(`https://example.com/${side}/master.m3u8`);
+  return [top, ...checker.links(top).map((l) => get(l.url))];
+});
+const [encoder, cdn] = ["encoder", "cdn"].map((name) => checker.compare(...pair(name)));
+if (!encoder.differences.some((d) => d.effect) || encoder.mistakes.length !== 1 || !cdn.differences.some((d) => /behind/.test(d.effect)) || encoder.notes.length + cdn.notes.length) fail("samples/compare doesn't show what it should");
+const compareRows = diffRows(encoder.differences).map((r) => `
+          <tr>${r.subject ? `<th scope="rowgroup"${r.span > 1 ? ` rowspan="${r.span}"` : ""}>${esc(r.subject)}</th>` : ""}<td>${esc(r.what)}${r.effect ? `<span class="note">${esc(r.effect)}</span>` : ""}</td><td data-side="Before">${esc(r.before)}</td><td data-side="After">${esc(r.after)}</td></tr>`).join("");
+const [only] = encoder.mistakes;
+const compareSame = `It also compares the findings: <a data-check="${only.code}" href="/checks#${only.code}">${only.code}</a> is new in this one.`;
+
 // ---- the player: exactly the files of the npm package hls.js, checked again on each build
 const HLSJS = "1.7.5";
 const VENDOR = {
@@ -304,7 +318,7 @@ const values = {
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
   sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
-  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary,
+  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame,
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
 
@@ -317,7 +331,8 @@ cpSync(module, join(dist, "hls-checker.js"));
 for (const f of readdirSync(join(site, "samples", "stream")).filter((f) => f.endsWith(".m3u8"))) cpSync(join(site, "samples", "stream", f), join(dist, "example", f));
 cpSync(join(site, "samples", "fix", "broken.m3u8"), join(dist, "example", "broken.m3u8"));
 for (const f of readdirSync(join(site, "samples", "drm"))) cpSync(join(site, "samples", "drm", f), join(dist, "example", `drm-${f}`));
-const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_top.html"), foot: read(site, "src", "_foot.html") };
+cpSync(join(site, "samples", "compare"), join(dist, "example", "compare"), { recursive: true });
+const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_top.html"), foot: read(site, "src", "_foot.html"), tools: read(site, "src", "_tools.html").trimEnd() };
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
   if (f === "player.js") writeFileSync(join(dist, f), read(dist, f).replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`)));
@@ -325,7 +340,7 @@ for (const f of readdirSync(dist)) {
   if (!f.endsWith(".html")) continue;
   const here = `<a href="/${f.replace(".html", "")}"`;
   const html = read(dist, f)
-    .replace(/{{(head|top|foot)}}/g, (_, k) => k === "top" ? parts.top.replace(here, `${here} aria-current="page"`) : parts[k])
+    .replace(/{{(head|top|foot|tools)}}/g, (_, k) => k === "top" || k === "tools" ? parts[k].replace(here, `${here} aria-current="page"`) : parts[k])
     .replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`));
   for (const [, code] of html.matchAll(/data-check="([^"]+)"/g)) if (!known.has(code)) fail(`${f} names unknown check ${code}`);
   if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`${f} has inline script or style, which the CSP blocks`);

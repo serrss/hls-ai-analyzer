@@ -86,7 +86,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.12.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.13.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -124,6 +124,34 @@ Corrected  corrected/1080p.m3u8
 - Each correction is checked, and one that would bring a new problem is dropped. Durations, the order of segments and the encryption stay as they are.
 - What needs a decision or a look at the media, such as a missing `BANDWIDTH`, stays in the report for you. [These checks](docs/CHECKS.md#what---fix-corrects) can be corrected.
 - Only playlists with corrections are written. They keep their places relative to each other, so you can copy the folder over the originals.
+
+### Compare two streams
+
+```sh
+java -jar hls-analyzer.jar --no-ai https://staging.example.com/master.m3u8 --compare https://example.com/master.m3u8
+```
+
+Staging and production, before and after a change of the encoder, or one stream from two CDNs: `--compare` lists what isn't the same, and what it means for viewers.
+
+```
+Compared with  https://example.com/master.m3u8
+  5 differences, and 1 check that finds something more or less often.
+  - 426x240  removed
+    Connections slower than 820 kbps have no quality that fits.
+  - audio Español  removed
+    No longer there for viewers to choose.
+  ~ all qualities  Segment duration: 6 s → 4 s
+  ~ 1920x1080  Bandwidth: 6.2 Mbps → 5.4 Mbps
+  ~ audio English  Segment duration: 6 s → 4 s
+  + ERROR    EXTINF_EXCEEDS_TARGET  new
+```
+
+- Qualities and languages are matched by what they are, so other file names, hosts and tokens make no difference.
+- Compared are qualities, codecs, bitrates (from 5 % on), frame rates and HDR, audio, subtitles and captions, DRM systems and encryption, containers, segment durations and where segments start, ad breaks, and for live streams the window and how far one is behind the other.
+- The findings of both are compared, too. The report itself is only about the first stream, and differences don't change the exit code. In JSON they are in `comparison`.
+- Headers from `-H` go to the second stream only when it is on the same host.
+
+[hls-ai-analyzer.com/compare](https://hls-ai-analyzer.com/compare) does the same in the browser, from addresses, files or pasted text.
 
 ### Recordings of a player
 
@@ -211,6 +239,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 | `--junit FILE` | Also write JUnit XML, which GitLab, Jenkins, Azure DevOps and others show as test results. Findings at or above `--fail-on` are failed tests. |
 | `--ignore CODE` | Leave findings with this code out of the report, the AI review and the exit code. Repeatable and comma-separated; `SEC_*` ignores every code that starts with `SEC_`. The report notes what was ignored. |
 | `--fix DIR` | Write corrected copies of the playlists to this folder, where a mistake has only one sensible correction, [see above](#correct-what-is-obvious). |
+| `--compare URL` | Also list what is different from this stream, [see above](#compare-two-streams). |
 | `--baseline FILE` | Report only what's new since an earlier JSON report, [see below](#only-new-findings). |
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
 | `--mcp` | Run as a server for [AI assistants](#in-an-ai-assistant). Takes no URL. |
@@ -249,7 +278,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.12.0
+- uses: serrss/hls-ai-analyzer@v0.13.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -310,7 +339,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.12.0
+- uses: serrss/hls-ai-analyzer@v0.13.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"

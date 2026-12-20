@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
-const { check, drm, fix, version } = await import(new URL("../target/hls-checker.js", import.meta.url));
+const { check, compare, drm, fix, version } = await import(new URL("../target/hls-checker.js", import.meta.url));
 const samples = join(repo, "site", "samples");
 const NOW = 1797780000000, EACH = Number(process.env.MUTATIONS ?? 60);
 
@@ -86,6 +86,33 @@ test(`the same reports as in Java for ${cases.length} cases`, () => {
   });
   assert.ok(codes.size > 90, `only ${codes.size} checks found something`);
   assert.ok(fixed.size > 20, `only ${fixed.size} of them were corrected: ${[...fixed]}`);
+});
+
+test("the same differences as in Java", () => {
+  const folders = ["cdn/before", "cdn/after", "encoder/before", "encoder/after"].map((d) => readdirSync(join(samples, "compare", d)).filter((f) => f.endsWith(".m3u8"))
+    .sort((a, b) => (b === "master.m3u8") - (a === "master.m3u8")).map((f) => ({ url: `https://cdn.example.com/${d}/${f}`, text: read(`compare/${d}/${f}`) })));
+  const bent = (all) => all.map((p) => pick(2) ? { ...p, text: broken(p.text) } : p);
+  const pairs = folders.flatMap((a) => folders.map((b) => [a, b])); // and then the broken ones, each with its neighbor
+  for (let k = 0; k < EACH * 4; k++) { const n = pick(4); pairs.push([folders[n], bent(folders[pick(3) ? n ^ 1 : pick(4)])]); }
+  const streams = cases.filter((c) => c.playlists.length > 1 && c.profile === "none").map((c) => c.playlists);
+  streams.forEach((s, i) => pairs.push([streams[(i + 1) % streams.length], s], [streams[0], s]));
+  cases.filter((c) => c.playlists.length === 1 && c.profile === "none").forEach((c, i, all) => { if (i) pairs.push([all[i - 1].playlists, c.playlists]); });
+
+  const input = join(dir, "pairs.jsonl"), output = join(dir, "differences.jsonl"), seen = new Set(), failed = [];
+  writeFileSync(input, pairs.map(([before, after]) => JSON.stringify({ compare: { before, after }, profile: "none", now: NOW })).join("\n"));
+  execFileSync("java", ["-cp", join(repo, "target", "hls-analyzer.jar"), fileURLToPath(new URL("Reference.java", import.meta.url)), input, output, version()]);
+  const results = readFileSync(output, "utf8").trim().split("\n");
+  assert.equal(results.length, pairs.length);
+  pairs.forEach(([before, after], i) => {
+    const java = JSON.parse(results[i]), say = `pair ${i}: ${JSON.stringify([before, after])}`;
+    let js;
+    try { js = compare(before, after, { profile: "none", now: NOW }); } catch (e) { js = { failed: true }; }
+    if (java.failed) failed.push(`${java.failed} in ${say}`.slice(0, 2000));
+    assert.deepEqual(js, java.failed ? { failed: true } : java, say);
+    for (const d of java.differences ?? []) seen.add(d.what?.replace(/\d+/, "N") ?? d.change);
+  });
+  assert.ok(seen.size > 30, `only ${seen.size} kinds of differences: ${[...seen]}`);
+  assert.equal(failed.length, 0, `both failed for ${failed.length} of ${pairs.length} pairs, the first: ${failed[0]}`);
 });
 
 test("the same about DRM data as in Java", () => {

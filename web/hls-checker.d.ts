@@ -44,6 +44,35 @@ export function links(playlist: Playlist): Link[];
 /** Checks a playlist and, if it is a master playlist, the given playlists that it lists. */
 export function check(playlists: Playlist[], options?: { profile?: "none" | "apple"; now?: number }): Report;
 
+export type Comparison = {
+  reference: string;
+  /** How many media playlists could be compared. */
+  playlists: number;
+  differences: {
+    change: "ADDED" | "REMOVED" | "CHANGED";
+    area: "stream" | "quality" | "audio" | "subtitles" | "captions" | "video";
+    /** The qualities or languages that it is about. Empty for the whole stream. */
+    where: string[];
+    /** Whether these are all that could be compared. */
+    everywhere: boolean;
+    /** The property that changed. Missing when a quality or language was added or removed. */
+    what?: string;
+    before?: string;
+    after?: string;
+    /** What it means for players and viewers. */
+    effect?: string;
+  }[];
+  /** Checks that found something more often in one of them, and how often. */
+  mistakes: { severity: "ERROR" | "WARNING" | "INFO"; code: string; before: number; after: number; message: string }[];
+  notes: string[];
+};
+
+/**
+ * Says what is different in a stream that should be like another one. Each list starts with the master playlist. Qualities and
+ * languages are matched by what they are, not by their address.
+ */
+export function compare(reference: Playlist[], stream: Playlist[], options?: { profile?: "none" | "apple"; now?: number }): Comparison;
+
 export type Change = {
   /** The findings that it corrects. */
   codes: string[];

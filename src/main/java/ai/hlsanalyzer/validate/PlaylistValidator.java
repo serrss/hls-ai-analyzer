@@ -955,7 +955,7 @@ public final class PlaylistValidator {
     return VIDEO_CODEC_PREFIXES.contains(prefix);
   }
 
-  static OffsetDateTime parseDateTime(String value) {
+  public static OffsetDateTime parseDateTime(String value) {
     if (value == null) {
       return null;
     }

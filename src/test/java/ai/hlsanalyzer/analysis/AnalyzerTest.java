@@ -555,4 +555,53 @@ class AnalyzerTest {
       assertEquals(in, Analyzer.mergeRepeats(in));
     }
   }
+
+  /** What --fix and --compare get after an analysis. */
+  @Nested
+  class LoadedPlaylists {
+
+    private static final String TWO = master("#EXT-X-STREAM-INF:BANDWIDTH=2," + VARIANT_ATTRS, "b.m3u8",
+        "#EXT-X-STREAM-INF:BANDWIDTH=1," + VARIANT_ATTRS, "a.m3u8", "#EXT-X-STREAM-INF:BANDWIDTH=3," + VARIANT_ATTRS, "gone.m3u8");
+
+    private Analyzer analyzed(MapFetcher f, String uri) throws FetchException {
+      Analyzer a = new Analyzer(f, new SegmentChecker(f, null), new AnalysisOptions(AnalysisOptions.VariantMode.ALL, 0, 1), null);
+      a.analyze(URI.create(uri));
+      return a;
+    }
+
+    private static MapFetcher moved(MapFetcher f, String from, String to, String body) {
+      return f.respond(from, c -> new Response(c.uri(), URI.create(to), 200, body.getBytes(StandardCharsets.UTF_8), MapFetcher.M3U8, 1, false));
+    }
+
+    private static List<String> requested(Analyzer a) {
+      return a.documents().stream().map(d -> d.requested().toString()).toList();
+    }
+
+    @Test
+    void theInputIsFirst() throws Exception {
+      Analyzer a = analyzed(new MapFetcher().ok(MASTER, TWO).ok(D + "a.m3u8", MEDIA).ok(D + "b.m3u8", MEDIA), MASTER);
+      assertEquals(List.of(MASTER, D + "a.m3u8", D + "b.m3u8"), requested(a), "without the one that wasn't there");
+      assertEquals(List.of(TWO, MEDIA, MEDIA), a.documents().stream().map(TextAnalysis.Document::text).toList());
+      assertEquals(3, a.playlists().size());
+    }
+
+    @Test
+    void twoAddressesForOneFile() throws Exception {
+      String one = "https://cdn.example.com/one.m3u8";
+      MapFetcher f = moved(moved(new MapFetcher(), D + "a.m3u8", one, MEDIA), D + "b.m3u8", one, MEDIA);
+      Analyzer a = analyzed(moved(f, "https://example.com/go", MASTER, TWO), "https://example.com/go");
+      assertEquals(List.of(MASTER, one), a.playlists().stream().map(r -> r.finalUri().toString()).toList(), "each file once");
+      assertEquals("https://example.com/go", requested(a).get(0));
+      assertEquals(List.of(D + "a.m3u8", D + "b.m3u8"), requested(a).stream().skip(1).sorted().toList(), "as the master playlist gives them");
+      assertEquals(List.of(MASTER, one, one), a.documents().stream().map(d -> d.uri().toString()).toList());
+    }
+
+    @Test
+    void onlyThoseOfTheLastAnalysis() throws Exception {
+      MapFetcher f = new MapFetcher().ok(MASTER, TWO).ok(D + "a.m3u8", MEDIA).ok(D + "b.m3u8", MEDIA);
+      Analyzer a = analyzed(f, MASTER);
+      a.analyze(URI.create(D + "a.m3u8"));
+      assertEquals(List.of(D + "a.m3u8"), requested(a));
+    }
+  }
 }

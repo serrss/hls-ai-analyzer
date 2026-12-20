@@ -146,6 +146,29 @@ class AnalysisReportTest {
     assertSame(base, base.without(baseline(dir, f(Severity.ERROR, "z", 1))), "nothing known, no note");
   }
 
+  /** Each of these makes a copy, and what isn't named there would be lost. */
+  @Test
+  void everyCopyKeepsTheComparisonAndTheCorrections(@TempDir Path dir) throws IOException {
+    StreamComparison.Result comparison = new StreamComparison.Result("https://example.com/a.m3u8", 1, List.of(
+        new StreamComparison.Difference(StreamComparison.Change.ADDED, "quality", List.of("640x360"), false, null, null, null, null)),
+        List.of(), List.of());
+    List<AnalysisReport.Corrected> fixes = List.of(new AnalysisReport.Corrected("https://example.com/b.m3u8", "out/b.m3u8", List.of()));
+    Finding error = new Finding(Severity.ERROR, "EXTINF_INVALID", "m", "a", 1, null);
+    AnalysisReport plain = Reports.report(error, f(Severity.INFO, "b", 2));
+    assertNull(plain.comparison());
+
+    AnalysisReport r = plain.withComparison(comparison).withFixes(fixes, "a note");
+    assertEquals(plain.findings(), r.findings());
+    assertEquals(plain.status(), r.status(), "differences are no mistakes");
+    List<AnalysisReport> copies = List.of(r, plain.withFixes(fixes, "a note").withComparison(comparison), r.withExtra(List.of(
+        f(Severity.WARNING, "c", 3)), List.of("n"), null), r.limitedTo(1), r.without(IgnoreRules.parse(List.of("EXTINF_INVALID"))),
+        r.without(baseline(dir, error)), r.withAi(Reports.ai("s"), List.of("n")), r.redacted());
+    for (AnalysisReport copy : copies) {
+      assertEquals(comparison, copy.comparison());
+      assertEquals(fixes, copy.fixes());
+    }
+  }
+
   @Test
   void withoutIsTheSameReportWhenNothingMatches() {
     AnalysisReport base = Reports.report(new Finding(Severity.INFO, "UNKNOWN_TAG", "m", "a", 3, null));

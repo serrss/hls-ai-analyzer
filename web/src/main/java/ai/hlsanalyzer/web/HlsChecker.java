@@ -3,6 +3,7 @@ package ai.hlsanalyzer.web;
 import ai.hlsanalyzer.analysis.AnalysisOptions.Profile;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.analysis.TextAnalysis;
 import ai.hlsanalyzer.analysis.TextAnalysis.Document;
 import ai.hlsanalyzer.analysis.TextAnalysis.Link;
@@ -30,7 +31,7 @@ import org.teavm.jso.typedarrays.Int8Array;
  */
 public final class HlsChecker {
 
-  static final String VERSION = "0.12.0";
+  static final String VERSION = "0.13.0";
   /** For a playlist that was pasted, so nobody knows where it is from. */
   private static final String NO_URL = "file:///playlist.m3u8";
 
@@ -55,22 +56,53 @@ public final class HlsChecker {
    */
   @JSExport
   public static JSObject check(JSArrayReader<JSObject> playlists, JSObject options) {
+    return parse(json(report(documents(playlists, "check() needs a list"), options)));
+  }
+
+  /**
+   * {@code compare([top, ...others], [top, ...others], {profile, now})}: what is different in the second stream, in the format of
+   * {@code comparison} in the JSON report. Both lists and the options are those of {@code check}.
+   */
+  @JSExport
+  public static JSObject compare(JSArrayReader<JSObject> reference, JSArrayReader<JSObject> stream, JSObject options) {
+    List<Document> a = documents(reference, "compare() needs two lists");
+    List<Document> b = documents(stream, "compare() needs two lists");
+    StreamComparison.Result r = StreamComparison.compare(a, report(a, options).findings(), b, report(b, options).findings());
+    Json json = new Json().open('{').put("reference", r.reference()).put("playlists", r.playlists()).name("differences").open('[');
+    for (StreamComparison.Difference d : r.differences()) {
+      json.open('{').put("change", d.change().name()).put("area", d.area()).name("where").strings(d.where())
+          .put("everywhere", d.everywhere()).put("what", d.what()).put("before", d.before()).put("after", d.after())
+          .put("effect", d.effect()).close('}');
+    }
+    json.close(']').name("mistakes").open('[');
+    for (StreamComparison.Mistake m : r.mistakes()) {
+      json.open('{').put("severity", m.severity().name()).put("code", m.code()).put("before", m.before()).put("after", m.after())
+          .put("message", m.message()).close('}');
+    }
+    return parse(json.close(']').name("notes").strings(r.notes()).close('}').toString());
+  }
+
+  private static List<Document> documents(JSArrayReader<JSObject> playlists, String otherwise) {
     List<Document> all = new ArrayList<>();
-    for (int i = 0; i < playlists.getLength(); i++) {
+    for (int i = 0; !missing(playlists) && i < playlists.getLength(); i++) {
       JSObject p = playlists.get(i);
       all.add(new Document(uri(get(p, "url", NO_URL)), finalUri(p), get(p, "text", i == 0 ? "" : null),
           get(p, "problem", "nothing")));
     }
     if (all.isEmpty()) {
-      throw new IllegalArgumentException("check() needs a list with at least one playlist");
+      throw new IllegalArgumentException(otherwise + " with at least one playlist");
     }
+    return all;
+  }
+
+  private static AnalysisReport report(List<Document> all, JSObject options) {
     String profile = get(options, "profile", "none");
     if (!profile.equals("none") && !profile.equals("apple")) {
       throw new IllegalArgumentException("Unknown profile " + profile + ": there are none and apple");
     }
     String now = get(options, "now", null);
-    return parse(json(TextAnalysis.check(all.get(0), all.subList(1, all.size()), Profile.valueOf(profile.toUpperCase(Locale.ROOT)),
-        now == null ? Instant.now() : Instant.ofEpochMilli((long) Double.parseDouble(now)), VERSION)));
+    return TextAnalysis.check(all.get(0), all.subList(1, all.size()), Profile.valueOf(profile.toUpperCase(Locale.ROOT)),
+        now == null ? Instant.now() : Instant.ofEpochMilli((long) Double.parseDouble(now)), VERSION);
   }
 
   /**

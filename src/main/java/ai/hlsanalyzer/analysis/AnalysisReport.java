@@ -29,6 +29,7 @@ public record AnalysisReport(
     WatchSummary watch,
     AiSummary ai,
     List<Corrected> fixes,
+    StreamComparison.Result comparison,
     List<String> notes,
     @JsonIgnore Map<String, String> excerpts) {
 
@@ -43,14 +44,19 @@ public record AnalysisReport(
                         Status status, Counts counts, List<PlaylistReport> playlists, List<Finding> findings,
                         WatchSummary watch, AiSummary ai, List<String> notes, Map<String, String> excerpts) {
     this(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists, findings, watch, ai, null,
-        notes, excerpts);
+        null, notes, excerpts);
   }
 
   public AnalysisReport withFixes(List<Corrected> corrected, String note) {
     List<String> n = new java.util.ArrayList<>(notes);
     n.add(note);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, ai, corrected, List.copyOf(n), excerpts);
+        findings, watch, ai, corrected, comparison, List.copyOf(n), excerpts);
+  }
+
+  public AnalysisReport withComparison(StreamComparison.Result result) {
+    return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
+        findings, watch, ai, fixes, result, notes, excerpts);
   }
 
   /** Result of {@code --watch}: how a live playlist behaved over time. */
@@ -68,7 +74,7 @@ public record AnalysisReport(
     n.addAll(extraNotes);
     Counts c = Counts.of(sorted);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
-        sorted, watchSummary == null ? watch : watchSummary, ai, fixes, List.copyOf(n), excerpts);
+        sorted, watchSummary == null ? watch : watchSummary, ai, fixes, comparison, List.copyOf(n), excerpts);
   }
 
   /** Keeps the first {@code max} findings, which are the most severe. The counts still say how many there are. */
@@ -79,7 +85,7 @@ public record AnalysisReport(
     List<String> n = new java.util.ArrayList<>(notes);
     n.add("Only the first " + max + " of " + findings.size() + " findings are listed.");
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings.subList(0, max), watch, ai, fixes, List.copyOf(n), excerpts);
+        findings.subList(0, max), watch, ai, fixes, comparison, List.copyOf(n), excerpts);
   }
 
   /** Drops the findings {@code rules} ignore, with a note that says how many, so nothing vanishes unseen. */
@@ -110,7 +116,7 @@ public record AnalysisReport(
     n.add(note);
     Counts c = Counts.of(kept);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
-        List.copyOf(kept), watch, ai, fixes, List.copyOf(n), excerpts);
+        List.copyOf(kept), watch, ai, fixes, comparison, List.copyOf(n), excerpts);
   }
 
   /**
@@ -129,6 +135,7 @@ public record AnalysisReport(
             watch.failedReloads(), watch.newSegments(), watch.firstMediaSequence(), watch.lastMediaSequence(),
             watch.averageUpdateSeconds(), watch.ended()),
         ai == null ? null : ai.redacted(), fixes == null ? null : fixes.stream().map(AnalysisReport::redacted).toList(),
+        comparison == null ? null : comparison.redacted(),
         notes.stream().map(Secrets::redact).toList(), cleanExcerpts);
   }
 
@@ -172,6 +179,6 @@ public record AnalysisReport(
 
   public AnalysisReport withAi(AiSummary summary, List<String> newNotes) {
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, summary, newNotes, excerpts);
+        findings, watch, summary, fixes, comparison, newNotes, excerpts);
   }
 }

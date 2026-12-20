@@ -3,6 +3,7 @@ package ai.hlsanalyzer.report;
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.Finding;
 import java.time.ZoneOffset;
@@ -31,7 +32,7 @@ public final class HtmlRenderer implements ReportRenderer {
       .FAIL,.ERROR,.error{color:var(--err)}.WARN,.WARNING,.warning{color:var(--warn)}.INFO,.info{color:var(--info)}.OK{color:var(--ok)}
       .card{background:var(--tile);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:0 0 12px}
       .card p{margin:8px 0 0}.head{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}.head b{font:600 13px var(--mono)}
-      .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14.5px}
+      .scroll{overflow-x:auto}.scroll+.scroll{margin-top:28px}table{width:100%;border-collapse:collapse;font-size:14.5px}
       td,th{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-top:1px solid var(--line)}th{color:var(--muted);\
       font-weight:500;border-top:0}
       footer{margin-top:48px;font-size:14px;color:var(--muted)}@media print{.card{break-inside:avoid}}
@@ -59,6 +60,9 @@ public final class HtmlRenderer implements ReportRenderer {
     }
     for (Finding f : r.findings()) {
       finding(h, f, r.url());
+    }
+    if (r.comparison() != null) {
+      compared(h, r.comparison());
     }
     playlists(h, r);
     if (r.notes() != null && !r.notes().isEmpty()) {
@@ -103,6 +107,34 @@ public final class HtmlRenderer implements ReportRenderer {
       h.append(" <span class=\"muted\">").append(esc(f.reference())).append("</span>");
     }
     h.append("</p></div>\n");
+  }
+
+  private static void compared(StringBuilder h, StreamComparison.Result r) {
+    h.append("<h2>Compared with another stream</h2>\n<p><code>").append(esc(r.reference())).append("</code></p>\n<p class=\"muted\">")
+        .append(esc(r.headline())).append(".</p>\n");
+    if (!r.differences().isEmpty()) {
+      h.append("<div class=\"scroll\"><table>\n<tr><th>Where</th><th>What</th><th>Before</th><th>Now</th></tr>\n");
+      for (StreamComparison.Difference d : r.differences()) {
+        boolean changed = d.change() == StreamComparison.Change.CHANGED;
+        h.append("<tr><td>").append(esc(d.subject())).append("</td><td>").append(esc(changed ? d.what() : d.text()));
+        if (d.effect() != null) {
+          h.append("<br><span class=\"muted\">").append(esc(d.effect())).append("</span>");
+        }
+        h.append("</td><td>").append(changed ? esc(d.before()) : "").append("</td><td>").append(changed ? esc(d.after()) : "")
+            .append("</td></tr>\n");
+      }
+      h.append("</table></div>\n");
+    }
+    if (!r.mistakes().isEmpty()) {
+      h.append("<div class=\"scroll\"><table>\n<tr><th>Severity</th><th>Check</th><th>Before</th><th>Now</th></tr>\n");
+      for (StreamComparison.Mistake m : r.mistakes()) {
+        h.append("<tr><td class=\"").append(m.severity()).append("\">").append(m.severity()).append("</td><td><code>").append(esc(m.code()))
+            .append("</code><br><span class=\"muted\">").append(esc(m.message())).append("</span></td><td>").append(m.before())
+            .append("</td><td>").append(m.after()).append("</td></tr>\n");
+      }
+      h.append("</table></div>\n");
+    }
+    r.notes().forEach(n -> h.append("<p class=\"muted\">").append(esc(n)).append("</p>\n"));
   }
 
   private static void playlists(StringBuilder h, AnalysisReport r) {

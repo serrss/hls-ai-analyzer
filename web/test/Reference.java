@@ -1,4 +1,6 @@
 import ai.hlsanalyzer.analysis.AnalysisOptions.Profile;
+import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.analysis.TextAnalysis;
 import ai.hlsanalyzer.analysis.TextAnalysis.Document;
 import ai.hlsanalyzer.drm.DrmInspector;
@@ -18,7 +20,8 @@ import java.util.Map;
 
 /**
  * For parity.test.mjs: runs the checks in Java. Reads one {@code {playlists, profile, now}} per line and writes one
- * {@code {report, fixes}} per line. For {@code {drm: {text, file}}}, with the file in Base64, it writes what the inspector says. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
+ * {@code {report, fixes}} per line. For {@code {drm: {text, file}}}, with the file in Base64, it writes what the inspector says, and for
+ * {@code {compare: {before, after}, profile, now}} the differences, or why it {@code failed}. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
  */
 public class Reference {
 
@@ -33,12 +36,19 @@ public class Reference {
           out.println(json.writeValueAsString(DrmInspector.inspect(c.get("drm").get("text").asText(), file.isNull() ? null : file.binaryValue())));
           continue;
         }
-        List<Document> docs = new ArrayList<>();
-        for (JsonNode p : c.get("playlists")) {
-          String url = p.get("url").asText();
-          docs.add(new Document(Uris.parse(url), Uris.parse(p.path("finalUrl").asText(url)),
-              p.has("text") ? p.get("text").asText() : null, p.path("problem").asText("nothing")));
+        if (c.has("compare")) {
+          List<Document> before = documents(c.get("compare").get("before"));
+          List<Document> after = documents(c.get("compare").get("after"));
+          Object result;
+          try {
+            result = StreamComparison.compare(before, check(before, c, args[2]).findings(), after, check(after, c, args[2]).findings());
+          } catch (RuntimeException e) {
+            result = Map.of("failed", e.toString());
+          }
+          out.println(json.writeValueAsString(result));
+          continue;
         }
+        List<Document> docs = documents(c.get("playlists"));
         List<Map<String, Object>> fixes = new ArrayList<>();
         for (Document d : docs) {
           Fixer.Result fixed = Fixer.fix(d.text(), d.uri());
@@ -46,10 +56,23 @@ public class Reference {
             fixes.add(Map.of("url", d.requested().toString(), "text", fixed.text(), "changes", fixed.changes()));
           }
         }
-        out.println(json.writeValueAsString(Map.of("fixes", fixes, "report", TextAnalysis.check(docs.get(0),
-            docs.subList(1, docs.size()), Profile.valueOf(c.get("profile").asText().toUpperCase()),
-            Instant.ofEpochMilli(c.get("now").asLong()), args[2]))));
+        out.println(json.writeValueAsString(Map.of("fixes", fixes, "report", check(docs, c, args[2]))));
       }
     }
+  }
+
+  private static List<Document> documents(JsonNode playlists) throws Exception {
+    List<Document> docs = new ArrayList<>();
+    for (JsonNode p : playlists) {
+      String url = p.get("url").asText();
+      docs.add(new Document(Uris.parse(url), Uris.parse(p.path("finalUrl").asText(url)),
+          p.has("text") ? p.get("text").asText() : null, p.path("problem").asText("nothing")));
+    }
+    return docs;
+  }
+
+  private static AnalysisReport check(List<Document> docs, JsonNode options, String version) {
+    return TextAnalysis.check(docs.get(0), docs.subList(1, docs.size()), Profile.valueOf(options.get("profile").asText().toUpperCase()),
+        Instant.ofEpochMilli(options.get("now").asLong()), version);
   }
 }

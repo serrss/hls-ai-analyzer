@@ -39,7 +39,15 @@ class RedactedReportTest {
         List.of(new AiSummary.Issue("warning", "T " + url, "E " + url, "R " + url)), 42);
     return new AnalysisReport("hls-analyzer", "test", url, "media", Reports.STARTED, 1500, AnalysisReport.Status.WARN,
         new AnalysisReport.Counts(0, 1, 0), List.of(p), List.of(f), watch, review, List.of("note " + url),
-        Map.of(url, "#EXTM3U\n" + url));
+        Map.of(url, "#EXTM3U\n" + url)).withComparison(comparison(url));
+  }
+
+  private static StreamComparison.Result comparison(String url) {
+    return new StreamComparison.Result(url, 2, List.of(
+        new StreamComparison.Difference(StreamComparison.Change.CHANGED, "audio", List.of("English", url), true, "Name", "a " + url, "b " + url,
+            "An effect."),
+        new StreamComparison.Difference(StreamComparison.Change.REMOVED, "quality", List.of(url), false, null, null, null, null)),
+        List.of(new StreamComparison.Mistake(Severity.ERROR, "C", 0, 2, "See " + url)), List.of("note " + url));
   }
 
   @Test
@@ -74,6 +82,7 @@ class RedactedReportTest {
     assertNull(r.watch());
     assertNull(r.ai());
     assertNull(r.fixes());
+    assertNull(r.comparison());
     assertNull(r.playlists().get(0).segments());
     assertNull(r.playlists().get(0).label());
     assertNull(r.playlists().get(0).error());

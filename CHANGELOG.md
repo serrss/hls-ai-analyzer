@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 (2026-12-20)
+
+### Added
+- **Compare two streams**: `--compare URL` says what is different between staging and production, before and after a change of the encoder, or between two CDNs: lost qualities and languages, bitrates, codecs, DRM, containers, segments that no longer start at the same time, and how far one live stream is behind the other. Qualities and languages are matched by what they are, so other file names make no difference. Each difference says what it means for viewers, where that isn't obvious. [How to use it](README.md#compare-two-streams).
+- The findings of both streams are compared as well: which checks found something new, and which no longer do.
+- **In the browser**: [hls-ai-analyzer.com/compare](https://hls-ai-analyzer.com/compare) compares two addresses, files or pasted playlists, and the result can be shared as a link. Nothing is uploaded. The JavaScript module has it as `compare()`, and MCP clients as `compare_with`.
+
 ## 0.12.0 (2026-12-20)
 
 ### Added

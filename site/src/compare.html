@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/player.css">
+<link rel="stylesheet" href="/check.css">
+<link rel="stylesheet" href="/compare.css">
+<link rel="modulepreload" href="/hls-checker.js">
+<script src="/compare.js" type="module"></script>
+<title>Compare two HLS streams · HLS AI Analyzer</title>
+<meta name="description" content="Staging and production, before and after an encoder change, or one stream from two CDNs: see which qualities, languages, bitrates, DRM systems and segments differ. Runs in your browser, nothing is uploaded.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/compare">
+<meta property="og:title" content="Compare two HLS streams">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-check page-compare">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    {{tools}}
+    <h1>Compare two streams</h1>
+    <p class="lede">Staging and production, before and after an encoder change, or one stream from two CDNs. Qualities and languages are matched by what they are, so other file names make no difference. Nothing is uploaded.</p>
+  </div>
+
+  <form id="form">
+    <div class="m-in">
+      <div class="window" id="before">
+        <p class="bar"><label for="before-text">Before</label><button type="button" class="c-edit" data-open="before">Open files</button></p>
+        <textarea id="before-text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="https://example.com/master.m3u8&#10;&#10;or paste the playlist"></textarea>
+        <div class="m-files" hidden><p></p><button type="button" class="c-edit" data-remove="before">Remove</button></div>
+        <input type="file" accept=".m3u8,.m3u,.txt,application/vnd.apple.mpegurl,application/x-mpegurl,audio/mpegurl" multiple hidden>
+      </div>
+      <div class="window" id="after">
+        <p class="bar"><label for="after-text">After</label><button type="button" class="c-edit" data-open="after">Open files</button></p>
+        <textarea id="after-text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="https://staging.example.com/master.m3u8&#10;&#10;or paste the playlist"></textarea>
+        <div class="m-files" hidden><p></p><button type="button" class="c-edit" data-remove="after">Remove</button></div>
+        <input type="file" accept=".m3u8,.m3u,.txt,application/vnd.apple.mpegurl,application/x-mpegurl,audio/mpegurl" multiple hidden>
+      </div>
+    </div>
+    <div class="p-samples m-go"><button class="btn primary" type="submit" id="go">Compare</button><span>No streams at hand?</span>
+      <button type="button" data-pair="encoder">A new encoder</button>
+      <button type="button" data-pair="cdn">Two CDNs</button>
+    </div>
+  </form>
+  <p class="c-say" id="say" role="status"></p>
+
+  <section id="result" aria-labelledby="verdict" hidden>
+    <div class="c-head">
+      <div><h2 id="verdict" tabindex="-1"></h2><p id="scope"></p></div>
+      <p><button class="btn" type="button" id="swap">Swap sides</button><button class="btn" type="button" id="link">Copy link</button><button class="btn" type="button" id="json">Save as JSON</button></p>
+    </div>
+    <div class="window" id="differences">
+      <table class="diff">
+        <thead><tr><th scope="col">Where</th><th scope="col">What</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="window m-checks" id="mistakes" hidden>
+      <p class="bar"><span>Checks with another result</span><span>Before and after</span></p>
+      <ul id="checks"></ul>
+    </div>
+    <ul class="c-notes" id="notes"></ul>
+  </section>
+
+  <section class="p-save" aria-labelledby="h-more">
+    <div>
+      <h2 id="h-more">Compare before each release</h2>
+      <p>The command line does the same with <code>--compare</code>, next to its other checks. It reads streams that a browser isn't allowed to, sends your token to the host it's for, and writes the differences into the report as text, Markdown, HTML or JSON.</p>
+      <p class="p-cta"><a class="btn" href="/#start">Get the command line</a></p>
+    </div>
+    <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai https://staging.example.com/master.m3u8 --compare https://example.com/master.m3u8</code></pre></div>
+    <p class="p-note">Your browser loads the playlists directly from their servers, which have to allow other websites to read them (CORS). Where one doesn't, paste the text or open the files. A bitrate that differs by less than five percent isn't listed: another container alone makes that much.</p>
+  </section>
+</main>
+{{foot}}
+</body>
+</html>

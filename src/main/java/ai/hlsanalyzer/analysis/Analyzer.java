@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -80,7 +81,7 @@ public final class Analyzer {
       throw new FetchException(uri, "HTTP " + top.status(), top.status(), null);
     }
     playlists.clear();
-    playlists.put(top.finalUri(), top);
+    playlists.put(top.requested(), top);
     checkContentType(top, findings);
     Playlist root = PlaylistParser.parse(top.text(), top.finalUri());
     findings.addAll(PlaylistValidator.validate(root));
@@ -133,13 +134,23 @@ public final class Analyzer {
         List.copyOf(reports), sorted, null, null, List.copyOf(notes), Map.copyOf(excerpts));
   }
 
-  /** The playlists of the last analysis, as they were loaded. The first is the one that a player opens. */
+  /** The playlists of the last analysis, as they were loaded, each once. The first is the one that a player opens. */
   public List<Response> playlists() {
+    Set<URI> seen = new HashSet<>();
+    return loaded().stream().filter(r -> seen.add(r.finalUri())).toList();
+  }
+
+  private List<Response> loaded() {
     synchronized (playlists) {
       List<Response> all = new ArrayList<>(playlists.values());
       all.subList(Math.min(1, all.size()), all.size()).sort(Comparator.comparing(r -> r.finalUri().toString()));
       return all;
     }
+  }
+
+  /** The same for what needs only their text, by the address that the master playlist gives. */
+  public List<TextAnalysis.Document> documents() {
+    return loaded().stream().map(r -> new TextAnalysis.Document(r.requested(), r.finalUri(), r.text(), null)).toList();
   }
 
   /**
@@ -320,7 +331,7 @@ public final class Analyzer {
           + t.uri() + " returned HTTP " + resp.status() + ".", masterSource, t.masterLine(), null));
       return TargetResult.failed(findings, errorSummary(t.role(), t.uri(), t.label(), "HTTP " + resp.status()));
     }
-    playlists.putIfAbsent(resp.finalUri(), resp);
+    playlists.putIfAbsent(resp.requested(), resp);
     Playlist media = PlaylistParser.parse(resp.text(), resp.finalUri(), masterVariables);
     if (!media.startsWithExtM3u()) {
       // Something other than a playlist (an error page, or a URI aimed at some other service).
