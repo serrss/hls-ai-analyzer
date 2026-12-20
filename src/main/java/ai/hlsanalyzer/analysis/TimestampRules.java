@@ -71,7 +71,7 @@ final class TimestampRules {
   }
 
   /** The server ignored the range, which is reported already. Then each probe has seen the whole file. */
-  private static boolean wholeFile(MediaSegment s, SegmentReport r) {
+  static boolean wholeFile(MediaSegment s, SegmentReport r) {
     return s.byteRange() != null && r.bytes() != null && r.bytes() > s.byteRange().length();
   }
 
@@ -114,11 +114,11 @@ final class TimestampRules {
     return s.sequence() == c.playlist().segments().get(0).sequence() && start(s) != null ? s : null;
   }
 
-  private static Double start(SegmentReport s) {
+  static Double start(SegmentReport s) {
     return s.probe() == null || family(s).isEmpty() ? null : s.probe().startTime();
   }
 
-  private static double difference(double a, double b, SegmentReport s) {
+  static double difference(double a, double b, SegmentReport s) {
     double d = a - b;
     return family(s).equals("mpegts") ? d - WRAP * Math.round(d / WRAP) : d;
   }

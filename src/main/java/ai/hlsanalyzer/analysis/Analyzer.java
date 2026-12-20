@@ -92,13 +92,17 @@ public final class Analyzer {
       masterIndependent = root.has("EXT-X-INDEPENDENT-SEGMENTS");
       masterVariables = root.variables();
       reports.add(summary("master", root, null, List.of(), null));
-      checkInterstitials(analyzeMaster(root, findings, reports, excerpts, notes), findings, reports, notes);
+      checkInterstitials(analyzeMaster(root, top, findings, reports, excerpts, notes), findings, reports, notes);
     } else {
       masterIndependent = false;
       SegmentChecker.Result seg = probe(root, null);
       findings.addAll(seg.findings());
       findings.addAll(TimestampRules.continuity(new TimestampRules.Checked(root, seg.segments())));
       checkCaching(top, root, findings);
+      if (options.profile() == AnalysisOptions.Profile.APPLE && root.isMedia()) {
+        findings.addAll(new AppleChecker(fetcher, null, null, List.of(new AppleChecker.Loaded("media", root, top, seg.segments(),
+            null, null))).check());
+      }
       reports.add(summary("media", root, null, seg.segments(), null));
       List<Playlist> all = new ArrayList<>(List.of(root));
       all.addAll(versions(uri, Map.of()));
@@ -108,6 +112,10 @@ public final class Analyzer {
     if (options.segmentsPerPlaylist() > 0 && !segments.canProbe()) {
       notes.add("ffprobe was not found, so segments were downloaded but not probed (install FFmpeg to enable "
           + "duration, codec and resolution checks).");
+    }
+
+    if (options.profile() == AnalysisOptions.Profile.APPLE && root.startsWithExtM3u()) {
+      notes.add("Also checked against Apple's HLS authoring specification (--profile apple).");
     }
 
     List<Finding> sorted = mergeRepeats(findings).stream().sorted(AnalysisReport.ORDER).toList();
@@ -185,7 +193,7 @@ public final class Analyzer {
   }
 
   /** Returns the variants' media playlists, in all versions. */
-  private List<Playlist> analyzeMaster(Playlist master, List<Finding> findings, List<PlaylistReport> reports,
+  private List<Playlist> analyzeMaster(Playlist master, Response top, List<Finding> findings, List<PlaylistReport> reports,
                                        Map<String, String> excerpts, List<String> notes) {
     // Collect the media playlists to visit, de-duplicated by URI, keeping the first role/label seen.
     Map<URI, Target> targets = new LinkedHashMap<>();
@@ -195,7 +203,7 @@ public final class Analyzer {
           ? List.of(variants.get(0)) : variants;
       for (Variant v : chosen) {
         if (v.resolvedUri() != null) {
-          targets.putIfAbsent(v.resolvedUri(), new Target("variant", v.label(), v.resolvedUri(), v, v.uriLine()));
+          targets.putIfAbsent(v.resolvedUri(), new Target("variant", v.label(), v.resolvedUri(), v, null, v.uriLine()));
         }
       }
     }
@@ -204,13 +212,13 @@ public final class Analyzer {
         if (r.resolvedUri() != null) {
           String role = roleOf(r);
           String label = (r.name() == null ? "" : r.name()) + (r.groupId() == null ? "" : " (" + r.groupId() + ")");
-          targets.putIfAbsent(r.resolvedUri(), new Target(role, label.trim(), r.resolvedUri(), null, r.line()));
+          targets.putIfAbsent(r.resolvedUri(), new Target(role, label.trim(), r.resolvedUri(), null, r, r.line()));
         }
       }
       for (IFrameVariant iv : master.iFrameVariants()) {
         if (iv.resolvedUri() != null) {
           String label = iv.attributes().get("RESOLUTION").orElse("I-frames");
-          targets.putIfAbsent(iv.resolvedUri(), new Target("iframe", label, iv.resolvedUri(), null, iv.line()));
+          targets.putIfAbsent(iv.resolvedUri(), new Target("iframe", label, iv.resolvedUri(), null, null, iv.line()));
         }
       }
     }
@@ -252,6 +260,7 @@ public final class Analyzer {
     // Merge in the original order so output doesn't depend on thread timing.
     List<Playlist> fetchedVariants = new ArrayList<>();
     List<TimestampRules.Checked> checked = new ArrayList<>();
+    List<AppleChecker.Loaded> loaded = new ArrayList<>();
     long missing = results.stream().filter(Objects::isNull).count();
     if (missing > 0) {
       notes.add(missing + " of " + results.size() + " media playlists are not in the recording, because the player didn't "
@@ -261,6 +270,9 @@ public final class Analyzer {
     for (TargetResult r : results) {
       findings.addAll(r.findings());
       reports.add(r.report());
+      if (r.loaded() != null) {
+        loaded.add(r.loaded());
+      }
       if (r.variantPlaylist() != null) {
         if (fetchedVariants.isEmpty() && r.excerptKey() != null) {
           excerpts.put(r.excerptKey(), excerpt(r.variantPlaylist(), MEDIA_EXCERPT_LINES));
@@ -271,6 +283,11 @@ public final class Analyzer {
     }
     crossCheckVariants(fetchedVariants, masterSource, findings, fetcher.isRecorded());
     findings.addAll(TimestampRules.alignment(checked));
+    findings.addAll(RenditionRules.check(checked, loaded.stream().filter(l -> l.rendition() != null)
+        .map(l -> new RenditionRules.Rendered(l.role(), new TimestampRules.Checked(l.playlist(), l.segments()))).toList()));
+    if (options.profile() == AnalysisOptions.Profile.APPLE) {
+      findings.addAll(new AppleChecker(fetcher, master, top, loaded).check());
+    }
     if (options.variants() != AnalysisOptions.VariantMode.NONE) {
       findings.addAll(new SteeringChecker(fetcher, progress, master).check());
     }
@@ -281,16 +298,22 @@ public final class Analyzer {
   }
 
   /** A media playlist referenced by the master playlist. */
-  private record Target(String role, String label, URI uri, Variant variant, Integer masterLine) {}
+  private record Target(String role, String label, URI uri, Variant variant, Rendition rendition, Integer masterLine) {}
 
   /**
    * What one target contributed.
    *
    * @param variantPlaylist the parsed playlist when it is a variant media playlist (for cross-checks), else null
    * @param excerptKey      final URI to use for the AI excerpt, or null when it must not be excerpted
+   * @param loaded          the playlist with everything known about it, or null when it isn't a media playlist
    */
   private record TargetResult(List<Finding> findings, PlaylistReport report, Playlist variantPlaylist,
-                              String excerptKey) {}
+                              String excerptKey, AppleChecker.Loaded loaded) {
+
+    static TargetResult failed(List<Finding> findings, PlaylistReport report) {
+      return new TargetResult(findings, report, null, null, null);
+    }
+  }
 
   /** Returns null when a recording doesn't have the playlist. */
   private TargetResult process(Target t, int n, int total, String masterSource) {
@@ -304,13 +327,12 @@ public final class Analyzer {
     } catch (FetchException e) {
       findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "Could not fetch " + t.role() + " playlist "
           + t.uri() + ": " + e.getMessage() + ".", masterSource, t.masterLine(), null));
-      return new TargetResult(findings, errorSummary(t.role(), t.uri(), t.label(), e.getMessage()), null, null);
+      return TargetResult.failed(findings, errorSummary(t.role(), t.uri(), t.label(), e.getMessage()));
     }
     if (!resp.ok()) {
       findings.add(new Finding(Severity.ERROR, "PLAYLIST_UNREACHABLE", "The " + t.role() + " playlist "
           + t.uri() + " returned HTTP " + resp.status() + ".", masterSource, t.masterLine(), null));
-      return new TargetResult(findings, errorSummary(t.role(), t.uri(), t.label(), "HTTP " + resp.status()), null,
-          null);
+      return TargetResult.failed(findings, errorSummary(t.role(), t.uri(), t.label(), "HTTP " + resp.status()));
     }
     Playlist media = PlaylistParser.parse(resp.text(), resp.finalUri(), masterVariables);
     if (!media.startsWithExtM3u()) {
@@ -319,8 +341,7 @@ public final class Analyzer {
       findings.add(new Finding(Severity.ERROR, "NOT_A_PLAYLIST_RESPONSE", "The " + t.role() + " URI " + t.uri()
           + " did not return an HLS playlist (no #EXTM3U on the first line).", masterSource, t.masterLine(),
           "RFC 8216 §4.3.1.1"));
-      return new TargetResult(findings, errorSummary(t.role(), t.uri(), t.label(),
-          "not an HLS playlist (no #EXTM3U)"), null, null);
+      return TargetResult.failed(findings, errorSummary(t.role(), t.uri(), t.label(), "not an HLS playlist (no #EXTM3U)"));
     }
     checkContentType(resp, findings);
     checkCaching(resp, media, findings);
@@ -344,7 +365,8 @@ public final class Analyzer {
     }
     boolean variant = t.role().equals("variant") && media.isMedia();
     return new TargetResult(findings, summary(t.role(), media, t.label(), segs, null), variant ? media : null,
-        variant ? resp.finalUri().toString() : null);
+        variant ? resp.finalUri().toString() : null, !media.isMedia() ? null
+            : new AppleChecker.Loaded(t.role(), media, resp, segs, t.variant(), t.rendition()));
   }
 
   private void checkSecurity(Response r, Playlist p, List<Finding> findings) {

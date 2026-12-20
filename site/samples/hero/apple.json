@@ -1,0 +1,51 @@
+{
+  "version": "0.9.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 4,
+    "warnings": 2,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "APPLE_IFRAMES_MISSING",
+      "message": "There is no I-frame playlist (EXT-X-I-FRAME-STREAM-INF), so players can't show pictures while the viewer seeks.",
+      "reference": "Apple HLS authoring specification 6.1"
+    },
+    {
+      "severity": "ERROR",
+      "code": "APPLE_LANGUAGE_MISSING",
+      "message": "LANGUAGE is missing on 1 rendition: \"English\". Players choose the sound and the subtitles by it.",
+      "line": 4,
+      "reference": "Apple HLS authoring specification 8.10"
+    },
+    {
+      "severity": "ERROR",
+      "code": "APPLE_SDH_INCOMPLETE",
+      "message": "The subtitles \"English SDH\" have only one of the two CHARACTERISTICS for people who are deaf or hard of hearing. With both, public.accessibility.transcribes-spoken-dialog and public.accessibility.describes-music-and-sound, players treat them like closed captions.",
+      "line": 5,
+      "reference": "Apple HLS authoring specification 4.5"
+    },
+    {
+      "severity": "ERROR",
+      "code": "APPLE_ATTRIBUTE_MISSING",
+      "message": "AVERAGE-BANDWIDTH is missing on 1 of 3 variants. Apple requires it.",
+      "line": 8,
+      "reference": "Apple HLS authoring specification 9.14"
+    },
+    {
+      "severity": "WARNING",
+      "code": "APPLE_TOP_RESOLUTION_ONCE",
+      "message": "Only one variant has the highest resolution (1080 lines). Provide at least two, so that players can lower the bitrate without a softer picture.",
+      "reference": "Apple HLS authoring specification 9.10"
+    },
+    {
+      "severity": "WARNING",
+      "code": "APPLE_PARAMETER_SETS_IN_SAMPLES",
+      "message": "The codec hev1.1.6.L120.B0 has its parameter sets in the samples. Use hvc1 instead, or some Apple devices show no picture.",
+      "line": 10,
+      "reference": "Apple HLS authoring specification 1.10"
+    }
+  ]
+}

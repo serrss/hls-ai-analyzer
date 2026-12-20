@@ -21,13 +21,14 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 - **Playlist rules**: `#EXTM3U`, BOM and control characters, attribute-list syntax, quoted vs. enumerated values, protocol version requirements (§7), target duration vs. every `EXTINF`, sequence tags, `EXT-X-KEY`, `EXT-X-MAP`, `EXT-X-BYTERANGE`, `EXT-X-DATERANGE`, `EXT-X-START`, live window length (§6.2.2).
 - **Master playlists**: `BANDWIDTH`/`CODECS`/`RESOLUTION`/`FRAME-RATE` on every variant, `AUDIO`/`VIDEO`/`SUBTITLES`/`CLOSED-CAPTIONS` group references, `EXT-X-MEDIA` rendition rules (names, defaults, `INSTREAM-ID`), I-frame playlists, session data.
 - **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations and media timestamps that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
-- **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, timestamps that jump from one segment to the next, WebVTT headers and `X-TIMESTAMP-MAP` (§3.5). **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
+- **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, timestamps that jump from one segment to the next, WebVTT headers, cue times and `X-TIMESTAMP-MAP` (§3.5), and subtitles that don't appear at the same time as the video they belong to. **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
 - **Live streams**: a playlist that caches keep too long. With `--watch`: segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls. Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
 - **Interstitials** (ads and other content that `EXT-X-DATERANGE` inserts, RFC 8216bis draft): the tag's attributes, the schedule, and the same breaks in every variant. The asset list is requested from the ad server and the playlist of each asset is loaded and checked like any other: it must be complete and as long as declared.
 - **SCTE-35** ad signals in `EXT-X-DATERANGE`: `SCTE35-OUT`, `SCTE35-IN` and `SCTE35-CMD` are decoded. The message must be complete, with a correct checksum, in the attribute for its direction, and agree with `PLANNED-DURATION`.
 - **Recordings** (`.har` files): what a player really got, [see below](#recordings-of-a-player). Every reload of a live playlist against the one before, failed requests, and segments that took longer to download than to play.
+- **Apple devices** (only with `--profile apple`): more than 50 rules from Apple's [HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html), [see below](#for-apple-devices). Among them: codecs and levels that iPhone and Apple TV can play, captions and audio descriptions, I-frame playlists, key frames every two seconds, declared against real bitrates, FairPlay and HDCP, and playlists that the server compresses.
 - **Security**: content and keys delivered over plain `http` or redirected to it, decryption keys anyone can download or that caches may keep, expired tokens the CDN still accepts, signed URLs that live too long, secrets and internal hosts in playlists, `file:` and `concat:` URIs, variants left unencrypted, TLS certificates about to expire. The checks are passive: they only look at what the analysis fetches anyway.
 
 Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the RFC section. See [docs/CHECKS.md](docs/CHECKS.md) for the full list.
@@ -84,7 +85,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.8.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.9.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -122,6 +123,21 @@ When a page plays several streams, such as an ad first, the one with the most re
 
 > A HAR file can contain cookies and tokens of the person who recorded it. Handle it like a password. `--redact` keeps the ones it recognizes out of the report.
 
+### For Apple devices
+
+```sh
+hls-analyzer --profile apple https://example.com/master.m3u8
+```
+
+A stream can follow the RFC and still play badly on an iPhone or an Apple TV. Apple describes what it expects in its [HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html). With `--profile apple`, the analyzer checks the rules in it that can be checked from outside, on top of everything else. What Apple requires is an error, what it recommends is a warning, and each finding has the number of the rule.
+
+- It measures key frames, audio tracks and channels in the downloaded segments, so `--segments 3 --sample spread` finds more than the default.
+- When the segments are byte ranges, their sizes are in the playlist. Then the average and the peak bitrate of the whole stream are compared with `AVERAGE-BANDWIDTH` and `BANDWIDTH`, without downloading it.
+- One extra request finds out whether the server compresses playlists.
+- `--ignore APPLE_CAPTIONS_MISSING,APPLE_CELLULAR_VARIANT_MISSING` leaves out rules that don't apply to you.
+
+The check doesn't replace Apple's own tools or a test on a device, and it isn't connected with Apple.
+
 ### In an AI assistant
 
 With `--mcp`, the analyzer is an [MCP](https://modelcontextprotocol.io) server on stdin and stdout, so assistants such as Claude, Cursor or VS Code can call it. No API key is needed. In Claude Code:
@@ -136,7 +152,7 @@ Other assistants take the same command in their list of servers:
 { "mcpServers": { "hls": { "command": "java", "args": ["-jar", "/path/to/hls-analyzer.jar", "--mcp"] } } }
 ```
 
-Three tools: `analyze_stream` (a URL, a local path or a recording, also with `watch_seconds` for live streams), `explain_check` and `list_checks`. They only read. Since the assistant picks the URL, reports are always redacted, a file that isn't a playlist is never quoted, and the addresses where cloud servers keep credentials (link-local and two others) are refused, also when a playlist or a redirect leads there. Local files and your own network can be reached, as from the command line.
+Three tools: `analyze_stream` (a URL, a local path or a recording, also with `watch_seconds` for live streams and `profile` for Apple devices), `explain_check` and `list_checks`. They only read. Since the assistant picks the URL, reports are always redacted, a file that isn't a playlist is never quoted, and the addresses where cloud servers keep credentials (link-local and two others) are refused, also when a playlist or a redirect leads there. Local files and your own network can be reached, as from the command line.
 
 ### Options
 
@@ -164,6 +180,7 @@ Three tools: `analyze_stream` (a URL, a local path or a recording, also with `wa
 | `--interstitials N` | Interstitials (scheduled ads) to load; the first N of a recording, the last N of a live playlist. This sends requests to the ad server; `0` sends none (default `3`). |
 | `--sample first\|spread` | Probe the first N segments, or N spread from first to last (default `first`). |
 | `-j, --jobs N` | Media playlists to check in parallel, 1–32 (default `4`). |
+| `--profile NAME` | `apple` also checks Apple's HLS authoring specification, [see above](#for-apple-devices) (default `none`). |
 | `--stream TEXT` | With a recording that has several streams: check the one with `TEXT` in its URL. |
 | `--watch DURATION` | Also watch a live playlist for e.g. `90s` or `5m`. |
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
@@ -187,7 +204,7 @@ Three tools: `analyze_stream` (a URL, a local path or a recording, also with `wa
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.8.0
+- uses: serrss/hls-ai-analyzer@v0.9.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -248,7 +265,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.8.0
+- uses: serrss/hls-ai-analyzer@v0.9.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"

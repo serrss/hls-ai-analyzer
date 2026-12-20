@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-228 checks in total.
+286 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -156,6 +156,8 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `NOT_A_PLAYLIST_RESPONSE` | ERROR | RFC 8216 §4.3.1.1 | A playlist URI did not return an HLS playlist (no #EXTM3U on the first line). |
 | `PLAYLIST_CONTENT_TYPE` | WARNING | RFC 8216 §4 | The playlist URI doesn't end in .m3u8 and its Content-Type isn't one for HLS. |
 | `PLAYLIST_UNREACHABLE` | ERROR |  | A playlist could not be fetched. |
+| `RENDITION_DURATION_MISMATCH` | WARNING | RFC 8216 §6.2.4 | The audio or the subtitle playlist of a VOD stream is longer or shorter than the video by more than a target duration. |
+| `SUBTITLES_OUT_OF_SYNC` | WARNING | RFC 8216 §3.5 | The subtitles of a segment belong to another time than the one at which the segment plays. Usually X-TIMESTAMP-MAP ignores that the video doesn't start at 0 on the media timeline. |
 | `VARIANTS_LIVE_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Some variant playlists are live (no EXT-X-ENDLIST) while the others are not. |
 | `VARIANT_DATERANGES_DIFFER` | WARNING | RFC 8216bis §6.2.4 | Variant playlists have different date ranges, the same one with different attributes, or simultaneous interstitials in another order. A player that switches variants may miss an ad or play it twice. |
 | `VARIANT_DISCONTINUITIES_DIFFER` | WARNING | RFC 8216 §6.2.4 | Variant playlists have different numbers of discontinuities; matching content in every variant must have matching discontinuity sequence numbers. |
@@ -189,8 +191,11 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `TS_NO_PAT` | ERROR | RFC 8216 §3.2 | A segment contains no PAT (PID 0); every MPEG-TS segment without EXT-X-MAP must carry a PAT and PMT. |
 | `TS_PAT_NOT_FIRST` | WARNING | RFC 8216 §3.2 | The first TS packet is not the PAT; the first two packets should be the PAT and PMT so the segment can be decoded on its own. |
 | `TS_SYNC_LOST` | ERROR | RFC 8216 §3.2 | A segment doesn't look like MPEG-TS: packets must be 188 bytes, each starting with sync byte 0x47. |
+| `WEBVTT_CUE_INVALID` | ERROR | WebVTT §4.1 | A subtitle has times that players can't read, such as `00:00:01,000` with a comma, or ends before it starts. Players leave it out. |
 | `WEBVTT_INVALID` | ERROR | RFC 8216 §3.5 | Subtitle segment does not start with 'WEBVTT'. |
+| `WEBVTT_NOT_UTF8` | ERROR | WebVTT §4.1 | A subtitle segment isn't valid UTF-8, so players show wrong characters. |
 | `WEBVTT_NO_TIMESTAMP_MAP` | WARNING | RFC 8216 §3.5 | A WebVTT segment has no X-TIMESTAMP-MAP header, so cue times can't be aligned with the audio and video timestamps. |
+| `WEBVTT_TIMESTAMP_MAP_INVALID` | ERROR | RFC 8216 §3.5 | X-TIMESTAMP-MAP lacks LOCAL or MPEGTS, or comes after an empty line, where players don't look for it. |
 
 ## Content steering
 
@@ -252,6 +257,66 @@ The analyzer loads the first 3 interstitials of a recording, or the last 3 of a 
 | `INTERSTITIAL_OUTSIDE_PLAYLIST` | WARNING | RFC 8216bis, Appendix D | An interstitial of a recording is scheduled before its start or after its end, so it is never played there. CUE="PRE" and CUE="POST" exist for that. |
 | `INTERSTITIAL_REPLACES_CONTENT` | INFO | RFC 8216bis, Appendix D | An interstitial in a recording has no X-RESUME-OFFSET, so viewers miss as much of the content as the interstitial is long. X-RESUME-OFFSET=0 inserts it without skipping anything. |
 | `INTERSTITIAL_UNREACHABLE` | ERROR | RFC 8216bis, Appendix D | The asset list or a playlist of an interstitial could not be fetched. |
+
+## Apple devices (`--profile apple`)
+
+Only with `--profile apple`. These rules come from Apple's [HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html), and the reference is the number of the rule there. What Apple requires is an ERROR, and what it recommends is a WARNING. A requirement that depends on something a stream doesn't tell is a WARNING or an INFO.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `APPLE_AC3_MISSING` | WARNING | Apple 2.6 | There is Dolby Digital Plus audio but no Dolby Digital. Devices that support only the older one need both. |
+| `APPLE_ACCESSIBILITY_NOT_SELECTED` | ERROR | Apple 2.13, 4.6 | An audio description, or subtitles for people who are deaf or hard of hearing, without AUTOSELECT=YES. Players then don't choose it for the people who need it. |
+| `APPLE_ASPECT_RATIOS_DIFFER` | WARNING | Apple 1.33 | The variants have different aspect ratios, so the picture changes its shape when the quality changes. |
+| `APPLE_ATTRIBUTE_MISSING` | ERROR | Apple 9.14, 9.15 | A variant has no AVERAGE-BANDWIDTH, or a video variant has no FRAME-RATE. |
+| `APPLE_AUDIO_ONLY_VARIANT` | WARNING | Apple 9.20 (tvOS) | A stream with video has variants with only audio. Apple TV requires that there are none. |
+| `APPLE_AUDIO_TRACKS` | ERROR | Apple 2.17 | A segment has more than one audio track. |
+| `APPLE_BANDWIDTH_INACCURATE` | ERROR | Apple 1.26, 1.27 | In a VOD stream, the bitrate of the segments differs by more than 10% from BANDWIDTH (the peak) or AVERAGE-BANDWIDTH. Checked for all segments when they are byte ranges, whose sizes are in the playlist. |
+| `APPLE_CAPTIONS_MISSING` | WARNING | Apple 4.1, 4.4 | A stream with video declares neither subtitles nor closed captions. |
+| `APPLE_CELLULAR_VARIANT_MISSING` | INFO | Apple 9.21 (iOS) | No variant has a BANDWIDTH of 192 kbit/s or less, which Apple requires for delivery over cellular networks. |
+| `APPLE_CONTENT_TYPE` | WARNING | Apple 10.4 | The server sends playlists or segments with a Content-Type that Apple doesn't recommend, such as application/octet-stream. |
+| `APPLE_DELTA_UPDATES_MISSING` | WARNING | Apple 14.4 | A Low-Latency playlist is longer than two minutes but offers no delta updates (CAN-SKIP-UNTIL). |
+| `APPLE_DISCONTINUITY_SEQUENCE_MISSING` | ERROR | Apple 8.17 | A live playlist has EXT-X-DISCONTINUITY but no EXT-X-DISCONTINUITY-SEQUENCE. |
+| `APPLE_FAIRPLAY_IV` | WARNING | Apple 13.4 | A FairPlay key has an IV attribute. The key server sends the IV. |
+| `APPLE_FAIRPLAY_METHOD` | ERROR | Apple 13.2 | A FairPlay key has a METHOD other than SAMPLE-AES. |
+| `APPLE_FIRST_VARIANT` | INFO | Apple 1.32 | The first variant is far from 2000 kbit/s although a closer one exists. Players start with the first one. |
+| `APPLE_FMP4_REQUIRED` | ERROR | Apple 1.5, 1.39, 2.25, 8.20 | HEVC, Dolby Vision, AV1, FLAC, Apple Lossless, xHE-AAC or APAC in segments without EXT-X-MAP. Apple devices play them in fragmented MP4 only. |
+| `APPLE_FORCED_NOT_SELECTED` | WARNING | Apple 5.11 | Forced subtitles without AUTOSELECT=YES. |
+| `APPLE_FRAME_RATE_TOO_HIGH` | ERROR | Apple 1.19 | A variant has more than 60 frames per second. |
+| `APPLE_H264_MISSING` | WARNING | Apple 1.12, 6.14 | No variant, or no I-frame playlist, has H.264 video, which older devices need. |
+| `APPLE_HDCP_LEVEL` | WARNING | Apple 13.5, 13.6 | A variant that is protected with FairPlay has no HDCP-LEVEL or a low one: TYPE-0 for HD, TYPE-1 for anything larger. |
+| `APPLE_HDR_FRAME_RATE` | WARNING | Apple 1.20 | Every HDR variant has more than 30 frames per second. |
+| `APPLE_IFRAMES_MISSING` | ERROR | Apple 6.1 | There are no I-frame playlists, so players can't show pictures while the viewer seeks. |
+| `APPLE_IFRAMES_ONE_BITRATE` | WARNING | Apple 6.6 | There is only one I-frame playlist. |
+| `APPLE_IFRAME_ATTRIBUTE_MISSING` | ERROR | Apple 9.3, 9.4 | EXT-X-I-FRAME-STREAM-INF has no CODECS or no RESOLUTION. |
+| `APPLE_INDEPENDENT_SEGMENTS_MISSING` | ERROR / WARNING | Apple 9.11, 9.12 | EXT-X-INDEPENDENT-SEGMENTS is neither in the master playlist nor in all video playlists (ERROR), or only in the video playlists (WARNING). |
+| `APPLE_KEY_FRAMES_RARE` | WARNING | Apple 1.13 | More than two seconds between key frames, measured in the segments. |
+| `APPLE_LANGUAGE_MISSING` | ERROR | Apple 8.10 | An audio, subtitle or closed-caption rendition has no LANGUAGE. |
+| `APPLE_LEVEL_ONLY_HIGH` | WARNING | Apple 1.3, 1.6 | All H.264 variants are above level 4.1, or all HEVC variants above level 4.0 in the Main tier, so some devices can't play any. |
+| `APPLE_LEVEL_TOO_HIGH` | ERROR | Apple 1.3, 1.6, 1.9, 1.37 | A codec has a profile or level above what Apple devices support, such as H.264 above level 5.2 or HEVC above 5.1. |
+| `APPLE_LIVE_DATE_MISSING` | ERROR | Apple 8.4 | A live playlist has no EXT-X-PROGRAM-DATE-TIME. |
+| `APPLE_LIVE_WINDOW_SHORT` | ERROR / WARNING | Apple 8.11, 8.12 | A live playlist has fewer than six segments (ERROR) or less than 15 minutes (WARNING). |
+| `APPLE_NO_USABLE_KEY` | ERROR | Apple 13.1, 13.2, 13.11 | An encrypted playlist has no key that Apple devices can use: only SAMPLE-AES-CTR, Widevine or PlayReady, for example. |
+| `APPLE_ONE_BITRATE` | ERROR | Apple 9.9 | There is only one bitrate of video. |
+| `APPLE_PARAMETER_SETS_IN_SAMPLES` | WARNING | Apple 1.10 | The codec is avc3, hev1 or dvhe. Use avc1, hvc1 or dvh1. |
+| `APPLE_PEAK_TOO_HIGH` | WARNING | Apple 1.30 | In a VOD stream, BANDWIDTH is more than twice AVERAGE-BANDWIDTH. |
+| `APPLE_PLAYLIST_NOT_COMPRESSED` | ERROR | Apple 10.1 | The server doesn't compress playlists. The analyzer requests the largest one again with Accept-Encoding: gzip. |
+| `APPLE_PLAYLIST_TYPE_MISSING` | WARNING | Apple 8.6, 8.8 | A playlist has an end but no EXT-X-PLAYLIST-TYPE (VOD or EVENT). |
+| `APPLE_REDIRECT` | ERROR | Apple 8.18 | The server redirects requests for playlists or segments. |
+| `APPLE_SCORE_PARTIAL` | ERROR | Apple 9.19 | SCORE is on some variants but not on all, so players ignore it. |
+| `APPLE_SDH_INCOMPLETE` | ERROR | Apple 4.5 | Subtitles have only one of the two CHARACTERISTICS for people who are deaf or hard of hearing. |
+| `APPLE_SDR_MISSING` | ERROR | Apple 1.24, 6.16 | All variants, or all I-frame playlists, are HDR. |
+| `APPLE_SEGMENT_START` | ERROR | Apple 7.4 | A video segment doesn't start with a key frame. |
+| `APPLE_SKIP_DATERANGES_MISSING` | WARNING | Apple 14.5 | A playlist with delta updates and EXT-X-DATERANGE tags has no CAN-SKIP-DATERANGES=YES. |
+| `APPLE_STABLE_IDS_MISSING` | INFO | Apple Content steering | With content steering, variants or renditions have no STABLE-VARIANT-ID or STABLE-RENDITION-ID, which downloads need. |
+| `APPLE_STEERING_PATHWAY_MISSING` | WARNING | Apple 9.18 | EXT-X-CONTENT-STEERING has no PATHWAY-ID. |
+| `APPLE_STEREO_AAC_MISSING` | ERROR | Apple 2.3 | The stream has audio but none in AAC, which every Apple device can play. |
+| `APPLE_SURROUND_WITH_VIDEO` | ERROR | Apple 9.6 | Multichannel audio is in the same segments as the video. |
+| `APPLE_TARGET_DURATION` | WARNING | Apple 7.5 | The target duration isn't 6 seconds. |
+| `APPLE_TARGET_DURATIONS_DIFFER` | ERROR | Apple 5.6, 6.11, 8.2 | Audio and video playlists, or any playlists of a live stream, have different target durations. |
+| `APPLE_TOP_RESOLUTION_ONCE` | WARNING | Apple 9.10 | An HD stream has only one variant in the highest resolution. |
+| `APPLE_UHD_BITRATE` | WARNING | Apple 1.34 | All UHD variants need more than 15 Mbit/s. |
+| `APPLE_VIDEO_CODEC` | ERROR | Apple 1.1 | The video codec isn't one that Apple devices play in HLS, such as VP9. |
+| `APPLE_VIDEO_RANGE_MISSING` | ERROR | Apple 9.16 | The stream has HDR video, but not every variant and I-frame playlist has VIDEO-RANGE. |
 
 ## Security
 

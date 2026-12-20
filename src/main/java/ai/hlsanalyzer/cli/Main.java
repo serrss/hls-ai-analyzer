@@ -163,6 +163,11 @@ public final class Main implements Callable<Integer> {
           + "${DEFAULT-VALUE}).")
   int interstitials;
 
+  @Option(names = "--profile", defaultValue = "none", paramLabel = "NAME",
+      description = "Check more than the RFC. apple: Apple's HLS authoring specification, for iPhone, iPad, Apple TV, Mac and "
+          + "Vision Pro (default: ${DEFAULT-VALUE}).")
+  AnalysisOptions.Profile profile;
+
   @Option(names = "--watch", paramLabel = "DURATION",
       description = "Also watch a live playlist for DURATION (e.g. 90s, 5m) and check that it updates correctly.")
   String watch;
@@ -349,7 +354,7 @@ public final class Main implements Callable<Integer> {
     boolean probe = segments > 0 && ffprobe.available();
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
     Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample),
-        new AnalysisOptions(variants, segments, jobs, interstitials), progress);
+        new AnalysisOptions(variants, segments, jobs, interstitials, profile), progress);
 
     AnalysisReport report;
     try {

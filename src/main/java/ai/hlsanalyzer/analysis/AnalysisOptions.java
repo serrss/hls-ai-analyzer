@@ -7,11 +7,17 @@ package ai.hlsanalyzer.analysis;
  * @param segmentsPerPlaylist how many segments to download and probe per media playlist (0 = none)
  * @param jobs                how many media playlists to fetch and check at the same time
  * @param interstitials       how many interstitials (scheduled ads) to load (0 = none)
+ * @param profile             which rules to check on top of the RFC
  */
-public record AnalysisOptions(VariantMode variants, int segmentsPerPlaylist, int jobs, int interstitials) {
+public record AnalysisOptions(VariantMode variants, int segmentsPerPlaylist, int jobs, int interstitials,
+                              Profile profile) {
 
   public static final int DEFAULT_JOBS = 4;
   public static final int DEFAULT_INTERSTITIALS = 3;
+
+  public AnalysisOptions(VariantMode variants, int segmentsPerPlaylist, int jobs, int interstitials) {
+    this(variants, segmentsPerPlaylist, jobs, interstitials, Profile.NONE);
+  }
 
   public AnalysisOptions(VariantMode variants, int segmentsPerPlaylist, int jobs) {
     this(variants, segmentsPerPlaylist, jobs, DEFAULT_INTERSTITIALS);
@@ -28,6 +34,12 @@ public record AnalysisOptions(VariantMode variants, int segmentsPerPlaylist, int
     FIRST,
     /** Only the playlist given on the command line. */
     NONE
+  }
+
+  public enum Profile {
+    NONE,
+    /** Apple's HLS authoring specification, for iPhone, iPad, Apple TV, Mac and Vision Pro. */
+    APPLE
   }
 
   public static AnalysisOptions defaults() {

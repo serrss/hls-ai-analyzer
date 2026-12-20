@@ -437,6 +437,14 @@ public final class Recording implements Fetcher {
 
   /** The start of the recording: tokens may have expired since, which is no problem. */
   @Override
+  public Boolean compresses(URI uri) {
+    List<Response> answers = exchanges(uri).stream().filter(Exchange::isPlaylist).map(Exchange::response)
+        .filter(r -> !r.headers().isEmpty()).toList();
+    return answers.isEmpty() ? null : answers.stream().flatMap(r -> r.headers("content-encoding").stream())
+        .anyMatch(e -> e.toLowerCase(Locale.ROOT).matches(".*(gzip|br|zstd|deflate).*"));
+  }
+
+  @Override
   public Instant now() {
     return exchanges.isEmpty() || exchanges.get(0).at().equals(Instant.EPOCH) ? Instant.now() : exchanges.get(0).at();
   }

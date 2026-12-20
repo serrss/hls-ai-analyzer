@@ -74,6 +74,8 @@ public final class AnalyzerTools implements McpServer.Tools {
         .put("maximum", MAX_SEGMENTS);
     property(p, "watch_seconds", "integer", "For a live stream: how long to follow its updates after the analysis. Default 0. "
         + "60 is enough for most problems.").put("minimum", 0).put("maximum", MAX_WATCH_SECONDS);
+    property(p, "profile", "string", "apple: also check Apple's HLS authoring specification, for streams that should play well on "
+        + "iPhone, iPad, Apple TV and Mac. Default none.").putArray("enum").add("none").add("apple");
     property(p, "stream", "string", "Only for a .har recording with several streams: a part of the URL of the one to check.");
     property(tool(out, "explain_check", "Explain a check", "Describes one check by its code: what it means, how severe it is "
         + "and which section of the specification it comes from.", false, "code"), "code", "string",
@@ -123,6 +125,10 @@ public final class AnalyzerTools implements McpServer.Tools {
     int segments = number(arguments, "segments", 1, MAX_SEGMENTS);
     int watch = number(arguments, "watch_seconds", 0, MAX_WATCH_SECONDS);
     String stream = text(arguments, "stream", false);
+    String profile = text(arguments, "profile", false);
+    if (profile != null && !profile.equals("none") && !profile.equals("apple")) {
+      throw new ToolException("\"profile\" must be none or apple.");
+    }
     URI uri;
     try {
       uri = Uris.ofInput(input, workingDir);
@@ -147,7 +153,9 @@ public final class AnalyzerTools implements McpServer.Tools {
           scheme.equals("file"), NetworkPolicy.forInput(uri).withoutMetadataServices());
       Ffprobe probe = new Ffprobe(ffprobe, Duration.ofSeconds(Math.max(30, timeout.toSeconds())));
       Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, segments > 0 && probe.available() ? probe : null),
-          new AnalysisOptions(AnalysisOptions.VariantMode.ALL, segments), redacted);
+          new AnalysisOptions(AnalysisOptions.VariantMode.ALL, segments, AnalysisOptions.DEFAULT_JOBS,
+              AnalysisOptions.DEFAULT_INTERSTITIALS, "apple".equals(profile) ? AnalysisOptions.Profile.APPLE
+              : AnalysisOptions.Profile.NONE), redacted);
       AnalysisReport report = analyzer.analyze(target);
       if (report.findings().stream().anyMatch(f -> f.code().equals("MISSING_EXTM3U") && report.url().equals(f.source()))) {
         throw new ToolException("This is not an HLS playlist: its first line is not #EXTM3U.");

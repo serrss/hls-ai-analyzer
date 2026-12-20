@@ -15,7 +15,21 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ProbeResult(String formatName, Double duration, Double startTime, List<StreamInfo> streams,
-                          Double mediaDuration, Double avOffset) {
+                          Double mediaDuration, Double avOffset, KeyFrames keyFrames) {
+
+  public ProbeResult(String formatName, Double duration, Double startTime, List<StreamInfo> streams, Double mediaDuration,
+                     Double avOffset) {
+    this(formatName, duration, startTime, streams, mediaDuration, avOffset, null);
+  }
+
+  /**
+   * Key frames of the first video stream.
+   *
+   * @param atStart    whether the segment begins with one
+   * @param longestGap the longest time in seconds from one to the next or to the end of the segment, or null
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record KeyFrames(boolean atStart, Double longestGap) {}
 
   public ProbeResult(String formatName, Double duration, Double startTime, List<StreamInfo> streams) {
     this(formatName, duration, startTime, streams, null, null);

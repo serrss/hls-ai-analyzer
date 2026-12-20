@@ -38,6 +38,11 @@ public interface Fetcher {
     return List.of();
   }
 
+  /** Whether the server compresses {@code uri} for a client that accepts gzip, or null when that can't be told. */
+  default Boolean compresses(URI uri) throws FetchException {
+    return null;
+  }
+
   /** The time to compare expiry dates with. */
   default Instant now() {
     return Instant.now();
