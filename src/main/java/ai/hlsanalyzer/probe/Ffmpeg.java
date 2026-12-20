@@ -122,7 +122,8 @@ public final class Ffmpeg {
   private static final int LINES = Pattern.MULTILINE | Pattern.UNIX_LINES;
   private static final Pattern LOUDNESS = Pattern.compile("^ +I: +(-?\\d+(?:\\.\\d+)?) LUFS\\s*$", LINES);
   private static final Pattern PEAK = Pattern.compile("^ +Peak: +(-?\\d+(?:\\.\\d+)?|-inf) dBFS\\s*$", LINES);
-  private static final Pattern ERROR = Pattern.compile("^(?:\\[[^\\]]* @ [^\\]]*\\] )*\\[(?:error|fatal)\\] (.*)$", LINES);
+  /** After who said it, such as "[h264 @ 0x7f8]". Each part ends where the next begins, so a long line takes no longer to read. */
+  private static final Pattern ERROR = Pattern.compile("^(?:\\[[^\\]@]*+@[^\\]]*+\\] )*+\\[(?:error|fatal)\\] (.*)$", LINES);
   /**
    * What a decoder says when a picture refers to one in an earlier segment, or to settings that came there. Nothing is
    * broken then: in a player, the decoder has the segment before.

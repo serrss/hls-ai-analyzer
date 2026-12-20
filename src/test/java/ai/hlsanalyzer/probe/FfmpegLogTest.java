@@ -160,4 +160,22 @@ class FfmpegLogTest {
       assertFalse(c.silent(), part);
     }
   }
+
+  /** Lines that start like a message and never become one. */
+  @Test
+  void hugeLinesOfTheirOwn() {
+    for (String part : new String[] {"[a @ ", "[a @ b] ", "[ @ @ ] ", "[", "[a @ b] [c", "@", "[]"}) {
+      Content c = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sound(part.repeat(200_000) + "\n" + summary(-20)), part);
+      assertEquals(-20.0, c.loudness(), part);
+      assertEquals(0, c.damage(), part);
+    }
+  }
+
+  @Test
+  void whoSaysIt() {
+    for (String who : new String[] {"", "[h264 @ 0x7fc93c90adc0] ", "[vist#0:0/h264 @ 0x600] [dec:h264 @ 0x601] ", "[in#0/mpegts @ 0x1] "}) {
+      assertEquals(1, sound(who + "[error] broken\n" + summary(-20)).damage(), who);
+      assertEquals(0, sound(who + "[warning] [error] fine\n" + summary(-20)).damage(), who);
+    }
+  }
 }
