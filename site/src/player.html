@@ -16,7 +16,7 @@
 {{top}}
 <main id="main" class="wrap">
   <div class="ck-head">
-    <h1><span>Play it,</span> <span>save it,</span> <span>check it</span></h1>
+    <h1>Play it, save it, check it</h1>
     <p class="lede">Paste the address of a stream. You see each request the player makes, and what goes wrong in plain words. Then save the session, and the analyzer checks exactly what the player received.</p>
   </div>
 
@@ -31,7 +31,7 @@
     <button type="button" data-url="https://stream.mux.com/v69RSHhFelSm4701snP22dYz2jICy4E4FUyk02rW4gxRM.m3u8">Live, low latency</button>
   </div>
 
-  <div class="p-grid">
+  <div class="window p-grid">
     <div class="p-left">
       <div class="p-screen idle" id="screen"><video id="video" controls playsinline muted aria-label="Your stream"></video><p><b>Nothing plays yet</b>Paste an address above, or take one of the test streams.</p></div>
       <div class="p-choices" id="choices" hidden>
@@ -57,12 +57,12 @@
 
   <section class="p-panel" aria-labelledby="h-problems">
     <h2 id="h-problems">What went wrong</h2>
-    <ul class="p-problems" id="problems" aria-live="polite"><li class="none">Nothing so far.</li></ul>
+    <ul class="window p-problems" id="problems" aria-live="polite"><li class="none">Nothing so far.</li></ul>
   </section>
 
   <section class="p-panel" aria-labelledby="h-requests">
     <h2 id="h-requests">Requests <sup id="n-requests">0</sup></h2>
-    <div class="p-scroll" tabindex="0" role="region" aria-labelledby="h-requests">
+    <div class="window p-scroll" tabindex="0" role="region" aria-labelledby="h-requests">
       <table><thead><tr><th scope="col">What</th><th scope="col">File</th><th scope="col">Status</th><th scope="col">Size</th><th scope="col">Time</th><th scope="col">Share of its playing time</th></tr></thead>
       <tbody id="requests"><tr class="none"><td colspan="6">Requests show up here, the newest first.</td></tr></tbody></table>
     </div>
@@ -75,7 +75,7 @@
       <label class="p-check"><input type="checkbox" id="media" checked> Keep the first 64 MB of media, so codecs and timestamps can be checked too</label>
       <p class="p-cta"><button class="btn primary" type="button" id="save" disabled>Save the recording</button> <span id="saved" role="status"></span></p>
     </div>
-    <div class="code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar hls-session.har</code></pre></div>
+    <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar hls-session.har</code></pre></div>
     <p class="p-note">Nothing is uploaded: your browser plays and records, and the stream's server sees the same requests as from any other player. The recording has the full addresses in it, with any tokens. Encryption keys are left out. Don't have the analyzer yet? <a href="/#start">It's one file.</a></p>
   </section>
 

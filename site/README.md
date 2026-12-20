@@ -5,7 +5,7 @@ A static site. Its only dependency is [hls.js](https://github.com/video-dev/hls.
 - the checks and their count: [`docs/CHECKS.md`](../docs/CHECKS.md)
 - the version: `pom.xml`
 - the numbers from public test streams: [`evaluation/results`](../evaluation/README.md)
-- the stream at the top of the home page (`samples/stream`), the example playlists (`samples/single`) and the game (`samples/game`), with what the analyzer really reports for them
+- the example stream on the home page (`samples/stream`), the single playlists (`samples/single`), the recorded session of a player (`samples/session`) and the game (`samples/game`), with what the analyzer really reports for them
 
 ```sh
 node site/tools/build.mjs                      # builds site/dist
@@ -21,7 +21,7 @@ After a change to the checks or the version, refresh the samples:
 mvn -q -DskipTests package && node site/tools/samples.mjs
 ```
 
-The demo on the home page and in the README is a real session of the program, recorded and drawn by a script. It shows the version, so record it again for each release. It needs ffmpeg and Chrome:
+The demo on the home page and in the README is a real session of the program, recorded and drawn by a script, once for wide screens and once for phones. `samples/demo.json` keeps when each of its steps starts. It shows the version, so record it again for each release. It needs ffmpeg and Chrome:
 
 ```sh
 node site/tools/demo.mjs
@@ -29,9 +29,17 @@ node site/tools/demo.mjs
 
 ## The design
 
-The page is drawn like the thing it checks: playlists are lanes, segments are blocks, and red is kept for things that are wrong. A picture has to explain itself: lanes, time and the ad break carry their names, mistakes have numbers, and the words next to them need no knowledge of HLS. These words are in `STORY` in `tools/build.mjs`, one entry for each finding in `samples/stream`. The same script draws the lanes, the blocks and the findings from the samples; `src/style.css` holds the colors, the type and the spacing for all pages.
+One quiet page around one thing to look at: the product. Everything that shows the analyzer at work sits in a window (`.window`), and the rest is type and space. There are three sizes of headings, one size of text and one of notes. Red and amber mean a mistake and nothing else.
 
-The fonts are [Archivo](https://github.com/Omnibus-Type/Archivo) and [Martian Mono](https://github.com/evilmartians/mono), both under the SIL Open Font License (see `src/fonts`). They are the Latin files of `@fontsource-variable/archivo` and `@fontsource-variable/martian-mono` 5.3.1, unchanged.
+A picture has to explain itself to somebody who has never seen a playlist. So the example stream is drawn like the timeline of a video editor: each quality shows its film, sound has a waveform, subtitles have lines, the ad is an ad, and what is missing is empty. The mistakes have numbers and are told in plain words. These words are in `STORY` in `tools/build.mjs`, one entry for each finding in `samples/stream`. The same script draws the timeline, the recorded session, the chart of the checks and the findings from the data; `src/style.css` holds the colors, the type and the spacing for all pages.
+
+The film is drawn by a script, too (it needs `cwebp`):
+
+```sh
+node site/tools/frames.mjs
+```
+
+The fonts are [Mona Sans](https://github.com/github/mona-sans) and [Martian Mono](https://github.com/evilmartians/mono), both under the SIL Open Font License (see `src/fonts`). They are the Latin files of `@fontsource-variable/mona-sans` and `@fontsource-variable/martian-mono` 5.3.1, unchanged.
 
 ## The player
 

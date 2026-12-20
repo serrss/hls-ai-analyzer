@@ -23,74 +23,83 @@
   <div class="wrap">
     <h1>Find the line that breaks your stream</h1>
     <div class="pitch">
-      <p>HLS AI Analyzer checks the playlists, segments, encryption and security of a whole stream against the specification. It names the line and the rule. An AI model of your choice can explain what to fix first.</p>
-      <div>
-        <p class="cta"><a class="btn primary" href="#start">Check a stream</a><a class="btn" href="/player">Open the player</a></p>
-        <p class="small">Open source, version {{version}}. Runs on your machine and needs no account.</p>
-      </div>
+      <p>HLS AI Analyzer checks the playlists, segments, encryption and security of a whole video stream against the specification. It names the line and the rule. An AI model of your choice can explain what to fix first.</p>
+      <p class="cta"><a class="btn primary" href="#start">Check a stream</a><a class="btn" href="/player">Open the player</a></p>
+      <p class="small">Open source, version {{version}}. Runs on your machine and needs no account.</p>
     </div>
   </div>
 </section>
 
-<section class="example" id="example">
+<section class="how" id="how">
+  <div class="wrap">
+    <div class="title"><h2>One command, the whole stream</h2><p>Give it a master playlist. It finds the rest.</p></div>
+    <figure class="demo">
+      <div class="window">
+        <div class="screen"><video poster="/demo.webp" width="1600" height="1000" muted loop playsinline controls preload="none" aria-label="The analyzer in a terminal" aria-describedby="demo-cap"><source src="/demo-small.mp4" type="video/mp4" media="(max-width: 640px)"><source src="/demo.mp4" type="video/mp4"></video></div>
+        <div class="scenes">
+          <ol>{{scenes}}
+          </ol>
+          <p class="knobs" hidden><button type="button" id="demo-play">Play</button><button type="button" id="demo-full">Full screen</button></p>
+        </div>
+      </div>
+      <figcaption id="demo-cap">A recording of version {{demoVersion}}. The output is real; the pauses are there for reading.</figcaption>
+    </figure>
+    <ol class="steps">
+      <li><h3>Fetch</h3><p>The playlist, then every variant, audio track, subtitle track and <span class="nb">I-frame</span> playlist in it.</p></li>
+      <li><h3>Check</h3><p>Each tag and attribute against RFC 8216 and the Low-Latency and ad rules of its successor. Then the variants against each other.</p></li>
+      <li><h3>Probe</h3><p>Segments are downloaded, decrypted when they use <span class="nb">AES-128</span>, and measured with ffprobe.</p></li>
+      <li><h3>Watch</h3><p>With <code>--watch 5m</code>, a live playlist is followed for stalls, rewritten history and jumps in the media sequence.</p></li>
+      <li><h3>Explain</h3><p>Optional. A model gets the findings and writes what to fix first, and how.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="sec" id="example">
   <div class="wrap">
     <div class="title"><h2>{{streamCount}} mistakes in one stream</h2>
       <p>A player doesn't load a video as one file. It loads short segments, in the quality the connection allows. This example lasts {{streamSeconds}} seconds, and each block is one segment. The numbers mark the mistakes the analyzer finds in it. Pick one.</p></div>
-    <div class="lanes" role="img" aria-label="The example as a timeline: video in three qualities, sound and subtitles, cut into segments, with the mistakes numbered as in the list below.">{{lanes}}
-      <span class="head" aria-hidden="true"><b></b></span>
-    </div>
-    <div class="finds">
-      <div class="find-list" role="tablist" aria-orientation="vertical" aria-label="Mistakes in the example">{{streamTabs}}
+    <div class="window">
+      <p class="bar"><span class="name">master.m3u8</span><span>{{streamSummary}}</span></p>
+      <div class="lanes" role="img" aria-label="The example as a timeline: video in three qualities, sound and subtitles, cut into segments, with the mistakes numbered as in the list below.">{{lanes}}
+        <span class="head" aria-hidden="true"><b></b></span>
       </div>
-      <div class="proofs">{{streamPanels}}
+      <div class="finds">
+        <div class="find-list" role="tablist" aria-orientation="vertical" aria-label="Mistakes in the example">{{streamTabs}}
+        </div>
+        <div class="proofs">{{streamPanels}}
+        </div>
       </div>
     </div>
   </div>
 </section>
 
-<section class="sec" id="how">
+<section class="sec" id="checks">
   <div class="wrap">
-    <div class="title"><h2>One command, the whole stream</h2><p>Give it a master playlist. It finds the rest.</p></div>
-    <div class="how">
-      <figure class="demo">
-        <video src="/demo.mp4" poster="/demo.webp" width="1600" height="1000" muted loop playsinline controls preload="none" aria-label="The analyzer in a terminal" aria-describedby="demo-cap"></video>
-        <figcaption id="demo-cap">Version {{sampleVersion}} finds three mistakes in a stream, explains one, and passes the stream once they are fixed. The output is real; the pauses are there for reading.</figcaption>
-      </figure>
-      <ol class="steps">
-        <li><h3>Fetch</h3><p>The playlist, then every variant, audio track, subtitle track and I-frame playlist in it.</p></li>
-        <li><h3>Check</h3><p>Each tag and attribute against RFC 8216 and the Low-Latency and ad rules of its successor. Then the variants against each other.</p></li>
-        <li><h3>Probe</h3><p>Segments are downloaded, decrypted when they use AES-128, and measured with ffprobe.</p></li>
-        <li><h3>Watch</h3><p>With <code>--watch 5m</code>, a live playlist is followed for stalls, rewritten history and jumps in the media sequence.</p></li>
-        <li><h3>Explain</h3><p>Optional. A model gets the findings and writes what to fix first, and how.</p></li>
-      </ol>
+    <div class="title"><h2>{{total}} checks, each with a name</h2><p>The same stream gives the same result every time. One line is one check; point at it to see what it looks for.</p></div>
+    <div class="tally" id="tally">
+      <div class="t-rows">{{tally}}
+        <ul class="key"><li class="error">{{errors}} report errors</li><li class="warning">{{warnings}} report warnings</li><li class="info">{{infos}} give hints</li></ul>
+      </div>
+      <div class="t-say"><div id="tally-say">{{tallySay}}</div><a class="btn" href="/checks">Browse all {{total}} checks</a></div>
     </div>
     <figure class="tried">
-      <div class="strip" role="img" aria-label="{{evalStreams}} streams: {{evalFail}} with errors, {{evalWarn}} with warnings, {{evalClean}} without either, {{evalGone}} not reachable">{{strip}}</div>
-      <figcaption>
-        <h3>Tried on {{evalStreams}} public test streams</h3>
-        <ul><li class="fail">{{evalFail}} with errors</li><li class="warn">{{evalWarn}} with warnings</li><li class="ok">{{evalClean}} clean, or with hints only</li><li class="gone">{{evalGone}} no longer reachable</li></ul>
-        <p>They come from the hls.js test list and Apple's examples. The median stream took {{evalSeconds}} seconds, with three segments per playlist measured. Version {{evalVersion}}, {{evalDate}}, one laptop. Test streams are often broken on purpose, so this says little about streams in production. <a href="https://github.com/serrss/hls-ai-analyzer/tree/main/evaluation">Method, results and limits</a></p>
-      </figcaption>
+      <h3>Tried on {{evalStreams}} public test streams</h3>
+      <div>
+        <div class="strip" role="img" aria-label="{{evalStreams}} streams: {{evalFail}} with errors, {{evalWarn}} with warnings, {{evalClean}} without either, {{evalGone}} not reachable">{{strip}}</div>
+        <ul class="key"><li class="fail">{{evalFail}} with errors</li><li class="warn">{{evalWarn}} with warnings</li><li class="ok">{{evalClean}} clean, or with hints only</li><li class="gone">{{evalGone}} no longer reachable</li></ul>
+        <figcaption>They come from the hls.js test list and Apple's examples. The median stream took {{evalSeconds}} seconds, with three segments per playlist measured. Version {{evalVersion}}, {{evalDate}}, one laptop. Test streams are often broken on purpose, so this says little about streams in production. <a href="https://github.com/serrss/hls-ai-analyzer/tree/main/evaluation">Method, results and limits</a></figcaption>
+      </div>
     </figure>
-  </div>
-</section>
-
-<section class="sec grey" id="checks">
-  <div class="wrap">
-    <div class="title"><h2>{{total}} checks, each with a name</h2><p>One block is one check. The same stream gives the same result every time.</p></div>
-    <ul class="key"><li class="error">{{errors}} report errors</li><li class="warning">{{warnings}} report warnings</li><li class="info">{{infos}} give hints</li></ul>
-    <div class="wall" id="wall">{{wall}}
-    </div>
-    <div class="wall-foot"><p id="wall-say">Point at a block to see what it checks.</p><a class="btn" href="/checks">Browse all {{total}} checks</a></div>
   </div>
 </section>
 
 <section class="sec" id="finds">
   <div class="wrap">
     <div class="title"><h2>What it tells you</h2><p>Pick a playlist. These are the analyzer's own words, with the line and the section of the specification.</p></div>
-    <div class="tabs" role="tablist" aria-label="Sample playlists">{{sampleTabs}}</div>
-    {{samplePanels}}
-    <div class="rows areas">
+    <div class="window">
+      <div class="tabs" role="tablist" aria-label="Sample playlists">{{sampleTabs}}</div>{{samplePanels}}
+    </div>
+    <div class="areas">
     <section><h3>In the playlist</h3><p>A segment longer than the target duration, an audio group that doesn't exist, a feature that needs a higher version number. Players forgive such mistakes, until one doesn't.</p><p class="codes"><a data-check="EXTINF_EXCEEDS_TARGET" href="/checks#EXTINF_EXCEEDS_TARGET">EXTINF_EXCEEDS_TARGET</a><a data-check="GROUP_NOT_FOUND" href="/checks#GROUP_NOT_FOUND">GROUP_NOT_FOUND</a><a data-check="VERSION_TOO_LOW" href="/checks#VERSION_TOO_LOW">VERSION_TOO_LOW</a></p></section>
     <section><h3>In the media</h3><p>The declared bandwidth is too low, the timestamps jump between two segments, or a segment can't be decrypted with the key it names.</p><p class="codes"><a data-check="DECRYPTION_FAILED" href="/checks#DECRYPTION_FAILED">DECRYPTION_FAILED</a><a data-check="TIMESTAMPS_JUMP" href="/checks#TIMESTAMPS_JUMP">TIMESTAMPS_JUMP</a><a data-check="BANDWIDTH_EXCEEDED" href="/checks#BANDWIDTH_EXCEEDED">BANDWIDTH_EXCEEDED</a></p></section>
     <section><h3>In the ad break</h3><p>The ad server's list is empty or malformed, the SCTE-35 signal announces another length, or one variant doesn't have the break at all.</p><p class="codes"><a data-check="INTERSTITIAL_LIST_INVALID" href="/checks#INTERSTITIAL_LIST_INVALID">INTERSTITIAL_LIST_INVALID</a><a data-check="SCTE35_DURATION_MISMATCH" href="/checks#SCTE35_DURATION_MISMATCH">SCTE35_DURATION_MISMATCH</a><a data-check="VARIANT_DATERANGES_DIFFER" href="/checks#VARIANT_DATERANGES_DIFFER">VARIANT_DATERANGES_DIFFER</a></p></section>
@@ -102,11 +111,14 @@
 </section>
 
 <section class="sec" id="security">
-  <div class="wrap split">
-    <div class="title"><h2>Who else can read your stream?</h2><p>A stream can play perfectly and still hand its key to anyone. {{security}} checks look for that.</p>
-      <p>They use only what the analysis downloads anyway: no extra requests, no password guessing, and a secret they find is never repeated. It's a first look, not a replacement for a security review.</p>
-      <p>The analyzer is careful with streams you don't trust, too. A public playlist can't make it read your files or reach your internal network. With <code>--redact</code>, tokens stay out of the reports.</p></div>
-    <div class="rows big">
+  <div class="wrap">
+    <div class="split">
+      <div class="title"><h2>Who else can read your stream?</h2><p>A stream can play perfectly and still hand its key to anyone. {{security}} checks look for that.</p>
+        <p>They use only what the analysis downloads anyway: no extra requests, no password guessing, and a secret they find is never repeated. It's a first look, not a replacement for a security review.</p>
+        <p>The analyzer is careful with streams you don't trust, too. A public playlist can't make it read your files or reach your internal network. With <code>--redact</code>, tokens stay out of the reports.</p></div>
+      <div class="window leak">{{securitySample}}</div>
+    </div>
+    <div class="areas">
       <section><h3>Plain http, where it hurts</h3><p>Keys or playlists without TLS, https that redirects to http, certificates about to expire.</p><p class="codes"><a data-check="SEC_KEY_OVER_HTTP" href="/checks#SEC_KEY_OVER_HTTP">SEC_KEY_OVER_HTTP</a><a data-check="SEC_MIXED_CONTENT" href="/checks#SEC_MIXED_CONTENT">SEC_MIXED_CONTENT</a></p></section>
       <section><h3>Encryption with the key in the door</h3><p>Keys anyone can download, keys a shared cache may keep, or one variant left unencrypted.</p><p class="codes"><a data-check="SEC_KEY_PUBLIC" href="/checks#SEC_KEY_PUBLIC">SEC_KEY_PUBLIC</a><a data-check="SEC_VARIANTS_PARTLY_ENCRYPTED" href="/checks#SEC_VARIANTS_PARTLY_ENCRYPTED">SEC_VARIANTS_PARTLY_ENCRYPTED</a></p></section>
       <section><h3>Secrets in the playlist</h3><p>API keys and passwords in URLs, internal host names, and expired tokens the server still accepts.</p><p class="codes"><a data-check="SEC_SECRET_IN_PLAYLIST" href="/checks#SEC_SECRET_IN_PLAYLIST">SEC_SECRET_IN_PLAYLIST</a><a data-check="SEC_TOKEN_NOT_ENFORCED" href="/checks#SEC_TOKEN_NOT_ENFORCED">SEC_TOKEN_NOT_ENFORCED</a></p></section>
@@ -116,19 +128,27 @@
 
 <section class="sec" id="replay">
   <div class="wrap split">
-    <div class="title"><h2>It works for you.<br>What did they get?</h2><p>Every browser can save what a page loaded as a HAR file. Pass that file in, and the analyzer checks what the player really received: each reload of the live playlist, each failed request, each segment that came too late. Nothing is requested from the network.</p>
-      <p><a class="btn" href="/player">Open the player</a></p></div>
-    <div>
+    <figure class="window session">
+      <p class="bar"><span class="name">session.har</span><span>{{sessionSummary}}</span></p>
+      <div class="falls" role="img" aria-label="The requests of a player over {{sessionSeconds}} seconds. One segment failed, two took longer than they play, and one reload got an older playlist.">{{sessionRows}}</div>
+      <ul class="found">{{sessionFindings}}</ul>
+    </figure>
+    <div class="title"><h2>It works for you. What did they get?</h2><p>Every browser can save what a page loaded as a HAR file. Pass that file in, and the analyzer checks what the player really received: each reload of the live playlist, each failed request, each segment that came too late. Nothing is requested from the network.</p>
       <ol class="three"><li>Play the stream in <a href="/player">the player on this site</a>, or in any page with the developer tools open.</li><li>When the problem shows, save the session as a HAR file.</li><li>Run <code>hls-analyzer session.har</code></li></ol>
       <p class="small">A HAR file can hold cookies and tokens, so treat it like a password.</p>
-      <p class="codes"><a data-check="RECORDED_REQUEST_FAILED" href="/checks#RECORDED_REQUEST_FAILED">RECORDED_REQUEST_FAILED</a><a data-check="RECORDED_SEGMENTS_SLOW" href="/checks#RECORDED_SEGMENTS_SLOW">RECORDED_SEGMENTS_SLOW</a><a data-check="MEDIA_SEQUENCE_REGRESSED" href="/checks#MEDIA_SEQUENCE_REGRESSED">MEDIA_SEQUENCE_REGRESSED</a></p>
-    </div>
+      <p><a class="btn" href="/player">Open the player</a></p></div>
   </div>
 </section>
 
-<section class="sec grey" id="ai">
+<section class="sec" id="ai">
   <div class="wrap">
-    <div class="title" id="story"><h2>The checks decide.<br>The AI explains.</h2><p>It started the other way round, and that's why it was rewritten.</p></div>
+    <div class="title" id="story"><h2>The checks decide. The AI explains.</h2><p>It started the other way round, and that's why it was rewritten.</p></div>
+    <ol class="window path" aria-label="From a stream to an explanation">
+      <li><b>Your stream</b><span>Playlists, segments and keys, from a URL or a file</span></li>
+      <li><b>{{total}} checks</b><span>The same rules, in the same order, every time</span></li>
+      <li><b>The report</b><span>Findings, status and exit code. Final from here on</span></li>
+      <li class="maybe"><b>An AI model</b><span>Optional. Reads the report and explains what to fix first</span></li>
+    </ol>
     <ol class="story">
       <li><time>January 2025</time><h3>Ask ChatGPT</h3><p>The first version downloaded a playlist, sent it to ChatGPT and printed the reply. It was quick to build and pleasant to read. But the answer could change between two runs of the same stream, and nothing in it could be traced back to the specification.</p></li>
       <li><time>December 2026, version 0.2</time><h3>Read the specification instead</h3><p>Version 0.2 was written from scratch. It parses the playlist itself, follows every variant, downloads segments and compares them with what the playlist promises. Every rule has a fixed code, a severity and, where there is one, its section in RFC 8216.</p></li>
@@ -156,7 +176,7 @@
 <section class="sec" id="play">
   <div class="wrap">
     <div class="title"><h2>Find the bug</h2><p>{{roundCount}} playlists, one wrong line in each. Click the one you suspect.</p></div>
-  <div class="game" id="game">
+  <div class="window game" id="game">
     <div class="g-top"><span id="g-round">Playlist 1 of {{roundCount}}</span><span id="g-score">0 found</span></div>
     <div class="g-body">{{rounds}}
       <div class="g-end" hidden><p class="big" id="g-total"></p><p>The analyzer takes less than a second for each of them, and it doesn't get tired at playlist nine hundred.</p></div>
@@ -166,9 +186,10 @@
   </div>
 </section>
 
-<section class="sec white" id="start">
+<section class="sec" id="start">
   <div class="wrap">
     <div class="title"><h2>Check your first stream</h2><p>You need Java 17. With FFmpeg installed, it checks the media too.</p></div>
+    <div class="window">
     <div class="tabs" role="tablist" aria-label="Ways to run it">
       <button role="tab" type="button" id="tab-jar" aria-controls="c-jar" aria-selected="true">Terminal</button>
       <button role="tab" type="button" id="tab-gha" aria-controls="c-gha" aria-selected="false" tabindex="-1">GitHub Actions</button>
@@ -203,6 +224,7 @@ java -jar hls-analyzer.jar https://example.com/live/master.m3u8
 
 # a local model, no key
 java -jar hls-analyzer.jar --ai-provider ollama --model qwen3 out/master.m3u8</code></pre></div>
+    </div>
     <p class="after">Exit code 0 means nothing serious was found, 1 means there are findings to fix. The <a href="https://github.com/serrss/hls-ai-analyzer#options">README</a> lists every option.</p>
     <div class="cols">
       <section><h3>In pull requests</h3><p>With <code>--sarif</code>, GitHub shows each finding on its line of the playlist, with a link to what it means. GitLab and Jenkins read <code>--junit</code>.</p></section>

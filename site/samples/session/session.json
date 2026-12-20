@@ -1,0 +1,30 @@
+{
+  "version": "0.9.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 2,
+    "warnings": 1,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "RECORDED_REQUEST_FAILED",
+      "message": "1 of 8 segment request(s) of the player failed with HTTP 503, the first at 2026-12-20 18:00:26 UTC.",
+      "file": "108.ts"
+    },
+    {
+      "severity": "ERROR",
+      "code": "MEDIA_SEQUENCE_REGRESSED",
+      "message": "EXT-X-MEDIA-SEQUENCE went backwards from 103 to 101.",
+      "file": "index.m3u8",
+      "reference": "RFC 8216 §6.2.2"
+    },
+    {
+      "severity": "WARNING",
+      "code": "RECORDED_SEGMENTS_SLOW",
+      "message": "2 of 7 segments took longer to download than to play, which empties the player's buffer. The slowest took 7.4s for 6.0s of media.",
+      "file": "107.ts"
+    }
+  ]
+}
