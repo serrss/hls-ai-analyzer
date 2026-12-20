@@ -106,6 +106,7 @@ public final class Analyzer {
       SegmentChecker.Result seg = probe(root, null);
       findings.addAll(seg.findings());
       findings.addAll(TimestampRules.continuity(new TimestampRules.Checked(root, seg.segments())));
+      findings.addAll(ContentRules.playlist(new TimestampRules.Checked(root, seg.segments())));
       checkCaching(top, root, findings);
       if (options.profile() == AnalysisOptions.Profile.APPLE && root.isMedia()) {
         findings.addAll(new AppleChecker(fetcher, null, null, List.of(new AppleChecker.Loaded("media", root, top, seg.segments(),
@@ -120,6 +121,10 @@ public final class Analyzer {
     if (options.segmentsPerPlaylist() > 0 && !segments.canProbe()) {
       notes.add("ffprobe was not found, so segments were downloaded but not probed (install FFmpeg to enable "
           + "duration, codec and resolution checks).");
+    }
+
+    if (options.segmentsPerPlaylist() > 0 && segments.canDecode()) {
+      notes.add("Picture and sound of the checked segments were decoded, too (--content).");
     }
 
     if (options.profile() == AnalysisOptions.Profile.APPLE && root.startsWithExtM3u()) {
@@ -285,6 +290,7 @@ public final class Analyzer {
     findings.addAll(TimestampRules.alignment(checked));
     findings.addAll(RenditionRules.check(checked, loaded.stream().filter(l -> l.rendition() != null)
         .map(l -> new RenditionRules.Rendered(l.role(), new TimestampRules.Checked(l.playlist(), l.segments()))).toList()));
+    findings.addAll(ContentRules.across(decoded(results, "variant"), decoded(results, "audio")));
     if (options.profile() == AnalysisOptions.Profile.APPLE) {
       findings.addAll(new AppleChecker(fetcher, master, top, loaded).check());
     }
@@ -295,6 +301,12 @@ public final class Analyzer {
       list.stream().filter(t -> t.role().equals("variant")).forEach(t -> fetchedVariants.addAll(versions(t.uri(), masterVariables)));
     }
     return fetchedVariants;
+  }
+
+  private static List<ContentRules.Decoded> decoded(List<TargetResult> results, String role) {
+    return results.stream().filter(r -> r.loaded() != null && r.loaded().role().equals(role))
+        .map(r -> new ContentRules.Decoded(r.report().label() == null ? "the other one" : r.report().label(),
+            new TimestampRules.Checked(r.loaded().playlist(), r.loaded().segments()), r.loaded().rendition())).toList();
   }
 
   /**
@@ -350,6 +362,7 @@ public final class Analyzer {
       findings.addAll(r.findings());
       segs = r.segments();
       findings.addAll(TimestampRules.continuity(new TimestampRules.Checked(media, segs)));
+      findings.addAll(ContentRules.playlist(new TimestampRules.Checked(media, segs)));
     }
     boolean variant = t.role().equals("variant") && media.isMedia();
     return new TargetResult(findings, summary(t.role(), media, t.label(), segs, null), variant ? media : null,

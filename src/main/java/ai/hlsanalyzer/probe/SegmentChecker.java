@@ -61,19 +61,30 @@ public final class SegmentChecker {
   private final Fetcher fetcher;
   private final Ffprobe ffprobe; // null when unavailable
   private final Sample sample;
+  private final Ffmpeg ffmpeg; // null when the media isn't decoded
 
   public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe) {
     this(fetcher, ffprobe, Sample.FIRST);
   }
 
   public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe, Sample sample) {
+    this(fetcher, ffprobe, sample, null);
+  }
+
+  /** @param ffmpeg decodes each checked segment to see what it shows, or null */
+  public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe, Sample sample, Ffmpeg ffmpeg) {
     this.fetcher = fetcher;
     this.ffprobe = ffprobe;
     this.sample = sample;
+    this.ffmpeg = ffmpeg;
   }
 
   public boolean canProbe() {
     return ffprobe != null;
+  }
+
+  public boolean canDecode() {
+    return ffprobe != null && ffmpeg != null;
   }
 
   /**
@@ -270,6 +281,7 @@ public final class SegmentChecker {
     }
 
     ProbeResult probe = null;
+    Content content = null;
     String error = null;
     if (ffprobe != null) {
       Path tmp = null;
@@ -288,6 +300,10 @@ public final class SegmentChecker {
           findings.add(finding(Severity.ERROR, "INDEPENDENT_SEGMENT_NO_KEYFRAME", "EXT-X-INDEPENDENT-SEGMENTS is "
               + "declared, but this segment does not start with a video key frame, so it can't be decoded on its own.",
               uri, null, "RFC 8216 §4.3.5.1"));
+        }
+        boolean locked = protection == null ? samples : !protection.clear() && (samples || sealed(protection));
+        if (ffmpeg != null && !locked) {
+          content = decode(tmp, probe, uri, findings);
         }
       } catch (Ffprobe.ProbeException e) {
         error = e.getMessage();
@@ -310,10 +326,32 @@ public final class SegmentChecker {
       }
     }
     SegmentReport report = new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(),
-        bitrateKbps, s.encrypted(), probe, error);
-    boolean known = protection != null && (!protection.drm().isEmpty()
-        || protection.tracks().stream().anyMatch(t -> t.scheme() != null));
-    return known ? report.with(protection) : report;
+        bitrateKbps, s.encrypted(), probe, error).with(content);
+    return protection != null && sealed(protection) ? report.with(protection) : report;
+  }
+
+  /** Whether the file itself says something about encryption. */
+  private static boolean sealed(Protection p) {
+    return p.encrypted() || !p.drm().isEmpty() || p.tracks().stream().anyMatch(t -> t.scheme() != null);
+  }
+
+  /** Null when ffmpeg can't. Then nothing is known about the picture and the sound. */
+  private Content decode(Path file, ProbeResult probe, String uri, List<Finding> findings) {
+    String problem;
+    try {
+      Content c = ffmpeg.look(file, probe);
+      boolean nothing = c != null && (c.frames() == null && !probe.ofType("video").isEmpty()
+          || c.silent() == null && !probe.ofType("audio").isEmpty());
+      if (!nothing) {
+        return c;
+      }
+      problem = c.firstError() == null ? "it got nothing out of it" : c.firstError();
+    } catch (Ffprobe.ProbeException e) {
+      problem = e.getMessage();
+    }
+    findings.add(finding(Severity.INFO, "SEGMENT_NOT_DECODED", "ffmpeg could not decode this segment (" + problem
+        + "), so picture and sound were not checked.", uri, null, null));
+    return null;
   }
 
   /** Encrypted frames can't be decoded, but their container says which are key frames. */

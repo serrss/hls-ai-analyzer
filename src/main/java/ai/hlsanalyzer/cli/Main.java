@@ -19,6 +19,7 @@ import ai.hlsanalyzer.fetch.RequestHeaders;
 import ai.hlsanalyzer.mcp.AnalyzerTools;
 import ai.hlsanalyzer.mcp.McpServer;
 import ai.hlsanalyzer.playlist.Uris;
+import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.CorrectedPlaylists;
@@ -212,6 +213,15 @@ public final class Main implements Callable<Integer> {
       description = "ffprobe executable (default: ${DEFAULT-VALUE}).")
   String ffprobePath;
 
+  @Option(names = "--content", description = "Also decode the checked segments with ffmpeg: black, frozen or silent "
+      + "parts, broken data, and qualities that don't show the same picture at the same time. Best with --segments 5 "
+      + "--sample spread.")
+  boolean content;
+
+  @Option(names = "--ffmpeg", defaultValue = "ffmpeg", paramLabel = "PATH",
+      description = "ffmpeg executable for --content (default: ${DEFAULT-VALUE}).")
+  String ffmpegPath;
+
   @Option(names = "--list-checks", description = "List every check and exit.")
   boolean listChecks;
 
@@ -285,6 +295,10 @@ public final class Main implements Callable<Integer> {
       ignored = IgnoreRules.parse(ignore);
     } catch (IllegalArgumentException e) {
       err.println("hls-analyzer: --ignore: " + Sanitize.text(e.getMessage()) + " (--list-checks shows the codes)");
+      return EXIT_USAGE;
+    }
+    if (content && segments == 0) {
+      err.println("hls-analyzer: --content needs segments to decode, so it doesn't go with --segments 0");
       return EXIT_USAGE;
     }
     Baseline known = null;
@@ -381,8 +395,15 @@ public final class Main implements Callable<Integer> {
         NetworkPolicy.forInput(uri), ownHeaders);
     Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
     boolean probe = segments > 0 && ffprobe.available();
+    Ffmpeg ffmpeg = new Ffmpeg(ffmpegPath, Duration.ofSeconds(Math.max(60, timeoutSeconds)));
+    Ffmpeg decoder = content && probe && ffmpeg.available() ? ffmpeg : null;
+    if (content && decoder == null) {
+      err.println("hls-analyzer: --content needs " + (probe ? "ffmpeg, which was not found (--ffmpeg"
+          : "ffprobe, which was not found (--ffprobe") + " PATH says where it is)");
+      return EXIT_USAGE;
+    }
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
-    Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample),
+    Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample, decoder),
         new AnalysisOptions(variants, segments, jobs, interstitials, profile), progress);
 
     Analyzer other = null;
@@ -391,7 +412,7 @@ public final class Main implements Callable<Integer> {
       // The headers only go to the host they are for, so they are sent here when both streams are there.
       Fetcher otherFetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), "file".equalsIgnoreCase(referenceUri.getScheme()),
           NetworkPolicy.forInput(referenceUri), ownHeaders);
-      Analyzer a = new Analyzer(otherFetcher, new SegmentChecker(otherFetcher, probe ? ffprobe : null, sample),
+      Analyzer a = new Analyzer(otherFetcher, new SegmentChecker(otherFetcher, probe ? ffprobe : null, sample, decoder),
           new AnalysisOptions(variants, segments, jobs, interstitials, profile), progress);
       URI with = referenceUri;
       reference = new FutureTask<>(() -> a.analyze(with));
@@ -492,7 +513,7 @@ public final class Main implements Callable<Integer> {
       return EXIT_USAGE;
     }
     try {
-      new McpServer(new AnalyzerTools(workingDir, ffprobePath, Duration.ofSeconds(timeoutSeconds)), AnalyzerTools.INSTRUCTIONS,
+      new McpServer(new AnalyzerTools(workingDir, ffprobePath, ffmpegPath, Duration.ofSeconds(timeoutSeconds)), AnalyzerTools.INSTRUCTIONS,
           stdout).run(stdin, MCP_GRACE_SECONDS);
       return EXIT_OK;
     } catch (IOException e) {

@@ -1,0 +1,95 @@
+{
+  "version": "0.14.0",
+  "status": "FAIL",
+  "counts": {
+    "errors": 2,
+    "warnings": 1,
+    "info": 0
+  },
+  "rows": [
+    {
+      "name": "720p",
+      "size": "1280x720",
+      "loudness": [
+        -41,
+        -40.1,
+        -37.7,
+        -39.8
+      ],
+      "findings": []
+    },
+    {
+      "name": "540p",
+      "size": "960x540",
+      "loudness": [
+        -41,
+        -40.1,
+        -37.7,
+        -39.8
+      ],
+      "findings": [
+        {
+          "severity": "ERROR",
+          "code": "VARIANT_PICTURE_DIFFERS",
+          "message": "This quality is black for 6.0s in which 1280x720 3.60 Mbps shows a picture."
+        }
+      ]
+    },
+    {
+      "name": "360p",
+      "size": "640x360",
+      "loudness": [
+        -41.3,
+        -41.3,
+        -37.5,
+        -40.7
+      ],
+      "findings": [
+        {
+          "severity": "ERROR",
+          "code": "VARIANT_PICTURE_SHIFTED",
+          "message": "This quality shows the same picture 1.5s later than 1280x720 3.60 Mbps, although the timestamps are the same. Viewers see a part twice, or miss one, when the player changes the quality."
+        }
+      ]
+    },
+    {
+      "name": "240p",
+      "size": "426x240",
+      "loudness": [
+        -50,
+        -49.1,
+        -46.7,
+        -48.8
+      ],
+      "findings": [
+        {
+          "severity": "WARNING",
+          "code": "LOUDNESS_DIFFERS",
+          "message": "The sound is 9.0 LU quieter than in 1280x720 3.60 Mbps (-48.5 instead of -39.5 LUFS). It changes suddenly when the player changes the quality."
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "severity": "ERROR",
+      "code": "VARIANT_PICTURE_SHIFTED",
+      "message": "This quality shows the same picture 1.5s later than 1280x720 3.60 Mbps, although the timestamps are the same. Viewers see a part twice, or miss one, when the player changes the quality.",
+      "source": "360p/index.m3u8",
+      "reference": "RFC 8216 §6.2.4"
+    },
+    {
+      "severity": "ERROR",
+      "code": "VARIANT_PICTURE_DIFFERS",
+      "message": "This quality is black for 6.0s in which 1280x720 3.60 Mbps shows a picture.",
+      "source": "540p/index.m3u8",
+      "reference": "RFC 8216 §6.2.4"
+    },
+    {
+      "severity": "WARNING",
+      "code": "LOUDNESS_DIFFERS",
+      "message": "The sound is 9.0 LU quieter than in 1280x720 3.60 Mbps (-48.5 instead of -39.5 LUFS). It changes suddenly when the player changes the quality.",
+      "source": "240p/index.m3u8"
+    }
+  ]
+}

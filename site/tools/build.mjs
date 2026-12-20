@@ -296,6 +296,17 @@ if (!encoder.differences.some((d) => d.effect) || encoder.mistakes.length !== 1 
 const compareRows = diffRows(encoder.differences).map((r) => `
           <tr>${r.subject ? `<th scope="rowgroup"${r.span > 1 ? ` rowspan="${r.span}"` : ""}>${esc(r.subject)}</th>` : ""}<td>${esc(r.what)}${r.effect ? `<span class="note">${esc(r.effect)}</span>` : ""}</td><td data-side="Before">${esc(r.before)}</td><td data-side="After">${esc(r.after)}</td></tr>`).join("");
 const [only] = encoder.mistakes;
+// The pictures of all qualities, with what the analyzer says about each, from site/tools/content.mjs.
+const content = JSON.parse(read(site, "samples", "content", "report.json"));
+for (const f of content.findings) if (!known.has(f.code)) fail(`samples/content has unknown code ${f.code}`);
+if (content.rows.filter((r) => r.findings.length === 1).length !== 3 || content.findings.length !== 3) fail("samples/content doesn't show what it should");
+const sheet = content.rows.map((r) => {
+  const f = r.findings[0];
+  return `
+        <div class="row${f ? ` ${f.severity.toLowerCase()}` : ""}"><div><h3>${esc(r.size)}</h3>${f
+    ? `<p>${esc(f.message.split(/\. |, although/)[0].replace(/ \d+\.\d+ Mbps/g, "").replace(/\.$/, ""))}.</p><p class="codes"><a data-check="${f.code}" href="/checks#${f.code}">${f.code}</a></p>` : "<p>Nothing wrong here.</p>"}</div>
+          <div class="shots">${[1, 2, 3, 4].map((n) => `<img src="/sheet/${r.name}-${n}.jpg" width="240" height="136" loading="lazy" decoding="async" alt="">`).join("")}</div></div>`;
+}).join("");
 const compareSame = `It also compares the findings: <a data-check="${only.code}" href="/checks#${only.code}">${only.code}</a> is new in this one.`;
 
 // ---- the player: exactly the files of the npm package hls.js, checked again on each build
@@ -318,7 +329,7 @@ const values = {
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
   sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
-  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame,
+  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame, sheet,
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
 
@@ -331,6 +342,9 @@ cpSync(module, join(dist, "hls-checker.js"));
 for (const f of readdirSync(join(site, "samples", "stream")).filter((f) => f.endsWith(".m3u8"))) cpSync(join(site, "samples", "stream", f), join(dist, "example", f));
 cpSync(join(site, "samples", "fix", "broken.m3u8"), join(dist, "example", "broken.m3u8"));
 for (const f of readdirSync(join(site, "samples", "drm"))) cpSync(join(site, "samples", "drm", f), join(dist, "example", `drm-${f}`));
+mkdirSync(join(dist, "sheet"));
+for (const f of readdirSync(join(site, "samples", "content"))) if (f.endsWith(".jpg")) cpSync(join(site, "samples", "content", f), join(dist, "sheet", f));
+cpSync(join(site, "samples", "content", "report.html"), join(dist, "example", "report.html"));
 cpSync(join(site, "samples", "compare"), join(dist, "example", "compare"), { recursive: true });
 const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_top.html"), foot: read(site, "src", "_foot.html"), tools: read(site, "src", "_tools.html").trimEnd() };
 for (const f of readdirSync(dist)) {

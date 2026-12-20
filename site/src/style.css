@@ -370,6 +370,18 @@ table { width: 100%; border-collapse: collapse; }
 .kit a[aria-current] { border-color: var(--text); color: var(--text); }
 @media (max-width: 640px) { .kit { flex-wrap: wrap; gap: 2px 22px; margin-bottom: 26px; } .kit a { padding: 9px 0 8px; } }
 
+/* Pictures of all qualities, from a report with --content */
+.sheet { display: grid; gap: 0; }
+.row { display: grid; grid-template-columns: minmax(0, 3.4fr) minmax(0, 8.6fr); gap: 28px; align-items: center; padding: 14px 14px 14px 24px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row h3 { font-size: 15.5px; }
+.row p { margin-top: 4px; max-width: 24em; color: var(--faint); font-size: 14px; line-height: 1.5; }
+.row.error p { color: var(--red); } .row.warning p { color: var(--amber); }
+.row .codes { margin-top: 2px; }
+.shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.shots img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--line); background: #000; }
+@media (max-width: 820px) { .row { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px 14px; } .row p { max-width: none; } .shots { gap: 4px; } }
+
 /* Two streams next to each other, on the home page and on /compare */
 .diff { width: 100%; border-collapse: collapse; text-align: left; font-size: 15px; line-height: 1.55; }
 .diff thead th { padding: 13px 20px; color: var(--faint); font-size: 14px; font-weight: 400; }

@@ -181,9 +181,9 @@ class HtmlRendererTest {
     private final String html = render(filledWith("<script src=https://example.com/x.js></script>"));
 
     @Test
-    void policyForbidsEverythingButInlineStyles() {
+    void policyForbidsEverythingButInlineStylesAndPictures() {
       assertTrue(html.contains("<meta http-equiv=\"Content-Security-Policy\" "
-          + "content=\"default-src 'none'; style-src 'unsafe-inline'\">"), html);
+          + "content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\">"), html);
       assertTrue(html.indexOf("Content-Security-Policy") < html.indexOf("<style>"), "the policy must come first");
     }
 

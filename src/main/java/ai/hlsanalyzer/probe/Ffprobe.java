@@ -35,6 +35,13 @@ public final class Ffprobe {
   /** ffprobe output above this size is not parsed (about 10x what MAX_PACKETS produces). */
   static final long MAX_OUTPUT_BYTES = 64L * 1024 * 1024;
 
+  /**
+   * A segment is whatever a server sent. Without this, FFmpeg could take it for a playlist or a script of its own and
+   * open the files and addresses in it.
+   */
+  static final List<String> ONLY_MEDIA = List.of("-protocol_whitelist", "file", "-format_whitelist",
+      "mpegts,mov,aac,mp3,ac3,eac3,ac4,flac,loas,webvtt,h264,hevc,matroska");
+
   private final String executable;
   private final Duration timeout;
   private final long maxOutputBytes;
@@ -67,23 +74,30 @@ public final class Ffprobe {
     }
   }
 
+  private List<String> command(String... arguments) {
+    List<String> c = new ArrayList<>(List.of(executable));
+    c.addAll(ONLY_MEDIA);
+    c.addAll(List.of(arguments));
+    return c;
+  }
+
   public ProbeResult probe(Path file) throws ProbeException {
     Path out = null;
     Path err = null;
+    Process p = null;
     try {
       out = Files.createTempFile("hls-analyzer-ffprobe", ".json");
       err = Files.createTempFile("hls-analyzer-ffprobe", ".err");
       // Packet timing gives the real media duration: the container duration is a bitrate estimate
       // for raw audio and, in MPEG-TS, also spans data streams such as timed ID3.
-      Process p = new ProcessBuilder(executable, "-v", "error", "-show_format", "-show_streams",
+      p = new ProcessBuilder(command("-v", "error", "-show_format", "-show_streams",
           "-read_intervals", "%+#" + MAX_PACKETS,
           "-show_entries", "packet=stream_index,pts_time,dts_time,duration_time,flags",
-          "-print_format", "json", file.toAbsolutePath().toString())
+          "-print_format", "json", file.toAbsolutePath().toString()))
           .redirectOutput(out.toFile())
           .redirectError(err.toFile())
           .start();
       if (!p.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-        p.destroyForcibly();
         throw new ProbeException("ffprobe timed out after " + timeout.toSeconds() + "s", null);
       }
       String stderr = Files.readString(err, StandardCharsets.UTF_8).strip();
@@ -101,6 +115,7 @@ public final class Ffprobe {
       Thread.currentThread().interrupt();
       throw new ProbeException("interrupted", e);
     } finally {
+      stop(p);
       deleteQuietly(out);
       deleteQuietly(err);
     }
@@ -114,16 +129,16 @@ public final class Ffprobe {
   public Boolean firstVideoFrameIsKey(Path file) throws ProbeException {
     Path out = null;
     Path err = null;
+    Process p = null;
     try {
       out = Files.createTempFile("hls-analyzer-frames", ".json");
       err = Files.createTempFile("hls-analyzer-frames", ".err");
-      Process p = new ProcessBuilder(executable, "-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1",
-          "-show_entries", "frame=key_frame,pict_type", "-print_format", "json", file.toAbsolutePath().toString())
+      p = new ProcessBuilder(command("-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1",
+          "-show_entries", "frame=key_frame,pict_type", "-print_format", "json", file.toAbsolutePath().toString()))
           .redirectOutput(out.toFile())
           .redirectError(err.toFile())
           .start();
       if (!p.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
-        p.destroyForcibly();
         throw new ProbeException("ffprobe timed out after " + timeout.toSeconds() + "s", null);
       }
       if (p.exitValue() != 0) {
@@ -141,8 +156,16 @@ public final class Ffprobe {
       Thread.currentThread().interrupt();
       throw new ProbeException("interrupted", e);
     } finally {
+      stop(p);
       deleteQuietly(out);
       deleteQuietly(err);
+    }
+  }
+
+  /** It may still run after a timeout, or when the user has canceled. */
+  private static void stop(Process p) {
+    if (p != null) {
+      p.destroyForcibly();
     }
   }
 

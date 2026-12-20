@@ -4,10 +4,15 @@ import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.probe.Content;
+import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.Finding;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -35,6 +40,7 @@ public final class HtmlRenderer implements ReportRenderer {
       .scroll{overflow-x:auto}.scroll+.scroll{margin-top:28px}table{width:100%;border-collapse:collapse;font-size:14.5px}
       td,th{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-top:1px solid var(--line)}th{color:var(--muted);\
       font-weight:500;border-top:0}
+      .shows img{display:block;width:200px;height:auto;border-radius:6px;margin-bottom:6px}.shows td:first-child{min-width:130px}
       footer{margin-top:48px;font-size:14px;color:var(--muted)}@media print{.card{break-inside:avoid}}
       """;
 
@@ -42,7 +48,8 @@ public final class HtmlRenderer implements ReportRenderer {
   public String render(AnalysisReport r) {
     StringBuilder h = new StringBuilder(16_384);
     h.append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n")
-        .append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n")
+        .append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; "
+            + "img-src data:\">\n")
         .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
         .append("<meta name=\"robots\" content=\"noindex\">\n<title>HLS analysis: ").append(r.status())
         .append("</title>\n<style>\n").append(CSS).append("</style>\n</head>\n<body>\n<div class=\"bars\"></div>\n<main>\n");
@@ -64,6 +71,7 @@ public final class HtmlRenderer implements ReportRenderer {
     if (r.comparison() != null) {
       compared(h, r.comparison());
     }
+    pictures(h, r);
     playlists(h, r);
     if (r.notes() != null && !r.notes().isEmpty()) {
       h.append("<h2>Notes</h2>\n<ul>\n");
@@ -135,6 +143,49 @@ public final class HtmlRenderer implements ReportRenderer {
       h.append("</table></div>\n");
     }
     r.notes().forEach(n -> h.append("<p class=\"muted\">").append(esc(n)).append("</p>\n"));
+  }
+
+  /** Enough to see what is wrong, and small enough to send the report by mail. */
+  private static final int MAX_PICTURES = 120;
+
+  /** What each quality shows, with the same time in the same column. */
+  private static void pictures(StringBuilder h, AnalysisReport r) {
+    List<PlaylistReport> decoded = r.playlists().stream().filter(p -> p.segments() != null
+        && p.segments().stream().anyMatch(s -> s.content() != null)).toList();
+    if (decoded.isEmpty()) {
+      return;
+    }
+    h.append("<h2>What it shows</h2>\n<div class=\"scroll\"><table class=\"shows\">\n");
+    int left = MAX_PICTURES;
+    for (PlaylistReport p : decoded) {
+      h.append("<tr><td>").append(esc(p.label() == null ? p.role() : p.label())).append("</td>");
+      for (SegmentReport s : p.segments()) {
+        Content c = s.content();
+        h.append("<td>");
+        if (c != null && c.picture() != null && left-- > 0) {
+          h.append("<img alt=\"\" src=\"data:image/jpeg;base64,").append(Base64.getEncoder().encodeToString(c.picture())).append("\">");
+        }
+        h.append("<span class=\"muted\">").append(esc(c == null ? "not decoded" : shows(c))).append("</span></td>");
+      }
+      h.append("</tr>\n");
+    }
+    h.append("</table></div>\n");
+  }
+
+  private static String shows(Content c) {
+    List<String> parts = new ArrayList<>();
+    if (c.allBlack()) {
+      parts.add("black");
+    } else if (c.allFrozen()) {
+      parts.add("frozen");
+    }
+    if (c.silent() != null) {
+      parts.add(c.silent() ? "silent" : c.loudness() == null ? "very quiet" : String.format("%.1f LUFS", c.loudness()));
+    }
+    if (c.damage() > 0) {
+      parts.add("broken data");
+    }
+    return String.join(", ", parts);
   }
 
   private static void playlists(StringBuilder h, AnalysisReport r) {
