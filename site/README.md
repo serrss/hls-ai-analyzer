@@ -57,6 +57,8 @@ The build copies `samples/stream`, `samples/fix`, `samples/compare` and `samples
 
 `/compare` compares two streams with the module's `compare()`. `src/diff.js` turns the differences into rows of a table, for this page and for the section of the home page that the build makes from `samples/compare/encoder`.
 
+`/live` watches a live stream with the module's `watch()`. `src/live.js` loads each playlist when the module says so and draws its segments. `src/live-example.js` is the example: a stream that exists only in the page, with four faults at fixed times. Their times are in `FAULTS`.
+
 ## The player
 
 `src/player.js` shows what hls.js does, `src/recorder.js` keeps what it received and writes the HAR file. The files in `src/vendor` are hls.js as published on npm, unchanged. The build compares them with the checksums in `tools/build.mjs`. To update them:

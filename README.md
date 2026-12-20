@@ -4,7 +4,7 @@
 [![Java](https://img.shields.io/badge/java-17+-red.svg)](https://jdk.java.net/)
 [![Maven](https://img.shields.io/badge/maven-build-blue.svg)](https://maven.apache.org/)
 
-**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [check a playlist](https://hls-ai-analyzer.com/check) · [all checks](https://hls-ai-analyzer.com/checks) · [player](https://hls-ai-analyzer.com/player) · [changelog](CHANGELOG.md)
+**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [check a playlist](https://hls-ai-analyzer.com/check) · [watch a live stream](https://hls-ai-analyzer.com/live) · [all checks](https://hls-ai-analyzer.com/checks) · [player](https://hls-ai-analyzer.com/player) · [changelog](CHANGELOG.md)
 
 ![The analyzer finds three mistakes in a stream, explains one, and passes the stream once they are fixed](docs/demo.gif)
 
@@ -26,7 +26,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 - **DRM** with FairPlay, Widevine and PlayReady, without a license: systems that ask for different keys, segments encrypted with another key or scheme than the playlist says, data that can't be read, and media that should be encrypted and isn't, [see below](#with-drm).
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
-- **Live streams**: a playlist that caches keep too long. With `--watch`: segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls. Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
+- **Live streams**: a playlist that caches keep too long. With `--watch`, all qualities and languages at the same time: segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls, and a quality that falls behind the others, [see below](#watch-a-live-stream). Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
 - **Interstitials** (ads and other content that `EXT-X-DATERANGE` inserts, RFC 8216bis draft): the tag's attributes, the schedule, and the same breaks in every variant. The asset list is requested from the ad server and the playlist of each asset is loaded and checked like any other: it must be complete and as long as declared.
 - **SCTE-35** ad signals in `EXT-X-DATERANGE`: `SCTE35-OUT`, `SCTE35-IN` and `SCTE35-CMD` are decoded. The message must be complete, with a correct checksum, in the attribute for its direction, and agree with `PLANNED-DURATION`.
 - **Recordings** (`.har` files): what a player really got, [see below](#recordings-of-a-player). Every reload of a live playlist against the one before, failed requests, and segments that took longer to download than to play.
@@ -87,7 +87,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.14.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.15.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -168,6 +168,26 @@ A stream can follow every rule and still show a black screen. `--content` decode
 
 The HTML report has a picture of each checked segment, with the same time in the same column. A few segments say little about a long film, so use `--segments 5 --sample spread` or more. It takes a few seconds longer. Segments with DRM can't be decoded.
 
+### Watch a live stream
+
+```sh
+java -jar hls-analyzer.jar --no-ai --watch 5m https://example.com/live/master.m3u8
+```
+
+A live playlist can be correct each time you look and still go wrong from one load to the next. `--watch` loads all live playlists of the stream again and again, as a player would, and compares each answer with the one before. A fault appears the moment it happens, with the time:
+
+```
+· 13:14:49 WARNING STREAM_STALLED, 1280x720 3.00 Mbps: No new segment for 6s (more than 3 x the 2s target duration).
+· 13:14:51 ERROR PLAYLIST_FALLS_BEHIND, 1280x720 3.00 Mbps: This playlist got 8 s of new media while 640x360 0.90 Mbps got 16 s. Playback stops when the player needs the rest.
+· 13:15:09 ERROR SEGMENT_CHANGED, English (a): Segment with media sequence 415 changed between reloads (audio/415.ts -> audio/415-new.ts); published segments must not change.
+```
+
+- Up to 16 playlists are watched at the same time: video, audio and subtitles. So it shows when a single quality stops while the rest goes on, which somebody who watches another quality never sees.
+- The report at the end has all findings once, and how often each playlist was updated.
+- The exit code is the same as without `--watch`, so a scheduled job can watch a stream for a few minutes and fail when something is wrong.
+
+[hls-ai-analyzer.com/live](https://hls-ai-analyzer.com/live) does the same in the browser and draws each quality as it arrives, when the server lets other sites read its playlists (CORS). It has an example stream to try.
+
 ### Recordings of a player
 
 A stream can be fine now and still have failed for a viewer an hour ago. Browsers save what a page loaded as a HAR file, and the analyzer checks that:
@@ -239,7 +259,7 @@ import { check } from "./hls-checker.js";
 const { findings } = check([{ url, text }]);
 ```
 
-It sees only the text of playlists. Segments, keys, servers and live updates need the command line. [web/README.md](web/README.md) has the details.
+`fix()`, `compare()`, `drm()` and `watch()` are in it as well. It sees only the text of playlists. Segments, keys and servers need the command line. [web/README.md](web/README.md) has the details.
 
 ### Options
 
@@ -272,7 +292,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 | `-j, --jobs N` | Media playlists to check in parallel, 1–32 (default `4`). |
 | `--profile NAME` | `apple` also checks Apple's HLS authoring specification, [see above](#for-apple-devices) (default `none`). |
 | `--stream TEXT` | With a recording that has several streams: check the one with `TEXT` in its URL. |
-| `--watch DURATION` | Also watch a live playlist for e.g. `90s` or `5m`. |
+| `--watch DURATION` | Also [watch a live stream](#watch-a-live-stream) for e.g. `90s` or `5m`. |
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
 | `--timeout SECONDS` | How long to wait for an answer, and for more data once it has begun (default `15`). A response may take 10 times as long in all. |
 | `--config FILE` | Properties file with AI settings. |
@@ -294,7 +314,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.14.0
+- uses: serrss/hls-ai-analyzer@v0.15.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -355,7 +375,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.14.0
+- uses: serrss/hls-ai-analyzer@v0.15.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
@@ -433,7 +453,7 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | `fetch` | HTTP and local-file fetching with timeouts and size limits |
 | `probe` | `ffprobe` runner and segment checks |
 | `analysis` | Orchestrates a run across all playlists; the report model |
-| `watch` | Live playlist monitoring |
+| `watch` | Live streams: what changes from load to load, and between playlists |
 | `ai` | AI review with structured output: one prompt, a client per provider |
 | `security` | Passive security checks; recognizing and hiding credentials in URLs |
 | `report` | Text, JSON, Markdown, HTML, SARIF and JUnit output |

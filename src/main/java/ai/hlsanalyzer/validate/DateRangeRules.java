@@ -11,6 +11,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,6 +44,8 @@ public final class DateRangeRules {
   private final Playlist p;
   private final String source;
   private final List<Finding> out = new ArrayList<>();
+  /** The lines of messages with a wrong checksum, by the attribute they are in. An encoder that gets it wrong always does. */
+  private final Map<String, List<Integer>> checksums = new LinkedHashMap<>();
 
   private DateRangeRules(Playlist p, String source) {
     this.p = p;
@@ -66,6 +69,11 @@ public final class DateRangeRules {
     }
     ranges.forEach(this::checkRange);
     checkSplices(ranges);
+    checksums.forEach((name, lines) -> add(Severity.WARNING, "SCTE35_CHECKSUM_WRONG", lines.size() == 1
+        ? "The checksum (CRC_32) of the SCTE-35 message in " + name + " is wrong. The message was changed or cut, or its checksum was "
+            + "never set. Ad servers may reject it."
+        : "The checksum (CRC_32) of " + lines.size() + " SCTE-35 messages in " + name + " is wrong, first in this line. The messages were "
+            + "changed or cut, or their checksums were never set. Ad servers may reject them.", Collections.min(lines), "ANSI/SCTE 35"));
     List<DateRange> interstitials = ranges.stream().filter(DateRange::isInterstitial).toList();
     if (!interstitials.isEmpty()) {
       interstitials.forEach(this::checkInterstitial);
@@ -249,9 +257,7 @@ public final class DateRangeRules {
       return null;
     }
     if (!s.checksumOk()) {
-      add(Severity.WARNING, "SCTE35_CHECKSUM_WRONG", "The checksum (CRC_32) of the SCTE-35 message in " + name + " is wrong. "
-          + "The message was changed or cut, or its checksum was never set. Ad servers may reject it.", line,
-          "ANSI/SCTE 35");
+      checksums.computeIfAbsent(name, k -> new ArrayList<>()).add(line);
     }
     if (s.canceled()) {
       add(Severity.WARNING, "SCTE35_CANCELED", "The message in " + name + " cancels an ad break. A canceled break should not "

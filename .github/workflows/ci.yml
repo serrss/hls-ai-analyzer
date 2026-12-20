@@ -28,7 +28,9 @@ jobs:
           cache: maven
 
       - name: Install FFmpeg (for ffprobe-based tests)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: |
+          sudo apt-get update || echo "::notice::Not all package sources could be read."
+          sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Build and test
         run: mvn -B verify

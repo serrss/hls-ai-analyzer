@@ -163,7 +163,7 @@ public final class Analyzer {
    * segment problem in every variant) into one finding that notes how many places are affected.
    * Line-specific findings are kept apart because each points somewhere different.
    */
-  static List<Finding> mergeRepeats(List<Finding> findings) {
+  public static List<Finding> mergeRepeats(List<Finding> findings) {
     Map<String, List<Finding>> groups = new LinkedHashMap<>();
     for (Finding f : findings) {
       String key = f.line() != null ? "line|" + f.source() + "|" + f.line() + "|" + f.code() + "|" + f.message()

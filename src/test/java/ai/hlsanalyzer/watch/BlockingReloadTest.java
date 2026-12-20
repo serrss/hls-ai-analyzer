@@ -120,7 +120,7 @@ class BlockingReloadTest {
 
   @Test
   void whatCountsAsHavingThePart() {
-    LiveWatcher.Next next = new LiveWatcher.Next(11, 1);
+    LiveTrack.Next next = new LiveTrack.Next(11, 1);
     for (int parts = 0; parts < 12; parts++) { // segment 11, part 1 is the sixth part
       assertEquals(parts >= 6, next.isIn(PlaylistParser.parse(playlist(parts, true, ""), URL)), parts + " parts");
     }

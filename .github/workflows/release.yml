@@ -23,7 +23,9 @@ jobs:
           java-version: '17'
 
       - name: Install FFmpeg (for ffprobe-based tests)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: |
+          sudo apt-get update || echo "::notice::Not all package sources could be read."
+          sudo apt-get install -y --no-install-recommends ffmpeg
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
