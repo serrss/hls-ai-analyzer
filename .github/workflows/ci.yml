@@ -84,7 +84,7 @@ jobs:
         uses: ./
         continue-on-error: true
         with:
-          url: site/samples/hero/vod.m3u8
+          url: site/samples/single/vod.m3u8
           segments: '0'
 
       - name: Check the outputs

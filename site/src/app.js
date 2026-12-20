@@ -2,36 +2,13 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Sections fade in once. Without IntersectionObserver they are simply there.
+// The menu on small screens.
 {
-  const items = $$(".rv");
-  const show = (el) => el.classList.add("in");
-  if (calm || !("IntersectionObserver" in window)) items.forEach(show);
-  else {
-    const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { show(e.target); io.unobserve(e.target); } }), { rootMargin: "0px 0px -8% 0px" });
-    items.forEach((el) => io.observe(el));
-    addEventListener("beforeprint", () => items.forEach(show));
-  }
-}
-
-// Progress line and the current section in the menu.
-{
-  const bar = $("#scrub");
-  const links = $$('.nav a[href^="#"]');
-  const targets = links.map((a) => $(a.getAttribute("href")));
-  let queued = false;
-  const update = () => {
-    queued = false;
-    const max = document.documentElement.scrollHeight - innerHeight;
-    if (bar) bar.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
-    let now = -1;
-    targets.forEach((t, i) => { if (t && t.getBoundingClientRect().top < innerHeight * 0.4) now = i; });
-    links.forEach((a, i) => a.classList.toggle("on", i === now));
-  };
-  if (bar) {
-    addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
-    update();
-  }
+  const menu = $(".menu"), nav = $("#nav");
+  const open = (on) => { nav.classList.toggle("open", on); menu.setAttribute("aria-expanded", on); menu.textContent = on ? "Close" : "Menu"; };
+  menu?.addEventListener("click", () => open(!nav.classList.contains("open")));
+  nav?.addEventListener("click", (e) => { if (e.target.closest("a")) open(false); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && nav?.classList.contains("open")) { open(false); menu.focus(); } });
 }
 
 // Tabs, with the arrow keys.
@@ -44,36 +21,65 @@ for (const list of $$('[role="tablist"]')) {
       t.tabIndex = on ? 0 : -1;
       const panel = document.getElementById(t.getAttribute("aria-controls"));
       panel.hidden = !on;
-      panel.classList.toggle("scan", on);
     }
     if (focus) tab.focus();
+    list.dispatchEvent(new CustomEvent("pick", { detail: tab }));
   };
   tabs.forEach((t, i) => {
     t.addEventListener("click", () => pick(t));
     t.addEventListener("keydown", (e) => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
       if (step) { e.preventDefault(); pick(tabs[(i + step + tabs.length) % tabs.length], true); }
     });
   });
 }
 
-// Hero: a finding points at its line.
-for (const s of $$(".sample")) {
-  $$(".found li", s).forEach((li, i) => li.style.setProperty("--i", i));
-  for (const b of $$("[data-line]", s)) b.addEventListener("click", () => {
-    const line = document.getElementById(b.dataset.line);
-    const box = line.parentElement;
-    box.scrollTo({ top: line.offsetTop - box.offsetTop - box.clientHeight / 2, behavior: calm ? "auto" : "smooth" });
-    line.classList.remove("hit"); void line.offsetWidth; line.classList.add("hit");
+// The stream at the top: a finding marks its segments, and a marked segment opens its finding. When the page opens,
+// the line runs along the stream and stops at the first mistake.
+if ($("#stream")) {
+  const lanes = $(".lanes"), line = $(".head", lanes), list = $(".find-list");
+  const tabs = $$('[role="tab"]', list), blocks = $$("[data-f]", lanes);
+  const about = (b) => b.dataset.f.split(" ").map(Number);
+  let now = 0;
+  const left = (i) => Math.max(0, Math.min(...blocks.filter((b) => about(b).includes(i)).map((b) => b.offsetLeft)) - 2);
+  const place = () => { line.style.transform = `translateX(${left(now)}px)`; };
+  const mark = (i) => {
+    now = i;
+    lanes.classList.remove("error", "warning", "info");
+    lanes.classList.add(tabs[i].className);
+    for (const b of blocks) b.classList.toggle("hit", about(b).includes(i));
+  };
+  list.addEventListener("pick", ({ detail: tab }) => {
+    mark(tabs.indexOf(tab));
+    place();
+    list.scrollTo({ left: tab.offsetLeft - (list.clientWidth - tab.clientWidth) / 2, behavior: calm ? "auto" : "smooth" }); // a row on small screens
   });
+  // A segment with several mistakes shows the next one with each click.
+  for (const b of blocks) b.addEventListener("click", () => { const all = about(b); tabs[all[(all.indexOf(now) + 1) % all.length]].click(); });
+  mark(0);
+  if (!calm && line.animate && scrollY < innerHeight / 2) {
+    for (const b of blocks) b.classList.remove("hit");
+    line.animate([{ transform: "translateX(0)" }, { transform: `translateX(${left(0)}px)` }], { duration: 900, delay: 250, easing: "cubic-bezier(.45, 0, .2, 1)", fill: "backwards" })
+      .finished.then(() => mark(now));
+  }
+  place();
+  addEventListener("resize", place);
 }
-$(".sample")?.classList.add("scan");
 
-// Tiles glow under the pointer.
-for (const t of $$(".tile")) t.addEventListener("pointermove", (e) => {
-  const r = t.getBoundingClientRect();
-  t.style.setProperty("--mx", `${e.clientX - r.left}px`);
-  t.style.setProperty("--my", `${e.clientY - r.top}px`);
+// A finding points at its line.
+for (const b of $$("[data-line]")) b.addEventListener("click", () => {
+  const line = document.getElementById(b.dataset.line), box = line.parentElement;
+  box.scrollTo({ top: line.offsetTop - box.offsetTop - box.clientHeight / 2, behavior: calm ? "auto" : "smooth" });
+  line.classList.remove("seen"); void line.offsetWidth; line.classList.add("seen");
+});
+
+// The wall of checks says what a block is.
+$("#wall")?.addEventListener("pointerover", (e) => {
+  const { c, t } = e.target.dataset;
+  if (!c) return;
+  const name = document.createElement("b");
+  name.textContent = c;
+  $("#wall-say").replaceChildren(name, t);
 });
 
 // Copy buttons.
@@ -105,8 +111,7 @@ if ($("#game")) {
 
   const finish = (text) => {
     const round = rounds[at];
-    const answer = $(`[data-n="${round.dataset.answer}"]`, round);
-    answer.parentElement.classList.add("yes");
+    $(`[data-n="${round.dataset.answer}"]`, round).classList.add("yes");
     $$("button", round).forEach((b) => { b.disabled = true; });
     $(".reveal", round).hidden = false;
     say.textContent = text;
@@ -114,9 +119,9 @@ if ($("#game")) {
     next.textContent = at + 1 < rounds.length ? "Next playlist" : "See the result";
     next.hidden = false; show.hidden = true;
   };
-  for (const round of rounds) for (const b of $$("[data-n]", round)) b.addEventListener("click", () => {
+  for (const round of rounds) for (const b of $$(".pl button", round)) b.addEventListener("click", () => {
     tries++;
-    if (b.dataset.n === round.dataset.answer) {
+    if (b.parentElement.dataset.n === round.dataset.answer) {
       found++;
       finish(tries === 1 ? "Found it at first sight." : `Found it, on try ${tries}.`);
     } else {

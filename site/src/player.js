@@ -197,6 +197,7 @@ video.addEventListener("waiting", () => {
 function stop() {
   hls?.destroy();
   hls = null;
+  $("screen").classList.add("idle");
   video.removeAttribute("src");
   video.load();
   $("stop").hidden = true;
@@ -240,12 +241,14 @@ function play(address) {
       return;
     }
     video.src = url.href;
+    $("screen").classList.remove("idle");
     $("stop").hidden = false;
     video.play().catch(() => { });
     problem("info", "This browser plays HLS itself", "It doesn't tell a page about its requests, so nothing can be shown or recorded here. On a computer it works.");
     return;
   }
 
+  $("screen").classList.remove("idle");
   recorder = new Recorder($("media").checked, row);
   hls = new Hls({ workerPath: "/vendor/hls-{{hlsjs}}.worker.js", xhrSetup: recorder.attach });
   const E = Hls.Events;
