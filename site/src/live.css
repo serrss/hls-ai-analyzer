@@ -1,0 +1,37 @@
+/* The page that watches a live stream. Forms and lists come from player.css, check.css and compare.css. */
+.page-live .c-head #scope { font-variant-numeric: tabular-nums; }
+.lv { --name: 190px; }
+.lv-lanes { padding: 18px 20px 6px; }
+.lv-lane { display: grid; grid-template-columns: var(--name) minmax(0, 1fr); align-items: center; }
+.lv-lane + .lv-lane { margin-top: 8px; }
+.lv-lane > p { padding-right: 18px; min-width: 0; color: var(--text); font-size: 15px; font-weight: 500; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.lv-lane > p b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.lv-lane > p small { display: block; color: var(--faint); font-size: 13px; font-weight: 400; }
+.lv-lane.bad > p small { color: var(--err-text); }
+.lv-track { position: relative; height: 44px; overflow: hidden; border-radius: 5px; }
+.lv-move { position: absolute; inset: 0; transition: transform .5s var(--out); }
+.lv-move i { position: absolute; top: 0; bottom: 0; padding-right: 2px; }
+.lv-move i::before { content: ""; display: block; height: 100%; border-radius: 3px; background: #34343b; }
+.lv-move i.new::before { background: #8f8f9a; animation: lv-new 2.4s var(--out) both; }
+@keyframes lv-new { from { background: var(--text); } to { background: #34343b; } }
+.lv-move i.cut::after { content: ""; position: absolute; left: -2px; top: 0; bottom: 0; width: 2px; background: var(--text); }
+.lv-move i.gap::before { background: none; box-shadow: inset 0 0 0 1px var(--line2); }
+.lv-move i.changed::before { background: var(--red); animation: none; }
+.lv-move .late { display: flex; align-items: center; padding: 0; border-radius: 3px; background: repeating-linear-gradient(135deg, rgba(242, 80, 46, .32) 0 5px, rgba(242, 80, 46, .12) 5px 10px); transition: width .5s var(--out); }
+.lv-move .late::before { display: none; }
+.lv-axis { position: relative; height: 34px; margin: 0 20px 0 calc(20px + var(--name)); color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; }
+.lv-axis span { position: absolute; top: 6px; transform: translateX(-50%); white-space: nowrap; }
+.lv-axis span:first-child { transform: none; } .lv-axis span:last-child { transform: translateX(-100%); }
+.lv-found { margin-top: 16px; }
+.lv-found li { animation: lv-in .4s var(--out); }
+.lv-found .none { display: block; color: var(--muted); font-size: 15px; animation: none; }
+.lv-found li .where { color: var(--faint); font-size: 14px; }
+@keyframes lv-in { from { opacity: 0; transform: translateY(-6px); } }
+
+@media (max-width: 720px) {
+  .lv-lanes { padding: 14px 14px 4px; } .lv-axis { margin: 0 14px; }
+  .lv-lane { grid-template-columns: minmax(0, 1fr); gap: 5px; } .lv-lane + .lv-lane { margin-top: 14px; }
+  .lv-lane > p { display: flex; justify-content: space-between; gap: 12px; padding: 0; } .lv-lane > p small { flex: none; line-height: 20px; }
+  .lv-track { height: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .lv-move, .lv-move .late { transition: none; } .lv-move i.new::before, .lv-found li { animation: none; } .lv-move i.new::before { background: #34343b; } }

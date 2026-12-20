@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/player.css">
+<link rel="stylesheet" href="/check.css">
+<link rel="stylesheet" href="/compare.css">
+<link rel="stylesheet" href="/live.css">
+<link rel="modulepreload" href="/hls-checker.js">
+<script src="/live.js" type="module"></script>
+<title>Watch a live HLS stream · HLS AI Analyzer</title>
+<meta name="description" content="See every segment of a live HLS stream arrive, in all qualities at once, and what goes wrong: a quality that falls behind, a stall, an old playlist from a cache, a segment that changed. Runs in your browser.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/live">
+<meta property="og:title" content="Watch a live HLS stream">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-check page-live">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    {{tools}}
+    <h1>Watch a live stream</h1>
+    <p class="lede">A live playlist can be perfect now and wrong in a minute. This page loads all qualities again and again, as players do, and shows each segment when it arrives and each fault when it happens.</p>
+  </div>
+
+  <form class="p-form" id="form">
+    <label class="search"><span class="sr">Address of the live stream</span><input type="text" inputmode="url" id="url" placeholder="https://example.com/live/master.m3u8" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <button class="btn primary" type="submit" id="go">Watch</button>
+  </form>
+  <div class="p-samples"><span>No live stream at hand?</span>
+    <button type="button" data-url="/example/live/master.m3u8">One with faults</button>
+    <button type="button" data-url="https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8">A public test stream</button>
+  </div>
+
+  <p class="c-say" id="say" role="status"></p>
+
+  <section id="result" aria-labelledby="verdict" hidden>
+    <div class="c-head">
+      <div><h2 id="verdict" tabindex="-1" aria-live="polite"></h2><p id="scope"></p></div>
+      <p><button class="btn" type="button" id="stop">Stop</button><button class="btn" type="button" id="link">Copy link</button></p>
+    </div>
+    <div class="window lv">
+      <p class="bar"><span>What has arrived</span><span id="span"></span></p>
+      <div class="lv-lanes" id="lanes"></div>
+      <p class="lv-axis" id="axis" aria-hidden="true"></p>
+    </div>
+    <div class="window m-checks lv-found">
+      <p class="bar"><span>What went wrong</span><span id="count"></span></p>
+      <ul id="found"></ul>
+    </div>
+    <ul class="c-notes" id="notes"></ul>
+  </section>
+
+  <section class="p-save" aria-labelledby="h-more">
+    <div>
+      <h2 id="h-more">Leave it running</h2>
+      <p>The command line watches for as long as you like, and its exit code tells a script or a CI job whether something went wrong. It also asks low-latency servers for parts that don't exist yet, as Apple's players do, and checks that they hold back the answer.</p>
+      <p class="p-cta"><a class="btn" href="/#start">Get the command line</a></p>
+    </div>
+    <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai --watch 30m https://example.com/live/master.m3u8</code></pre></div>
+    <p class="p-note">Your browser loads the playlists directly from their server, which has to allow other websites to read them (CORS). No segments are loaded, so watching costs next to no traffic. It stops after ten minutes. The example with faults is made by this page, not by a server.</p>
+  </section>
+</main>
+{{foot}}
+</body>
+</html>

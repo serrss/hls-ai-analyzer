@@ -59,11 +59,34 @@ public record AnalysisReport(
         findings, watch, ai, fixes, result, notes, excerpts);
   }
 
-  /** Result of {@code --watch}: how a live playlist behaved over time. */
+  /**
+   * Result of {@code --watch}: how a live playlist behaved over time.
+   *
+   * @param newSeconds how much media was published in that time
+   * @param others     the other playlists of the stream, followed at the same time, or null
+   */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record WatchSummary(String uri, double seconds, int reloads, int failedReloads, int newSegments,
                              Long firstMediaSequence, Long lastMediaSequence, Double averageUpdateSeconds,
-                             boolean ended) {}
+                             boolean ended, Double newSeconds, List<WatchSummary> others) {
+
+    public WatchSummary(String uri, double seconds, int reloads, int failedReloads, int newSegments, Long firstMediaSequence,
+                        Long lastMediaSequence, Double averageUpdateSeconds, boolean ended) {
+      this(uri, seconds, reloads, failedReloads, newSegments, firstMediaSequence, lastMediaSequence, averageUpdateSeconds, ended,
+          null, null);
+    }
+
+    public WatchSummary with(List<WatchSummary> all) {
+      return new WatchSummary(uri, seconds, reloads, failedReloads, newSegments, firstMediaSequence, lastMediaSequence,
+          averageUpdateSeconds, ended, newSeconds, all.isEmpty() ? null : List.copyOf(all));
+    }
+
+    WatchSummary redacted() {
+      return new WatchSummary(Secrets.redact(uri), seconds, reloads, failedReloads, newSegments, firstMediaSequence,
+          lastMediaSequence, averageUpdateSeconds, ended, newSeconds,
+          others == null ? null : others.stream().map(WatchSummary::redacted).toList());
+    }
+  }
 
   /** Adds findings and notes, re-sorting findings and recomputing counts and status. */
   public AnalysisReport withExtra(List<Finding> extraFindings, List<String> extraNotes, WatchSummary watchSummary) {
@@ -131,9 +154,7 @@ public record AnalysisReport(
         findings.stream().map(f -> new Finding(f.severity(), f.code(), Secrets.redact(f.message()),
             Secrets.redact(f.source()), f.line(), f.reference(), f.alsoIn().stream().map(Secrets::redact).toList()))
             .toList(),
-        watch == null ? null : new WatchSummary(Secrets.redact(watch.uri()), watch.seconds(), watch.reloads(),
-            watch.failedReloads(), watch.newSegments(), watch.firstMediaSequence(), watch.lastMediaSequence(),
-            watch.averageUpdateSeconds(), watch.ended()),
+        watch == null ? null : watch.redacted(),
         ai == null ? null : ai.redacted(), fixes == null ? null : fixes.stream().map(AnalysisReport::redacted).toList(),
         comparison == null ? null : comparison.redacted(),
         notes.stream().map(Secrets::redact).toList(), cleanExcerpts);

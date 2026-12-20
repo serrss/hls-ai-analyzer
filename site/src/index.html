@@ -48,7 +48,7 @@
       <li><h3>Fetch</h3><p>The playlist, then every variant, audio track, subtitle track and <span class="nb">I-frame</span> playlist in it.</p></li>
       <li><h3>Check</h3><p>Each tag and attribute against RFC 8216 and the Low-Latency and ad rules of its successor. Then the variants against each other.</p></li>
       <li><h3>Probe</h3><p>Segments are downloaded, decrypted when they use <span class="nb">AES-128</span>, and measured with ffprobe.</p></li>
-      <li><h3>Watch</h3><p>With <code>--watch 5m</code>, a live playlist is followed for stalls, rewritten history and jumps in the media sequence.</p></li>
+      <li><h3>Watch</h3><p>With <code>--watch 5m</code>, all qualities of a live stream are followed for stalls, rewritten history and one that falls behind. <a href="/live">See it work</a>.</p></li>
       <li><h3>Explain</h3><p>Optional. A model gets the findings and writes what to fix first, and how.</p></li>
     </ol>
   </div>

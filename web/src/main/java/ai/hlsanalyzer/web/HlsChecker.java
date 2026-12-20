@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSExport;
+import org.teavm.jso.JSFunctor;
 import org.teavm.jso.JSObject;
 import org.teavm.jso.core.JSArrayReader;
 import org.teavm.jso.typedarrays.Int8Array;
@@ -31,7 +32,7 @@ import org.teavm.jso.typedarrays.Int8Array;
  */
 public final class HlsChecker {
 
-  static final String VERSION = "0.14.0";
+  static final String VERSION = "0.15.0";
   /** For a playlist that was pasted, so nobody knows where it is from. */
   private static final String NO_URL = "file:///playlist.m3u8";
 
@@ -160,7 +161,26 @@ public final class HlsChecker {
     return parse(json.close(']').put("problem", r.problem()).close('}').toString());
   }
 
-  private static void data(Json json, DrmData d) {
+  /**
+   * {@code watch()}: follows a live stream. Its only function, {@code load(playlist, now)}, takes each load of each media playlist,
+   * whenever it arrives, and says what is new in it.
+   */
+  @JSExport
+  public static JSObject watch() {
+    Watch w = new Watch();
+    return watcher((playlist, now) -> parse(w.load(uri(get(playlist, "url", NO_URL)).toString(), finalUri(playlist),
+        get(playlist, "text", null), get(playlist, "problem", "nothing"), get(playlist, "name", null), (long) now)));
+  }
+
+  @JSFunctor
+  private interface Load extends JSObject {
+    JSObject load(JSObject playlist, double now);
+  }
+
+  @JSBody(params = "load", script = "return { load: load };")
+  private static native JSObject watcher(Load load);
+
+  static void data(Json json, DrmData d) {
     json.open('{').put("system", d.system()).put("systemId", d.systemId()).put("format", d.format()).name("keyIds").strings(d.keyIds())
         .put("scheme", d.scheme()).put("provider", d.provider()).put("contentId", d.contentId()).put("licenseUrl", d.licenseUrl())
         .close('}');
@@ -219,7 +239,7 @@ public final class HlsChecker {
     return json.close(']').name("notes").strings(r.notes()).close('}').toString();
   }
 
-  private static void finding(Json json, Finding f) {
+  static void finding(Json json, Finding f) {
     json.open('{').put("severity", f.severity().name()).put("code", f.code()).put("message", f.message())
         .put("source", f.source()).put("line", f.line()).put("reference", f.reference());
     if (!f.alsoIn().isEmpty()) {

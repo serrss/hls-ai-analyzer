@@ -178,6 +178,47 @@ class DateRangeRulesTest {
       assertEquals(List.of(5, 6), f.stream().map(Finding::line).toList());
     }
 
+    /** The message with a checksum of zero, as encoders write it that don't know how to make one. */
+    private static String unchecked(String message) {
+      return message.substring(0, message.length() - 8) + "00000000";
+    }
+
+    private static String range(int id, String attribute, String message) {
+      return "ID=\"" + id + "\"," + START + ",DURATION=1," + attribute + "=" + message;
+    }
+
+    @Test
+    void oneWrongChecksum() {
+      Playlist p = vod(range(1, "SCTE35-OUT", Splices.insert(1, true, null)), range(2, "SCTE35-OUT", unchecked(Splices.insert(2, true, null))));
+      assertOnly("SCTE35_CHECKSUM_WRONG", Severity.WARNING, "of the SCTE-35 message in SCTE35-OUT is wrong", p);
+      assertEquals(6, check(p).get(0).line());
+    }
+
+    @Test
+    void wrongChecksumsAreCountedPerAttribute() {
+      String[] ranges = new String[9];
+      for (int i = 0; i < 9; i++) {
+        String name = List.of("SCTE35-OUT", "SCTE35-IN", "SCTE35-CMD").get(i % 3);
+        String message = Splices.insert(i, !name.equals("SCTE35-IN"), null);
+        ranges[i] = range(i, name, i == 8 ? message : unchecked(message));
+      }
+      List<Finding> f = check(vod(ranges));
+      assertEquals(List.of("SCTE35_CHECKSUM_WRONG", "SCTE35_CHECKSUM_WRONG", "SCTE35_CHECKSUM_WRONG"), Fixtures.codes(f), Fixtures.describe(f));
+      assertEquals(List.of(5, 6, 7), f.stream().map(Finding::line).toList(), "the first of each");
+      assertTrue(f.get(0).message().contains(" of 3 SCTE-35 messages in SCTE35-OUT is wrong"), f.get(0).message());
+      assertTrue(f.get(1).message().contains(" of 3 SCTE-35 messages in SCTE35-IN is wrong"), f.get(1).message());
+      assertTrue(f.get(2).message().contains(" of 2 SCTE-35 messages in SCTE35-CMD is wrong"), f.get(2).message());
+    }
+
+    /** The break that starts first ends last, so its SCTE35-IN is in a later line than that of the other one. */
+    @Test
+    void theFirstLineWithAWrongChecksum() {
+      Playlist p = vod("ID=\"a\"," + START, "ID=\"b\"," + START, "ID=\"b\",DURATION=1,SCTE35-IN=" + unchecked(Splices.insert(2, false, null)),
+          "ID=\"a\",DURATION=2,SCTE35-IN=" + unchecked(Splices.insert(1, false, null)));
+      assertOnly("SCTE35_CHECKSUM_WRONG", Severity.WARNING, "2 SCTE-35 messages in SCTE35-IN is wrong, first in this line", p);
+      assertEquals(7, check(p).get(0).line());
+    }
+
     @Test
     void valuesThatAreNotAMessage() {
       assertOnly("SCTE35_INVALID", Severity.ERROR, "without quotes", vod(A + ",SCTE35-CMD=\"" + Splices.message(0, "", "")

@@ -4,13 +4,18 @@ import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.analysis.TextAnalysis;
 import ai.hlsanalyzer.analysis.TextAnalysis.Document;
 import ai.hlsanalyzer.drm.DrmInspector;
+import ai.hlsanalyzer.fetch.Recording.Exchange;
+import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.validate.Fixer;
+import ai.hlsanalyzer.watch.LiveWatcher;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import java.io.PrintWriter;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -21,7 +26,8 @@ import java.util.Map;
 /**
  * For parity.test.mjs: runs the checks in Java. Reads one {@code {playlists, profile, now}} per line and writes one
  * {@code {report, fixes}} per line. For {@code {drm: {text, file}}}, with the file in Base64, it writes what the inspector says, and for
- * {@code {compare: {before, after}, profile, now}} the differences, or why it {@code failed}. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
+ * {@code {compare: {before, after}, profile, now}} the differences, or why it {@code failed}. For {@code {watch: {url, loads: [{at, text}]}}}
+ * of watch.test.mjs it writes what following a live playlist found. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
  */
 public class Reference {
 
@@ -34,6 +40,10 @@ public class Reference {
         if (c.has("drm")) {
           JsonNode file = c.get("drm").get("file");
           out.println(json.writeValueAsString(DrmInspector.inspect(c.get("drm").get("text").asText(), file.isNull() ? null : file.binaryValue())));
+          continue;
+        }
+        if (c.has("watch")) {
+          out.println(json.writeValueAsString(watch(c.get("watch"))));
           continue;
         }
         if (c.has("compare")) {
@@ -59,6 +69,18 @@ public class Reference {
         out.println(json.writeValueAsString(Map.of("fixes", fixes, "report", check(docs, c, args[2]))));
       }
     }
+  }
+
+  /** A load without a text failed. */
+  private static LiveWatcher.Result watch(JsonNode stream) {
+    URI url = URI.create(stream.get("url").asText());
+    List<Exchange> loads = new ArrayList<>();
+    for (JsonNode l : stream.get("loads")) {
+      byte[] body = l.path("text").asText("").getBytes(StandardCharsets.UTF_8);
+      loads.add(new Exchange(url, Instant.ofEpochMilli(l.get("at").asLong()), null,
+          new Response(url, url, l.has("text") ? 200 : 503, body, "application/vnd.apple.mpegurl", 0, false), true, null));
+    }
+    return LiveWatcher.replay(url, loads);
   }
 
   private static List<Document> documents(JsonNode playlists) throws Exception {

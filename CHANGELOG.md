@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.0 (2026-12-20)
+
+### Added
+- **Watch all qualities of a live stream**: `--watch` follows every live video, audio and subtitle playlist at the same time, not only one. A fault in a single quality is found, and it appears in the terminal the moment it happens, with the time. [How to use it](README.md#watch-a-live-stream).
+- `PLAYLIST_FALLS_BEHIND` finds a playlist that gets less new media than the others. The player stops when it changes to that quality. 304 checks in all.
+- **In the browser**: [hls-ai-analyzer.com/live](https://hls-ai-analyzer.com/live) watches a stream and draws each quality as it arrives. An example stream with four faults shows what that looks like. The JavaScript module has it as `watch()`.
+
+### Changed
+- In JSON, `watch` has `newSeconds`, and in `others` the same numbers for the other playlists.
+- A wrong SCTE-35 checksum is one finding with the number of messages, not one finding for each message.
+
 ## 0.14.0 (2026-12-20)
 
 ### Added

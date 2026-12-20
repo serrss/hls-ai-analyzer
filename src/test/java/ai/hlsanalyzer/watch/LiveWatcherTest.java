@@ -64,7 +64,7 @@ class LiveWatcherTest {
     private final Set<String> reported = new HashSet<>();
 
     private int compare(String prev, String cur) {
-      return LiveWatcher.compare(parse(prev), parse(cur), URL, findings, reported);
+      return LiveTrack.compare(parse(prev), parse(cur), URL, findings, reported);
     }
 
     @Test

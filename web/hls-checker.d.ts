@@ -73,6 +73,37 @@ export type Comparison = {
  */
 export function compare(reference: Playlist[], stream: Playlist[], options?: { profile?: "none" | "apple"; now?: number }): Comparison;
 
+/** What one answer of a live playlist brought. */
+export type Step = {
+  /** False when the playlist couldn't be loaded, or when the answer is something else. */
+  ok: boolean;
+  /** Whether more is to come. If so, load it again after {@link wait} milliseconds. */
+  live: boolean;
+  /** EXT-X-ENDLIST appeared. */
+  ended: boolean;
+  changed: boolean;
+  wait: number;
+  /** In seconds. */
+  targetDuration?: number;
+  /** The media sequence number of the first segment. */
+  first?: number;
+  /** New media since the first load, in seconds and in segments. */
+  newSeconds: number;
+  newSegments: number;
+  /** Seconds between two updates, on average. Missing before the second one. */
+  averageUpdate?: number;
+  /** The segments that weren't there before. The date is EXT-X-PROGRAM-DATE-TIME, in milliseconds since 1970. */
+  segments: { sequence: number; seconds: number; uri: string; discontinuity: boolean; gap: boolean; date?: number }[];
+  /** Only those that are new with this answer. */
+  findings: Finding[];
+};
+
+/**
+ * Follows all playlists of one live stream. Call {@code load} with each answer, and with the time in milliseconds when it
+ * arrived. The name of a playlist, such as "1080p", is used in findings about another one.
+ */
+export function watch(): { load(playlist: Playlist & { name?: string }, now: number): Step };
+
 export type Change = {
   /** The findings that it corrects. */
   codes: string[];

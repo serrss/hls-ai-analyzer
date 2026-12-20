@@ -47,7 +47,7 @@ class LiveWatcherEdgeCasesTest {
 
   static List<Finding> compare(String before, String after) {
     List<Finding> out = new ArrayList<>();
-    LiveWatcher.compare(PlaylistParser.parse(before, URL), PlaylistParser.parse(after, URL), URL.toString(), out, new HashSet<>());
+    LiveTrack.compare(PlaylistParser.parse(before, URL), PlaylistParser.parse(after, URL), URL.toString(), out, new HashSet<>());
     return out;
   }
 

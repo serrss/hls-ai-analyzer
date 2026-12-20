@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line.
 
-303 checks in total.
+304 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -250,6 +250,7 @@ A master playlist can group its variants into pathways, usually one per CDN, and
 | `DISCONTINUITY_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE went backwards between reloads. |
 | `DISCONTINUITY_SEQUENCE_WRONG` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE doesn't match the number of discontinuity tags removed between reloads. |
 | `MEDIA_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §6.2.2 | EXT-X-MEDIA-SEQUENCE went backwards between reloads. |
+| `PLAYLIST_FALLS_BEHIND` | ERROR | RFC 8216 §6.2.2 | While watching, one playlist of the stream got at least two segments less of new media than another, for at least one target duration. Playback stops when the player changes to it, or when its sound or subtitles run out. |
 | `PLAYLIST_RELOAD_FAILED` | WARNING |  | Some reloads of the playlist failed. |
 | `SEGMENTS_REMOVED_FROM_END` | ERROR | RFC 8216 §6.2.2 | The playlist got shorter at the end between reloads. |
 | `SEGMENT_CHANGED` | ERROR | RFC 8216 §6.2.2 | A segment that was already published changed between reloads. |
