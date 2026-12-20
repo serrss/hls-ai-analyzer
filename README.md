@@ -85,7 +85,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.10.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.11.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -103,6 +103,26 @@ Result: WARN — 0 error(s), 1 warning(s), 1 info
 ```
 
 Local files work too, including their segments: `java -jar target/hls-analyzer.jar ./out/master.m3u8`.
+
+### Correct what is obvious
+
+```sh
+java -jar hls-analyzer.jar --no-ai --fix corrected https://example.com/master.m3u8
+```
+
+Some mistakes have only one sensible correction: a missing quote, a version number that is too low, a space in a file name, a tag in the wrong place. `--fix DIR` writes corrected copies of those playlists to a folder and lists each changed line:
+
+```
+Corrected  corrected/1080p.m3u8
+  line 3  EXTINF_EXCEEDS_TARGET
+    - #EXT-X-TARGETDURATION:6
+    + #EXT-X-TARGETDURATION:8
+```
+
+- The originals are never changed, and the findings and the exit code are still about them.
+- Each correction is checked, and one that would bring a new problem is dropped. Durations, the order of segments and the encryption stay as they are.
+- What needs a decision or a look at the media, such as a missing `BANDWIDTH`, stays in the report for you. [These checks](docs/CHECKS.md#what---fix-corrects) can be corrected.
+- Only playlists with corrections are written. They keep their places relative to each other, so you can copy the folder over the originals.
 
 ### Recordings of a player
 
@@ -179,6 +199,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 | `--sarif FILE` | Also write a SARIF 2.1.0 report, for [GitHub code scanning](#in-ci) and other dashboards. |
 | `--junit FILE` | Also write JUnit XML, which GitLab, Jenkins, Azure DevOps and others show as test results. Findings at or above `--fail-on` are failed tests. |
 | `--ignore CODE` | Leave findings with this code out of the report, the AI review and the exit code. Repeatable and comma-separated; `SEC_*` ignores every code that starts with `SEC_`. The report notes what was ignored. |
+| `--fix DIR` | Write corrected copies of the playlists to this folder, where a mistake has only one sensible correction, [see above](#correct-what-is-obvious). |
 | `--baseline FILE` | Report only what's new since an earlier JSON report, [see below](#only-new-findings). |
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
 | `--mcp` | Run as a server for [AI assistants](#in-an-ai-assistant). Takes no URL. |
@@ -217,7 +238,7 @@ It sees only the text of playlists. Segments, keys, servers and live updates nee
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.10.0
+- uses: serrss/hls-ai-analyzer@v0.11.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -278,7 +299,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.10.0
+- uses: serrss/hls-ai-analyzer@v0.11.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"

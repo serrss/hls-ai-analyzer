@@ -8,6 +8,7 @@ import ai.hlsanalyzer.analysis.TextAnalysis.Document;
 import ai.hlsanalyzer.analysis.TextAnalysis.Link;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.Fixer;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Instant;
@@ -25,7 +26,7 @@ import org.teavm.jso.core.JSArrayReader;
  */
 public final class HlsChecker {
 
-  static final String VERSION = "0.10.0";
+  static final String VERSION = "0.11.0";
   /** For a playlist that was pasted, so nobody knows where it is from. */
   private static final String NO_URL = "file:///playlist.m3u8";
 
@@ -66,6 +67,29 @@ public final class HlsChecker {
     String now = get(options, "now", null);
     return parse(json(TextAnalysis.check(all.get(0), all.subList(1, all.size()), Profile.valueOf(profile.toUpperCase(Locale.ROOT)),
         now == null ? Instant.now() : Instant.ofEpochMilli((long) Double.parseDouble(now)), VERSION)));
+  }
+
+  /**
+   * {@code fix([playlist, ...])}: those that have mistakes with only one sensible correction, corrected, as
+   * {@code [{url, text, changes: [{codes, line, newLine, before, after}]}]}.
+   */
+  @JSExport
+  public static JSObject fix(JSArrayReader<JSObject> playlists) {
+    Json json = new Json().open('[');
+    for (int i = 0; i < playlists.getLength(); i++) {
+      JSObject p = playlists.get(i);
+      Fixer.Result fixed = Fixer.fix(get(p, "text", ""), finalUri(p));
+      if (fixed.changes().isEmpty()) {
+        continue;
+      }
+      json.open('{').put("url", get(p, "url", NO_URL)).put("text", fixed.text()).name("changes").open('[');
+      for (Fixer.Change c : fixed.changes()) {
+        json.open('{').name("codes").strings(c.codes()).put("line", c.line()).put("newLine", c.newLine())
+            .put("before", c.before()).put("after", c.after()).close('}');
+      }
+      json.close(']').close('}');
+    }
+    return parse(json.close(']').toString());
   }
 
   @JSExport

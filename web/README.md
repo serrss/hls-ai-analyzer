@@ -25,6 +25,7 @@ for (const f of findings) console.log(f.severity, f.code, f.source, f.line ?? ""
 
 - `links(playlist)` lists the media playlists of a master playlist as `{ role, label, url }`. For a media playlist, the list is empty.
 - `check(playlists, options)` returns the report that `--format json` prints. The first playlist is the one to check, the others are those it lists. A playlist that isn't given is mentioned in `notes`. One with a `problem` instead of a `text` is reported as `PLAYLIST_UNREACHABLE`.
+- `fix(playlists)` corrects mistakes that have only one sensible correction, like `--fix`. It returns the playlists that changed as `{ url, text, changes }`, and each change is `{ codes, line, newLine, before, after }`.
 - `options.profile` is `"none"` or `"apple"`. `options.now` (milliseconds since 1970) replaces the current time, for checks that compare with it.
 - `version()` is the version of the analyzer.
 
@@ -38,6 +39,6 @@ mvn -f web/pom.xml package       # writes web/target/hls-checker.js
 node --test web/test/*.test.mjs  # needs Node 22
 ```
 
-`parity.test.mjs` breaks the sample playlists in thousands of ways and compares the module's reports with those of the Java classes. If it fails after a change, the new code probably uses a part of the Java library that TeaVM does differently. Two examples are in `playlist/Text.java` and `Uris.parse`.
+`parity.test.mjs` breaks the sample playlists in thousands of ways and compares the module's reports and corrections with those of the Java classes. If it fails after a change, the new code probably uses a part of the Java library that TeaVM does differently. Two examples are in `playlist/Text.java` and `Uris.parse`.
 
 The file contains parts of TeaVM's class library, which is under the Apache License 2.0 like the analyzer.

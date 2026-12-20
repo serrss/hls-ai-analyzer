@@ -185,6 +185,9 @@ table { width: 100%; border-collapse: collapse; }
 .pl li.error, .pl li.warning, .pl li.info { background: color-mix(in srgb, var(--sev) 13%, transparent); box-shadow: inset 2px 0 0 var(--sev); color: var(--text); }
 .pl li.error b, .pl li.warning b, .pl li.info b { color: var(--text); }
 .pl li.error::before, .pl li.warning::before, .pl li.info::before { color: var(--sev-text); }
+.pl li.new { background: color-mix(in srgb, var(--ok) 12%, transparent); box-shadow: inset 2px 0 0 var(--ok); color: var(--text); }
+.pl li.new b { color: var(--text); } .pl li.new::before { color: var(--ok); }
+.pl li.old, .pl li.old b { color: #6d6d77; text-decoration: line-through; text-decoration-color: var(--err); }
 .facts { display: grid; font: 400 13px/1.95 var(--mono); font-stretch: 87.5%; }
 .facts div { display: grid; grid-template-columns: 12em 1fr; padding: 3px 28px; color: #8f8f99; }
 .facts .error, .facts .warning { background: color-mix(in srgb, var(--sev) 13%, transparent); box-shadow: inset 2px 0 0 var(--sev); color: var(--text); }
@@ -246,6 +249,7 @@ table { width: 100%; border-collapse: collapse; }
 .split .title { display: block; margin: 0; position: sticky; top: 104px; }
 .split .title p { margin-top: 18px; }
 .split .title p:has(.btn) { margin-top: 26px; }
+.mend .pl { padding: 14px 0; }
 .leak .pl { padding: 14px 0; }
 .leak .found, .session .found { border-left: 0; border-top: 1px solid var(--line); }
 .leak .found ul { height: 264px; }

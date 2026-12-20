@@ -344,3 +344,9 @@ These checks are passive: they only look at the playlists, keys and responses th
 | `SEC_TOKEN_LONG_LIVED` | INFO |  | Signed URIs stay valid for more than 7 days. |
 | `SEC_TOKEN_NOT_ENFORCED` | WARNING |  | The token in a URL has expired, but the server still returned the content. |
 | `SEC_VARIANTS_PARTLY_ENCRYPTED` | WARNING |  | Some variants are encrypted and others are not, so the protection can be avoided. |
+
+## What `--fix` corrects
+
+`--fix DIR` writes corrected copies of playlists to a folder. It only touches a mistake that has one sensible correction: a line in the wrong place, a missing quote, a version that is too low. What takes a decision or a look at the media, such as a missing BANDWIDTH, stays in the report for you. In a live playlist, the target duration stays too, because it mustn't change. Each correction is checked: the playlist is validated again, and a correction that would bring a new problem is dropped.
+
+These codes can be corrected, where the line leaves no doubt: `ATTRIBUTE_NOT_QUOTED`, `ATTRIBUTE_QUOTED`, `BOM`, `DEPRECATED_TAG`, `DISCONTINUITY_SEQUENCE_DUPLICATE`, `DISCONTINUITY_SEQUENCE_MISPLACED`, `ENDLIST_DUPLICATE`, `EXTINF_EXCEEDS_TARGET`, `INVALID_URI`, `KEY_INVALID_METHOD`, `KEY_NONE_WITH_ATTRIBUTES`, `LL_PART_INF_DUPLICATE`, `LL_SERVER_CONTROL_DUPLICATE`, `MEDIA_CLOSED_CAPTIONS_WITH_URI`, `MEDIA_DEFAULT_WITHOUT_AUTOSELECT`, `MEDIA_INVALID_AUTOSELECT`, `MEDIA_INVALID_DEFAULT`, `MEDIA_INVALID_FORCED`, `MEDIA_INVALID_TYPE`, `MEDIA_SEQUENCE_AFTER_SEGMENT`, `MEDIA_SEQUENCE_DUPLICATE`, `MISSING_EXTM3U`, `PLAYLIST_TYPE_DUPLICATE`, `PLAYLIST_TYPE_INVALID`, `PROGRAM_ID_REMOVED`, `START_INVALID_PRECISE`, `TARGETDURATION_DUPLICATE`, `TARGETDURATION_INVALID`, `TARGETDURATION_MISSING`, `VERSION_DUPLICATE`, `VERSION_INVALID`, `VERSION_TOO_LOW`, `VOD_WITHOUT_ENDLIST`, `WHITESPACE`.

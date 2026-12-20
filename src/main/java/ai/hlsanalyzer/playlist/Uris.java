@@ -95,6 +95,16 @@ public final class Uris {
     }
   }
 
+  /** Whether {@link #parse} accepts it. */
+  public static boolean isValid(String s) {
+    try {
+      parse(s);
+      return true;
+    } catch (URISyntaxException e) {
+      return false;
+    }
+  }
+
   /** RFC 3986 §5.2.3. */
   private static String merge(URI base, String refPath) {
     String basePath = nullToEmpty(base.getRawPath());

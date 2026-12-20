@@ -110,6 +110,18 @@
   </div>
 </section>
 
+<section class="sec" id="fix">
+  <div class="wrap split">
+    <div class="title"><h2>Some of it corrects itself</h2><p>A missing quote, a version number that is too low, a space in a file name: such mistakes have only one sensible correction. With <code>--fix</code>, the analyzer writes corrected copies to a folder and leaves the originals alone.</p>
+      <p>Each correction is checked again, and one that would bring a new problem is dropped. What needs a decision stays in the report for you.</p>
+      <p><a class="btn" href="/check#/example/broken.m3u8">Try it on this playlist</a></p></div>
+    <figure class="window mend">
+      <p class="bar"><span class="name">broken.m3u8</span><span>{{fixSummary}}</span></p>
+      <ol class="pl" tabindex="0" aria-label="The corrected playlist, with the lines it replaces crossed out">{{fixRows}}</ol>
+    </figure>
+  </div>
+</section>
+
 <section class="sec" id="security">
   <div class="wrap">
     <div class="split">

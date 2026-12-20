@@ -16,7 +16,7 @@ cd site && npx wrangler deploy                 # puts it online (Cloudflare Work
 
 `worker.js` redirects http and www to one address and sends videos in parts, so that browsers can jump in them. `node --test site/tools/*.test.mjs` tests it, and the script that collects playlists.
 
-The build stops when the page names a check that doesn't exist, when a sample comes from another version than the rest, or when inline scripts or styles would break the content security policy in `src/_headers`.
+The build stops when the page names a check that doesn't exist, when a sample comes from another version than the rest, when the playlist that corrects itself (`samples/fix`) has a mistake left, or when inline scripts or styles would break the content security policy in `src/_headers`.
 
 After a change to the checks or the version, refresh the samples:
 
@@ -24,7 +24,7 @@ After a change to the checks or the version, refresh the samples:
 mvn -q -DskipTests package && node site/tools/samples.mjs
 ```
 
-The demo on the home page and in the README is a real session of the program, recorded and drawn by a script, once for wide screens and once for phones. `samples/demo.json` keeps when each of its steps starts. It shows the version, so record it again for each release. It needs ffmpeg and Chrome:
+The demo on the home page and in the README is a real session of the program, recorded and drawn by a script, once for wide screens and once for phones. `samples/demo.json` keeps when each of its steps starts. It shows the version it was recorded with. Record it again when the output it shows has changed, not for each release: the videos take 4 MB in the repository. It needs ffmpeg and Chrome:
 
 ```sh
 node site/tools/demo.mjs
@@ -48,7 +48,9 @@ The fonts are [Mona Sans](https://github.com/github/mona-sans) and [Martian Mono
 
 `/check` runs the analyzer's checks in the browser, with the module from [`web/`](../web/README.md). `src/playlists.js` gets the playlists: from their server, from files or from a text. `src/check.js` shows them with the findings. The page loads playlists from any https address, so it has its own content security policy in `src/_headers`. An address in a link follows the `#`, as in `/check#https://example.com/master.m3u8`, so it never reaches this site's server.
 
-The build copies `samples/stream` to `/example`, for a stream with mistakes to try.
+Its Fix button corrects what `--fix` corrects, with the same code, and shows the old lines crossed out. Several corrected playlists are saved as a zip file, which `src/playlists.js` writes.
+
+The build copies `samples/stream` and `samples/fix` to `/example`, for a stream with mistakes to try and a playlist to correct.
 
 ## The player
 

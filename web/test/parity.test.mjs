@@ -9,7 +9,7 @@ import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const repo = fileURLToPath(new URL("../..", import.meta.url));
-const { check, version } = await import(new URL("../target/hls-checker.js", import.meta.url));
+const { check, fix, version } = await import(new URL("../target/hls-checker.js", import.meta.url));
 const samples = join(repo, "site", "samples");
 const NOW = 1797780000000, EACH = Number(process.env.MUTATIONS ?? 60);
 
@@ -31,6 +31,11 @@ const CHANGES = [
   (lines, i) => { lines[i] = lines[i].replace(",", ",,"); },
   (lines, i) => { lines[i] += one(ENDS); },
   (lines, i) => { const k = pick(lines.length); [lines[i], lines[k]] = [lines[k], lines[i]]; },
+  (lines, i) => { lines[i] = lines[i].replace(/=(YES|NO|NONE|VOD|AUDIO|AES-128)\b/, (t) => one([t.toLowerCase(), `="${t.slice(1)}"`])); },
+  (lines, i) => { lines[i] = lines[i].replace(/(URI|CODECS|NAME|AUDIO)="([^",]+)"/, "$1=$2"); },
+  (lines, i) => { if (lines[i] && !lines[i].startsWith("#")) lines[i] = one([` ${lines[i]}`, lines[i].replace("/", "\\"), `my ${lines[i]}`, `100%${lines[i]}`]); },
+  (lines, i) => lines.unshift(one(["\ufeff", "", "#"])),
+  (lines, i) => { const k = lines.findIndex((l) => l.startsWith("#EXT-X-MEDIA-SEQUENCE")); if (k > 0) lines.push(...lines.splice(k, 1)); },
   (lines, i) => { lines[i] = lines[i].replace(/https?:\/\/[^/"]+/, () => one(HOSTS)); },
 ];
 const broken = (text) => {
@@ -68,14 +73,36 @@ test(`the same reports as in Java for ${cases.length} cases`, () => {
   const input = join(dir, "cases.jsonl"), output = join(dir, "reports.jsonl");
   writeFileSync(input, cases.map((c) => JSON.stringify(c)).join("\n"));
   execFileSync("java", ["-cp", join(repo, "target", "hls-analyzer.jar"), fileURLToPath(new URL("Reference.java", import.meta.url)), input, output, version()]);
-  const reports = readFileSync(output, "utf8").trim().split("\n"), codes = new Set();
+  const reports = readFileSync(output, "utf8").trim().split("\n"), codes = new Set(), fixed = new Set();
   assert.equal(reports.length, cases.length);
   cases.forEach(({ playlists, ...options }, i) => {
-    const java = JSON.parse(reports[i]);
+    const { report: java, fixes } = JSON.parse(reports[i]);
     delete java.durationMs;
     for (const p of java.playlists) delete p.segments;
     for (const f of java.findings) codes.add(f.code);
     assert.deepEqual(check(playlists, options), java, `case ${i}: ${JSON.stringify(playlists)}`);
+    for (const f of fixes) for (const c of f.changes) { c.codes.forEach((code) => fixed.add(code)); for (const k in c) if (c[k] === null) delete c[k]; }
+    assert.deepEqual(fix(playlists.filter((p) => p.text !== undefined)), fixes, `corrections in case ${i}: ${JSON.stringify(playlists)}`);
   });
   assert.ok(codes.size > 90, `only ${codes.size} checks found something`);
+  assert.ok(fixed.size > 20, `only ${fixed.size} of them were corrected: ${[...fixed]}`);
+});
+
+test("a corrected playlist has fewer problems and the same media", () => {
+  const problems = (url, text) => check([{ url, text }], { now: NOW }).findings.filter((f) => f.severity !== "INFO" && !f.code.startsWith("SEC_"));
+  const durations = (text) => text.split("\n").filter((l) => l.startsWith("#EXTINF")).map((l) => l.trim());
+  let count = 0;
+  for (const { playlists } of cases) for (const { url, finalUrl, text } of playlists) {
+    if (text === undefined) continue;
+    const [corrected] = fix([{ url, finalUrl, text }]);
+    if (!corrected) continue;
+    count++;
+    const before = problems(url, text), after = problems(url, corrected.text), say = `${JSON.stringify(text)}\n-> ${JSON.stringify(corrected.text)}`;
+    assert.ok(after.length < before.length, `${before.map((f) => f.code)} -> ${after.map((f) => f.code)} ${say}`);
+    const known = new Set(before.map((f) => f.code));
+    assert.deepEqual(after.map((f) => f.code).filter((c) => !known.has(c)), [], `new problems: ${say}`);
+    assert.deepEqual(durations(corrected.text), durations(text), say);
+    assert.deepEqual(fix([{ url, finalUrl, text: corrected.text }]), [], `a second run changes something: ${say}`);
+  }
+  assert.ok(count > 500, `only ${count} playlists were corrected`);
 });

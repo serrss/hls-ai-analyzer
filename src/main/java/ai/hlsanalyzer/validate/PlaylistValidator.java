@@ -34,12 +34,17 @@ import java.util.stream.Collectors;
 public final class PlaylistValidator {
 
   private static final String RFC = "RFC 8216 ";
-  private static final Set<String> ATTRIBUTE_LIST_TAGS = Set.of(
+  static final Set<String> ATTRIBUTE_LIST_TAGS = Set.of(
       "EXT-X-KEY", "EXT-X-MAP", "EXT-X-DATERANGE", "EXT-X-MEDIA", "EXT-X-STREAM-INF",
       "EXT-X-I-FRAME-STREAM-INF", "EXT-X-SESSION-DATA", "EXT-X-SESSION-KEY", "EXT-X-START",
       "EXT-X-PART", "EXT-X-PART-INF", "EXT-X-SERVER-CONTROL", "EXT-X-PRELOAD-HINT", "EXT-X-RENDITION-REPORT",
       "EXT-X-SKIP");
-  private static final Set<String> DEPRECATED_TAGS = Set.of("EXT-X-ALLOW-CACHE");
+  static final Set<String> DEPRECATED_TAGS = Set.of("EXT-X-ALLOW-CACHE");
+  private static final List<String> QUOTED_ATTRIBUTES = List.of("URI", "CODECS", "GROUP-ID", "NAME", "LANGUAGE",
+      "ASSOC-LANGUAGE", "AUDIO", "VIDEO", "SUBTITLES", "INSTREAM-ID", "CHARACTERISTICS", "KEYFORMAT", "KEYFORMATVERSIONS",
+      "ID", "CLASS", "START-DATE", "END-DATE", "DATA-ID", "VALUE", "BYTERANGE");
+  static final List<String> UNQUOTED_ATTRIBUTES = List.of("METHOD", "TYPE", "DEFAULT", "AUTOSELECT", "FORCED",
+      "HDCP-LEVEL", "END-ON-NEXT", "PRECISE", "INDEPENDENT", "GAP", "CAN-BLOCK-RELOAD", "CAN-SKIP-DATERANGES");
   private static final Set<String> KEY_METHODS = Set.of("NONE", "AES-128", "SAMPLE-AES");
   /** Methods the RFC 8216bis draft adds; clients MAY support them, and they MUST NOT carry an IV. */
   private static final Set<String> BIS_KEY_METHODS = Set.of("SAMPLE-AES-CTR", "AES-256-GCM");
@@ -135,6 +140,12 @@ public final class PlaylistValidator {
     });
   }
 
+  /** Whether an attribute without quotes needs them. */
+  static boolean mustBeQuoted(String tag, String name, String value) {
+    return QUOTED_ATTRIBUTES.contains(name) && !(name.equals("VALUE") && tag.equals("EXT-X-DATERANGE"))
+        || name.equals("CLOSED-CAPTIONS") && tag.equals("EXT-X-STREAM-INF") && !value.equals("NONE");
+  }
+
   private void checkAttributeLists() {
     for (Tag t : p.tags()) {
       if (!ATTRIBUTE_LIST_TAGS.contains(t.name())) {
@@ -144,16 +155,13 @@ public final class PlaylistValidator {
       for (String problem : a.problems()) {
         add(Severity.ERROR, "ATTRIBUTE_LIST_MALFORMED", t.name() + ": " + problem + ".", t.line(), "§4.2");
       }
-      for (String name : List.of("URI", "CODECS", "GROUP-ID", "NAME", "LANGUAGE", "ASSOC-LANGUAGE", "AUDIO",
-          "VIDEO", "SUBTITLES", "INSTREAM-ID", "CHARACTERISTICS", "KEYFORMAT", "KEYFORMATVERSIONS", "ID",
-          "CLASS", "START-DATE", "END-DATE", "DATA-ID", "VALUE", "BYTERANGE")) {
+      for (String name : QUOTED_ATTRIBUTES) {
         if (a.has(name) && !a.isQuoted(name) && !(name.equals("VALUE") && t.name().equals("EXT-X-DATERANGE"))) {
           add(Severity.ERROR, "ATTRIBUTE_NOT_QUOTED", t.name() + ": " + name + " must be a quoted-string.",
               t.line(), "§4.2");
         }
       }
-      for (String name : List.of("METHOD", "TYPE", "DEFAULT", "AUTOSELECT", "FORCED", "HDCP-LEVEL",
-          "END-ON-NEXT", "PRECISE", "INDEPENDENT", "GAP", "CAN-BLOCK-RELOAD", "CAN-SKIP-DATERANGES")) {
+      for (String name : UNQUOTED_ATTRIBUTES) {
         if (a.isQuoted(name)) {
           add(Severity.ERROR, "ATTRIBUTE_QUOTED", t.name() + ": " + name
               + " is an enumerated-string and must not be quoted.", t.line(), "§4.2");
@@ -162,18 +170,8 @@ public final class PlaylistValidator {
     }
   }
 
-  private void checkVersion() {
-    List<Tag> versions = p.tags("EXT-X-VERSION");
-    if (versions.size() > 1) {
-      add(Severity.ERROR, "VERSION_DUPLICATE", "EXT-X-VERSION appears " + versions.size() + " times; at most once "
-          + "is allowed.", versions.get(1).line(), "§4.3.1.2");
-    }
-    if (!versions.isEmpty() && p.version() == null) {
-      add(Severity.ERROR, "VERSION_INVALID", "EXT-X-VERSION must be a decimal integer.", versions.get(0).line(),
-          "§4.3.1.2");
-    }
-
-    // RFC 8216 §7: features that require a minimum protocol version.
+  /** RFC 8216 §7: the features of the playlist that need a minimum protocol version, by that version. */
+  static TreeMap<Integer, List<String>> versionNeeds(Playlist p) {
     TreeMap<Integer, List<String>> needs = new TreeMap<>();
     for (Tag t : p.tags("EXT-X-KEY")) {
       AttributeList a = t.attributes();
@@ -203,6 +201,21 @@ public final class PlaylistValidator {
         needs.computeIfAbsent(7, k -> new ArrayList<>()).add("INSTREAM-ID " + id + " (line " + r.line() + ")");
       }
     }
+    return needs;
+  }
+
+  private void checkVersion() {
+    List<Tag> versions = p.tags("EXT-X-VERSION");
+    if (versions.size() > 1) {
+      add(Severity.ERROR, "VERSION_DUPLICATE", "EXT-X-VERSION appears " + versions.size() + " times; at most once "
+          + "is allowed.", versions.get(1).line(), "§4.3.1.2");
+    }
+    if (!versions.isEmpty() && p.version() == null) {
+      add(Severity.ERROR, "VERSION_INVALID", "EXT-X-VERSION must be a decimal integer.", versions.get(0).line(),
+          "§4.3.1.2");
+    }
+
+    TreeMap<Integer, List<String>> needs = versionNeeds(p);
     if (!needs.isEmpty()) {
       int required = needs.lastKey();
       int declared = p.effectiveVersion();
@@ -218,7 +231,8 @@ public final class PlaylistValidator {
       }
     }
 
-    if (p.effectiveVersion() >= 6) {
+    int effective = p.effectiveVersion();
+    if (effective >= 6) {
       for (Variant v : p.variants()) {
         if (v.attributes().has("PROGRAM-ID")) {
           add(Severity.WARNING, "PROGRAM_ID_REMOVED", "PROGRAM-ID was removed in protocol version 6.", v.line(), "§7");
@@ -227,7 +241,7 @@ public final class PlaylistValidator {
     }
     for (Tag t : p.tags()) {
       if (DEPRECATED_TAGS.contains(t.name())) {
-        add(p.effectiveVersion() >= 7 ? Severity.WARNING : Severity.INFO, "DEPRECATED_TAG",
+        add(effective >= 7 ? Severity.WARNING : Severity.INFO, "DEPRECATED_TAG",
             t.name() + " was removed in protocol version 7; clients ignore it.", t.line(), "§7");
       }
     }

@@ -4,6 +4,7 @@ import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.Baseline;
 import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
 import com.fasterxml.jackson.annotation.JsonIgnore;
@@ -27,8 +28,30 @@ public record AnalysisReport(
     List<Finding> findings,
     WatchSummary watch,
     AiSummary ai,
+    List<Corrected> fixes,
     List<String> notes,
     @JsonIgnore Map<String, String> excerpts) {
+
+  /**
+   * A playlist that {@code --fix} corrected.
+   *
+   * @param file where the corrected copy is
+   */
+  public record Corrected(String source, String file, List<Fixer.Change> changes) {}
+
+  public AnalysisReport(String tool, String version, String url, String playlistType, Instant startedAt, long durationMs,
+                        Status status, Counts counts, List<PlaylistReport> playlists, List<Finding> findings,
+                        WatchSummary watch, AiSummary ai, List<String> notes, Map<String, String> excerpts) {
+    this(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists, findings, watch, ai, null,
+        notes, excerpts);
+  }
+
+  public AnalysisReport withFixes(List<Corrected> corrected, String note) {
+    List<String> n = new java.util.ArrayList<>(notes);
+    n.add(note);
+    return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
+        findings, watch, ai, corrected, List.copyOf(n), excerpts);
+  }
 
   /** Result of {@code --watch}: how a live playlist behaved over time. */
   @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -45,7 +68,7 @@ public record AnalysisReport(
     n.addAll(extraNotes);
     Counts c = Counts.of(sorted);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
-        sorted, watchSummary == null ? watch : watchSummary, ai, List.copyOf(n), excerpts);
+        sorted, watchSummary == null ? watch : watchSummary, ai, fixes, List.copyOf(n), excerpts);
   }
 
   /** Keeps the first {@code max} findings, which are the most severe. The counts still say how many there are. */
@@ -56,7 +79,7 @@ public record AnalysisReport(
     List<String> n = new java.util.ArrayList<>(notes);
     n.add("Only the first " + max + " of " + findings.size() + " findings are listed.");
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings.subList(0, max), watch, ai, List.copyOf(n), excerpts);
+        findings.subList(0, max), watch, ai, fixes, List.copyOf(n), excerpts);
   }
 
   /** Drops the findings {@code rules} ignore, with a note that says how many, so nothing vanishes unseen. */
@@ -87,7 +110,7 @@ public record AnalysisReport(
     n.add(note);
     Counts c = Counts.of(kept);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
-        List.copyOf(kept), watch, ai, List.copyOf(n), excerpts);
+        List.copyOf(kept), watch, ai, fixes, List.copyOf(n), excerpts);
   }
 
   /**
@@ -105,7 +128,14 @@ public record AnalysisReport(
         watch == null ? null : new WatchSummary(Secrets.redact(watch.uri()), watch.seconds(), watch.reloads(),
             watch.failedReloads(), watch.newSegments(), watch.firstMediaSequence(), watch.lastMediaSequence(),
             watch.averageUpdateSeconds(), watch.ended()),
-        ai == null ? null : ai.redacted(), notes.stream().map(Secrets::redact).toList(), cleanExcerpts);
+        ai == null ? null : ai.redacted(), fixes == null ? null : fixes.stream().map(AnalysisReport::redacted).toList(),
+        notes.stream().map(Secrets::redact).toList(), cleanExcerpts);
+  }
+
+  private static Corrected redacted(Corrected c) {
+    return new Corrected(Secrets.redact(c.source()), Secrets.redact(c.file()), c.changes().stream().map(x -> new Fixer.Change(x.codes(),
+        x.line(), x.newLine(), x.before() == null ? null : Secrets.redact(x.before()),
+        x.after() == null ? null : Secrets.redact(x.after()))).toList());
   }
 
   /** Most severe first, then by source and line. */

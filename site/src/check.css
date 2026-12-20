@@ -31,6 +31,9 @@
 .page-check .sample .pl, .page-check .found ul, .file textarea { height: 520px; }
 .file textarea { padding: 14px 20px 14px 74px; }
 .file textarea:focus-visible { outline: 1px solid #5a5a64; outline-offset: -1px; }
+.c-fixed { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 10px 10px 20px; border-radius: var(--r); background: color-mix(in srgb, var(--ok) 11%, transparent); }
+.c-fixed p { flex: 1; min-width: 0; font-size: 15px; line-height: 1.5; }
+.c-fixed .btn { flex: none; height: 38px; padding: 0 14px; font-size: 14.5px; }
 .pl .gap { color: var(--faint); font-style: italic; }
 .found .about { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 0 20px 15px; margin-top: -10px; font-size: 13.5px; color: var(--faint); }
 .found li + li { border-top: 1px solid var(--line); }
@@ -44,5 +47,6 @@
 @media (max-width: 720px) {
   .c-foot { flex-wrap: wrap; padding: 14px; } .c-foot span { flex-basis: 100%; } .c-foot .btn { flex: 1; justify-content: center; }
   .c-paste textarea { height: 210px; padding: 16px 18px; } .c-paste textarea, .file textarea { font-size: 16px; line-height: 1.7; } .file textarea { padding-left: 18px; }
-  .c-head > p { width: 100%; } .c-head .btn { flex: 1; height: 44px; justify-content: center; } .c-edit, .c-which select { min-height: 40px; }
+  .c-fixed { flex-wrap: wrap; padding: 14px; } .c-fixed p { flex-basis: 100%; } .c-fixed .btn { flex: 1; height: 44px; justify-content: center; }
+  .c-head > p { width: 100%; flex-wrap: wrap; } .c-head .btn { flex: 1; height: 44px; justify-content: center; } .c-edit, .c-which select { min-height: 40px; }
 }

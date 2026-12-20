@@ -79,6 +79,46 @@ export function excerpt(count, marked, all = 1500, around = 12) {
   return lines;
 }
 
+/**
+ * The original lines that a corrected playlist no longer has, by the number of the line they stood before. {@code count} is the
+ * number of lines in the corrected playlist, and {@code changes} comes from the analyzer's fix().
+ */
+export function replaced(count, changes) {
+  const moved = (c) => c.line && c.newLine && c.before === c.after, out = new Map();
+  const put = (n, text) => out.set(n, [...(out.get(n) ?? []), text]);
+  const gone = new Map(changes.filter((c) => c.line && (!c.newLine || moved(c))).map((c) => [c.line, c.before]));
+  const arrived = new Set(changes.filter((c) => c.newLine && (!c.line || moved(c))).map((c) => c.newLine));
+  for (let line = 1, n = 1; n <= count || gone.has(line);) {
+    if (gone.has(line)) { put(n, gone.get(line)); line++; }
+    else if (arrived.has(n)) n++;
+    else { n++; line++; }
+  }
+  for (const c of changes) if (c.line && c.newLine && !moved(c)) put(c.newLine, c.before);
+  return out;
+}
+
+/** An original line where it's visible what was wrong with it, even if that was only a space. */
+export const visible = (text) => text === "" ? "(empty line)" : text.replace(/^\ufeff/, "[BOM]").replace(/^\s+|\s+$/g, (s) => "␣".repeat(s.length));
+
+const CRC = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+const crc32 = (bytes) => { let c = -1; for (const b of bytes) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return ~c >>> 0; };
+
+/** A zip file with {@code [{path, text}]}, not compressed. */
+export function zip(files) {
+  const encoder = new TextEncoder(), parts = [], directory = [];
+  let at = 0;
+  const record = (length, fields) => { const v = new DataView(new ArrayBuffer(length)); for (const [offset, value, short] of fields) short ? v.setUint16(offset, value, true) : v.setUint32(offset, value, true); return new Uint8Array(v.buffer); };
+  for (const { path, text } of files) {
+    const name = encoder.encode(path), data = encoder.encode(text), sum = crc32(data);
+    const same = (from) => [[from, 20, 1], [from + 2, 0x800, 1], [from + 8, 0x21, 1], [from + 10, sum], [from + 14, data.length], [from + 18, data.length], [from + 22, name.length, 1]]; // names in UTF-8, dated 1980
+    parts.push(record(30, [[0, 0x04034b50], ...same(4)]), name, data);
+    directory.push(record(46, [[0, 0x02014b50], [4, 20, 1], ...same(6), [42, at]]), name);
+    at += 30 + name.length + data.length;
+  }
+  const size = directory.reduce((n, p) => n + p.length, 0);
+  return new Blob([...parts, ...directory, record(22, [[0, 0x06054b50], [8, files.length, 1], [10, files.length, 1], [12, size], [16, at]])], { type: "application/zip" });
+}
+
 /** Files that were dropped, with all that is in dropped folders. */
 export async function dropped(transfer) {
   const entries = [...transfer.items].map((i) => i.webkitGetAsEntry?.()).filter(Boolean), found = [];

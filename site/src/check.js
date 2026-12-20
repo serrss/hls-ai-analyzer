@@ -1,5 +1,5 @@
 // The checker page. The checks are the analyzer's own, see /web in the repository. Everything from a stream is written as text.
-import { arrange, dropped, excerpt, load, texts } from "/playlists.js";
+import { arrange, dropped, excerpt, load, replaced, texts, visible, zip } from "/playlists.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (name, text, className) => {
@@ -19,6 +19,7 @@ let blocked = [];
 let from = null; // the address, when there is one
 let shown = null; // the playlist on the left
 let marks = new Map(); // playlist → line → severity
+let better = new Map(); // playlist → its corrected text and the lines that change
 let run = 0;
 
 const say = (text, busy) => { $("say").textContent = text; $("say").classList.toggle("busy", !!busy); $("go").disabled = !!busy; };
@@ -111,8 +112,9 @@ function forget() { $("url").value = ""; history.replaceState(null, "", location
 // ---- checking and showing
 
 async function check() {
-  const { check } = await module, profile = $("apple").checked ? "apple" : "none";
+  const { check, fix } = await module, profile = $("apple").checked ? "apple" : "none";
   reports = streams.map((s) => check(s.map(({ url, finalUrl, text, problem }) => ({ url, finalUrl, text, problem })), { profile }));
+  better = new Map(docs().flatMap((d) => d.text === undefined ? [] : fix([{ url: d.url, finalUrl: d.finalUrl, text: d.text }]).map((r) => [d, r])));
   marks = new Map();
   for (const f of findings()) {
     if (!f.line || !f.doc) continue;
@@ -147,6 +149,14 @@ function report() {
   const words = [n[0] && plural(n[0], "error"), n[1] && plural(n[1], "warning"), n[2] && plural(n[2], "hint")].filter(Boolean);
   $("verdict").textContent = words.length ? list(words) : "No mistakes found";
   $("count").textContent = words.length ? String(n[0] + n[1] + n[2]) : "";
+  const lines = [...better.values()].reduce((sum, r) => sum + r.changes.length, 0), fixed = docs().filter((d) => d.changes);
+  $("fix").hidden = !lines;
+  $("fix").textContent = `Fix ${plural(lines, "line")}`;
+  $("fixed").hidden = !fixed.length;
+  if (fixed.length) {
+    $("fixed-say").textContent = `${plural(fixed.reduce((sum, d) => sum + d.changes.length, 0), "line")} corrected${docs().length > 1 ? ` in ${plural(fixed.length, "playlist")}` : ""}. ${n[0] + n[1] ? "The rest needs your decision, or a look at the media." : "No errors or warnings are left."}`;
+    $("save").textContent = fixed.length > 1 ? "Save them as a zip file" : "Save the playlist";
+  }
   const apple = $("apple").checked ? " and Apple's rules" : "";
   $("scope").textContent = `${docs().length === 1 ? "One playlist" : plural(docs().length, "playlist")} checked against RFC 8216${apple}${from ? `: ${from}` : ""}`;
 
@@ -182,7 +192,10 @@ function playlist() {
   if (shown.text === undefined) return $("lines").replaceChildren(line("", `Not loaded: ${shown.problem}`, "gap"));
   const lines = shown.text.split(/\r?\n/), marked = marks.get(shown) ?? new Map();
   if (lines.at(-1) === "") lines.pop();
-  $("lines").replaceChildren(...excerpt(lines.length, marked.keys()).map((n) => n ? line(n, lines[n - 1], marked.get(n)) : line("", "…", "gap")));
+  const was = shown.changes ? replaced(lines.length, shown.changes) : new Map(), fresh = new Set(shown.changes?.map((c) => c.newLine));
+  const old = (n) => (was.get(n) ?? []).map((text) => line("", visible(text), "old"));
+  $("lines").replaceChildren(...excerpt(lines.length, [...marked.keys(), ...fresh, ...was.keys()].filter(Boolean)).flatMap((n) => n
+    ? [...old(n), line(n, lines[n - 1], marked.get(n) ?? (fresh.has(n) ? "new" : undefined))] : [line("", "…", "gap")]), ...old(lines.length + 1));
   $("lines").scrollTop = 0;
 }
 function line(n, text, className) {
@@ -224,9 +237,49 @@ $("editor").addEventListener("input", () => {
   clearTimeout(soon);
   soon = setTimeout(async () => {
     shown.text = $("editor").value;
-    delete shown.problem;
+    delete shown.problem; delete shown.changes; // what was corrected isn't what is there now
     try { await check(); report(); } catch (e) { broken(e); }
   }, 250);
+});
+
+// ---- correcting: only what has one sensible correction, see Fixer.java
+
+$("fix").addEventListener("click", async () => {
+  for (const [d, r] of better) { d.before = d.text; d.text = r.text; d.changes = r.changes; }
+  await changed(docs().find((d) => d === shown && d.changes) ?? docs().find((d) => d.changes));
+});
+$("undo").addEventListener("click", async () => {
+  for (const d of docs()) if (d.changes) { d.text = d.before; delete d.before; delete d.changes; }
+  await changed(shown);
+});
+async function changed(doc) {
+  shown = doc;
+  edit(false);
+  try { await check(); } catch (e) { return broken(e); }
+  report();
+  playlist();
+  $("verdict").focus({ preventScroll: true });
+  const first = $("lines").querySelector(".new, .old");
+  if (first) $("lines").scrollTop = first.offsetTop - $("lines").offsetTop - $("lines").clientHeight / 3;
+}
+function download(blob, name) {
+  const a = el("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$("save").addEventListener("click", () => {
+  const fixed = docs().filter((d) => d.changes), taken = new Set();
+  const files = fixed.map((d) => {
+    const path = from || d.name !== "Your playlist" ? d.name.replace(/^(\.*\/)+/, "") : "playlist.m3u8";
+    let name = path;
+    for (let n = 2; taken.has(name); n++) name = path.replace(/(\.[^./]*)?$/, (end) => `-${n}${end}`);
+    taken.add(name);
+    return { path: name, text: d.text };
+  });
+  if (files.length === 1) download(new Blob([files[0].text], { type: "application/vnd.apple.mpegurl" }), files[0].path.split("/").at(-1));
+  else download(zip(files), "corrected-playlists.zip");
 });
 
 // ---- controls
@@ -273,11 +326,7 @@ $("link").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(link); done($("link"), "Copied"); } catch { prompt("The link:", link); }
 });
 $("json").addEventListener("click", () => {
-  const a = el("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)], { type: "application/json" }));
-  a.download = "hls-report.json";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  download(new Blob([JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)], { type: "application/json" }), "hls-report.json");
 });
 
 // /check#https://… checks that stream at once. What follows the # never leaves the browser.

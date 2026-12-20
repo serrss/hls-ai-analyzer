@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-const { check, links } = await import(new URL("../target/hls-checker.js", import.meta.url));
+const { check, fix, links } = await import(new URL("../target/hls-checker.js", import.meta.url));
 const MASTER = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",URI="audio/en.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="a"\nlow.m3u8?token=1\n';
 const MEDIA = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:9,\na.ts\n#EXT-X-ENDLIST\n";
 const codes = (report) => report.findings.map((f) => f.code);
@@ -20,6 +20,16 @@ test("check() names the line and the rule", () => {
   assert.equal(report.status, "FAIL");
   const long = report.findings.find((f) => f.code === "EXTINF_EXCEEDS_TARGET");
   assert.deepEqual([long.severity, long.source, long.line, long.reference], ["ERROR", "https://example.com/a.m3u8", 3, "RFC 8216 §4.3.3.1"]);
+});
+
+test("fix() corrects what has only one sensible correction", () => {
+  const url = "https://example.com/a.m3u8";
+  const [fixed] = fix([{ url, text: MEDIA }]);
+  assert.equal(fixed.url, url);
+  assert.equal(fixed.text, MEDIA.replace("TARGETDURATION:6", "TARGETDURATION:9"));
+  assert.deepEqual(fixed.changes, [{ codes: ["EXTINF_EXCEEDS_TARGET"], line: 2, newLine: 2, before: "#EXT-X-TARGETDURATION:6", after: "#EXT-X-TARGETDURATION:9" }]);
+  assert.deepEqual(fix([{ url, text: fixed.text }]), [], "nothing is left to correct");
+  assert.deepEqual(fix([{ text: MASTER }, { text: "<html>\nnot found\n</html>" }]), []);
 });
 
 test("a playlist without an address", () => assert.ok(codes(check([{ text: MEDIA }])).includes("EXTINF_EXCEEDS_TARGET")));
