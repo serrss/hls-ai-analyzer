@@ -192,7 +192,7 @@ function tell(w, name, findings) {
     const level = f.severity.toLowerCase();
     if (level !== "info") w.found++;
     const li = el("li", undefined, level), b = el("b"), a = el("a", f.code);
-    a.href = `/checks#${f.code}`; b.append(a);
+    a.href = `/checks/${f.code}`; b.append(a);
     li.append(b, el("span", `at ${clock((Date.now() - w.start) / 1000)}`), el("p", f.message.replaceAll(f.source ?? "\0", name)), el("p", name, "where"));
     $("found").querySelector(".none")?.remove();
     $("found").prepend(li);

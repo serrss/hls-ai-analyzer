@@ -24,7 +24,7 @@ public final class CheckCatalog {
 
     /** Where the check is described on the web. */
     public String url() {
-      return SITE + "#" + code;
+      return SITE + "/" + code;
     }
   }
 

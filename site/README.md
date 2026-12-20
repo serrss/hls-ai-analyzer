@@ -3,6 +3,7 @@
 A static site. Its only dependency is [hls.js](https://github.com/video-dev/hls.js), which the player page uses. The numbers, the list of checks and the sample results on it come from the repository, so it can't drift away from the tool:
 
 - the checks and their count: [`docs/CHECKS.md`](../docs/CHECKS.md)
+- the examples on the pages of the checks: [`docs/EXAMPLES.md`](../docs/EXAMPLES.md). The build runs each one through the analyzer and shows what it says
 - the version: `pom.xml`
 - the numbers from public test streams: [`evaluation/results`](../evaluation/README.md)
 - the example stream on the home page (`samples/stream`), the single playlists (`samples/single`), the recorded session of a player (`samples/session`) and the game (`samples/game`), with what the analyzer really reports for them

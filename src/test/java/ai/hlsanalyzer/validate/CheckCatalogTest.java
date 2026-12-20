@@ -137,7 +137,7 @@ class CheckCatalogTest {
 
     @Test
     void urlPointsAtTheCheck() {
-      assertEquals("https://hls-ai-analyzer.com/checks#SEC_KEY_PUBLIC", CATALOG.find("SEC_KEY_PUBLIC").orElseThrow().url());
+      assertEquals("https://hls-ai-analyzer.com/checks/SEC_KEY_PUBLIC", CATALOG.find("SEC_KEY_PUBLIC").orElseThrow().url());
     }
   }
 

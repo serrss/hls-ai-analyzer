@@ -67,7 +67,7 @@ function show(r) {
     const li = el("li", undefined, f.severity.toLowerCase()), top = el("span", undefined, "f-top"), body = el("div", undefined, "f-in"), about = el("p", undefined, "about"), more = el("a", "About this check");
     top.append(el("b", f.code)); if (f.line) top.append(el("em", `line ${f.line}`));
     body.append(top, el("span", f.message, "f-msg"));
-    more.href = `/checks#${f.code}`; about.append(el("span", f.reference ?? ""), more);
+    more.href = `/checks/${f.code}`; about.append(el("span", f.reference ?? ""), more);
     li.append(body, about);
     return li;
   }));

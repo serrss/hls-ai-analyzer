@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.0 (2026-12-20)
+
+### Added
+- **Examples**: 168 checks have [an example](docs/EXAMPLES.md), a playlist with the mistake and the same playlist without it. `--explain CODE` prints it, and the MCP tool `explain_check` gives it to the assistant. The tests run each one through the analyzer.
+- **A page for each check** on the website, such as [hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET), with the example, what the analyzer says about it and the section of the specification. The example opens in the checker with one click.
+- **A playlist in a link**: "Copy link" on [hls-ai-analyzer.com/check](https://hls-ai-analyzer.com/check) works for a playlist that you pasted, too. It's in the part of the address after the #, which browsers don't send to a server.
+
+### Changed
+- HTML reports, SARIF and `--explain` link to the page of a check. The old addresses, such as `/checks#EXTINF_EXCEEDS_TARGET`, still work.
+
 ## 0.17.0 (2026-12-20)
 
 ### Added

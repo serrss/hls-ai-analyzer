@@ -96,7 +96,7 @@ class SpliceCliTest {
     assertEquals(List.of("6", "5", "6"), run.path("results").findValuesAsText("startLine"));
     JsonNode rules = run.path("tool").path("driver").path("rules");
     assertEquals(FOUND, rules.findValuesAsText("id"));
-    assertEquals("https://hls-ai-analyzer.com/checks#SCTE35_PAIR_SPLIT", rules.path(2).path("helpUri").asText());
+    assertEquals("https://hls-ai-analyzer.com/checks/SCTE35_PAIR_SPLIT", rules.path(2).path("helpUri").asText());
   }
 
   @Test
@@ -107,7 +107,7 @@ class SpliceCliTest {
       Run r = run("--explain", c.code().toLowerCase());
       assertEquals(0, r.code(), r.err());
       assertEquals(List.of(c.code() + "  " + c.severity() + "  " + c.reference(), c.description(),
-          "https://hls-ai-analyzer.com/checks#" + c.code()), r.out().lines().toList());
+          "https://hls-ai-analyzer.com/checks/" + c.code()), r.out().lines().toList());
     }
   }
 
