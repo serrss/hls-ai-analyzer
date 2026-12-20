@@ -20,6 +20,7 @@ import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.CheckCatalog;
+import ai.hlsanalyzer.validate.Examples;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.LiveWatcher;
@@ -295,6 +296,7 @@ public final class AnalyzerTools implements McpServer.Tools {
     CheckCatalog.Check c = CheckCatalog.get().find(code.strip().toUpperCase(Locale.ROOT)).orElseThrow(
         () -> new ToolException("No check has this code. list_checks shows them all."));
     return c.code() + " (" + c.severity() + (c.reference() == null ? "" : ", " + c.reference()) + ")\n" + c.description() + "\n"
+        + Examples.of(c.code()).map(e -> "\nExample. Lines with - are wrong, lines with + replace them:\n" + e + "\n\n").orElse("")
         + c.url();
   }
 

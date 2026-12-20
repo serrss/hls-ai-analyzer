@@ -128,7 +128,7 @@ class SarifRendererTest {
           .path("rules").get(0);
       assertTrue(rule.path("shortDescription").path("text").asText().startsWith("A line contains a tab character"),
           rule.toString());
-      assertEquals("https://hls-ai-analyzer.com/checks#TAB_CHARACTER", rule.path("helpUri").asText());
+      assertEquals("https://hls-ai-analyzer.com/checks/TAB_CHARACTER", rule.path("helpUri").asText());
     }
 
     @Test

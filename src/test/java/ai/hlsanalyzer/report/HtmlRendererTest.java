@@ -86,7 +86,7 @@ class HtmlRendererTest {
 
     @Test
     void findingsLinkToTheirCheck() {
-      assertTrue(html.contains("<b><a href=\"https://hls-ai-analyzer.com/checks#EXTINF_EXCEEDS_TARGET\">"
+      assertTrue(html.contains("<b><a href=\"https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET\">"
           + "EXTINF_EXCEEDS_TARGET</a></b>"), html);
       assertTrue(html.contains("v1/index.m3u8:7</code>"), html);
       assertTrue(html.contains("<p>1 segment(s) are longer. <span class=\"muted\">RFC 8216 §4.3.3.1</span></p>"), html);
@@ -201,7 +201,7 @@ class HtmlRendererTest {
     @Test
     void linksOnlyGoToTheSite() {
       List<String> links = attribute(html, "href");
-      assertEquals(List.of("https://hls-ai-analyzer.com/checks#UNKNOWN_TAG", "https://hls-ai-analyzer.com"), links);
+      assertEquals(List.of("https://hls-ai-analyzer.com/checks/UNKNOWN_TAG", "https://hls-ai-analyzer.com"), links);
     }
   }
 

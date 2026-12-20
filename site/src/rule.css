@@ -1,0 +1,37 @@
+/* The page of one check. Playlists, marks and the list of checks come from style.css. */
+.page-rule .ck-head { padding-bottom: 36px; }
+.page-rule h1 { font: 500 clamp(22px, 3.3vw, 42px)/1.2 var(--mono); font-stretch: 87.5%; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.r-path { display: flex; flex-wrap: wrap; gap: 4px 0; margin-bottom: 22px; font-size: 15px; }
+.r-path a { padding: 6px 0; color: var(--faint); text-decoration: none; transition: color .15s; }
+.r-path a:hover { color: var(--text); }
+.r-path a + a::before { content: "/"; margin: 0 10px; color: var(--line2); }
+.r-facts { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 22px; color: var(--muted); font-size: 14.5px; }
+.r-facts a { color: inherit; }
+
+.r-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start; }
+.r-pair h2 { margin-bottom: 14px; font-size: 19px; line-height: 1.3; letter-spacing: -.01em; font-stretch: 100%; }
+.r-pair .pl { padding: 14px 0; line-height: 1.7; }
+.r-pair .pl li { width: auto; padding: 2px 20px 2px 0; } /* long lines wrap, so that nobody has to look for the difference */
+.r-pair .pl code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.r-pair .pl code span { display: inline-block; max-width: 100%; } /* a line breaks between two attributes */
+.r-pair mark { margin: 0 -2px; padding: 1px 2px; border-radius: 3px; background: color-mix(in srgb, var(--err) 42%, transparent); color: inherit; }
+.r-pair .new mark { background: color-mix(in srgb, var(--ok) 34%, transparent); }
+.r-says { margin-top: 16px; color: var(--muted); font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.r-says b { color: var(--text); font-weight: 500; }
+.r-says + .r-says { margin-top: 18px; }
+
+.r-use { margin-top: clamp(52px, 6vw, 80px); }
+.r-use h2 { margin-bottom: 14px; font-size: 24px; line-height: 1.2; letter-spacing: -.02em; font-stretch: 100%; }
+.r-use dl > div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4px 32px; padding: 14px 0; border-top: 1px solid var(--line); }
+.r-use dl > div:last-child { border-bottom: 1px solid var(--line); }
+.r-use dt code { font: 400 13px/1.6 var(--mono); font-stretch: 87.5%; overflow-wrap: anywhere; }
+.r-use dd { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+
+.r-next { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 40px; }
+.r-next a { display: grid; gap: 3px; padding: 10px 0; color: var(--faint); font-size: 14px; text-decoration: none; }
+.r-next a b { color: var(--muted); font: 400 13px/1.5 var(--mono); font-stretch: 87.5%; overflow-wrap: anywhere; transition: color .15s; }
+.r-next a:hover b { color: var(--text); }
+.r-next a:last-child { grid-column: 2; text-align: right; }
+
+@media (max-width: 900px) { .r-pair { grid-template-columns: minmax(0, 1fr); gap: 40px; } }
+@media (max-width: 640px) { .r-use dl > div { grid-template-columns: minmax(0, 1fr); } .r-says .btn { width: 100%; justify-content: center; } }

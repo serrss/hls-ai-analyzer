@@ -18,6 +18,23 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 
 ## What it checks
 
+Every check has a page with what it means, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET). 168 of them have [an example](docs/EXAMPLES.md): a playlist with the mistake, and the same playlist without it. `--explain` prints it:
+
+```
+$ java -jar hls-analyzer.jar --explain MEDIA_DEFAULT_WITHOUT_AUTOSELECT
+MEDIA_DEFAULT_WITHOUT_AUTOSELECT  ERROR  RFC 8216 §4.3.4.1
+When DEFAULT=YES, AUTOSELECT (if present) must be YES.
+--fix DIR can correct this where only one correction makes sense.
+
+    #EXTM3U
+  - #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",DEFAULT=YES,AUTOSELECT=NO,URI="en.m3u8"
+  + #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",DEFAULT=YES,AUTOSELECT=YES,URI="en.m3u8"
+    #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",AUDIO="sound"
+    360p.m3u8
+
+https://hls-ai-analyzer.com/checks/MEDIA_DEFAULT_WITHOUT_AUTOSELECT
+```
+
 - **Playlist rules**: `#EXTM3U`, BOM and control characters, attribute-list syntax, quoted vs. enumerated values, protocol version requirements (§7), target duration vs. every `EXTINF`, sequence tags, `EXT-X-KEY`, `EXT-X-MAP`, `EXT-X-BYTERANGE`, `EXT-X-DATERANGE`, `EXT-X-START`, live window length (§6.2.2).
 - **Master playlists**: `BANDWIDTH`/`CODECS`/`RESOLUTION`/`FRAME-RATE` on every variant, `AUDIO`/`VIDEO`/`SUBTITLES`/`CLOSED-CAPTIONS` group references, `EXT-X-MEDIA` rendition rules (names, defaults, `INSTREAM-ID`), I-frame playlists, session data.
 - **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations and media timestamps that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
@@ -88,7 +105,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.17.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.18.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -164,7 +181,7 @@ java -jar hls-analyzer.jar --no-ai --streams channels.txt --html report.html
 ```
 
 ```
-hls-analyzer 0.17.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+hls-analyzer 0.18.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
 
 Streams
   GONE  Music   not loaded: HTTP 404
@@ -340,7 +357,7 @@ const { findings } = check([{ url, text }]);
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
 | `--mcp` | Run as a server for [AI assistants](#in-an-ai-assistant). Takes no URL. |
 | `--list-checks` | List every check and exit. |
-| `--explain CODE` | Describe one check and exit. |
+| `--explain CODE` | Describe one check, with an example if it has one, and exit. |
 | `--redact` | Replace tokens, signatures and passwords in URLs with `REDACTED` in every report. They are recognized by their names and formats, so a token that is just a part of the path stays. |
 | `--no-ai` | Skip the AI review; deterministic checks only. |
 | `--ai-provider NAME` | Who does the AI review: `openai`, `anthropic` (Claude), `gemini` or `ollama` (local). Default: the first with an API key. |
@@ -375,7 +392,7 @@ const { findings } = check([{ url, text }]);
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.17.0
+- uses: serrss/hls-ai-analyzer@v0.18.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -392,7 +409,7 @@ As a GitHub Action (it installs FFmpeg if needed and writes the report to the jo
 To check many streams in one job, give the action a list in place of `url`, or the name of a file with one:
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.17.0
+- uses: serrss/hls-ai-analyzer@v0.18.0
   with:
     streams: |
       https://example.com/news/master.m3u8    News
@@ -448,7 +465,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.17.0
+- uses: serrss/hls-ai-analyzer@v0.18.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"

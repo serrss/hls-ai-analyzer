@@ -296,4 +296,25 @@ class McpServerTest {
     assertTrue(some.contains("STEERING_INVALID") && !some.contains("EXTINF_MISSING"), some);
     assertEquals("No check contains this text.", success("list_checks", "{\"contains\":\"zzz\"}"));
   }
+
+  @Test
+  void explainsACheckWithItsExample() throws Exception {
+    assertEquals("""
+        SEC_PRIVATE_ADDRESS (WARNING)
+        A public playlist points at a private, loopback or internal host.
+
+        Example. Lines with - are wrong, lines with + replace them:
+          #EXTM3U
+          #EXT-X-TARGETDURATION:6
+          #EXTINF:6,
+        - https://192.168.1.20/1.ts
+        + https://cdn.example.com/1.ts
+          #EXT-X-ENDLIST
+
+        https://hls-ai-analyzer.com/checks/SEC_PRIVATE_ADDRESS""", success("explain_check", "{\"code\":\"sec_private_address\"}"));
+    assertEquals("""
+        SEGMENT_EMPTY (ERROR)
+        Segment is empty (0 bytes).
+        https://hls-ai-analyzer.com/checks/SEGMENT_EMPTY""", success("explain_check", "{\"code\":\"SEGMENT_EMPTY\"}"));
+  }
 }

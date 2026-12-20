@@ -1,5 +1,6 @@
 // The checker page. The checks are the analyzer's own, see /web in the repository. Everything from a stream is written as text.
 import { arrange, dropped, excerpt, load, replaced, texts, visible, zip } from "/playlists.js";
+import { pack, unpack } from "/share.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (name, text, className) => {
@@ -24,6 +25,7 @@ let run = 0;
 
 const say = (text, busy) => { $("say").textContent = text; $("say").classList.toggle("busy", !!busy); $("go").disabled = !!busy; };
 const docs = () => streams.flat();
+const pasted = () => from === null && docs().length === 1 ? docs()[0].text : undefined;
 const at = (d) => d.finalUrl ?? d.url;
 
 // What to call each playlist: its path from where the first one is, so that two index.m3u8 can be told apart.
@@ -95,7 +97,7 @@ async function checkFiles(found) {
   } catch (e) { broken(e); }
 }
 
-async function checkText(text) {
+async function checkText(text, link) {
   ++run;
   if (!text.trim()) { say("Paste a playlist first. It starts with #EXTM3U"); return $("text").focus(); }
   if (/^\s*https?:\/\/\S+\s*$/.test(text)) { $("text").value = ""; return checkUrl(text.trim()); }
@@ -103,6 +105,7 @@ async function checkText(text) {
     await module;
     forget();
     command("playlist.m3u8");
+    if (link) history.replaceState(null, "", `${location.pathname}${location.search}#${link}`);
     show([[{ url: "file:///playlist.m3u8", text }]], null);
   } catch (e) { broken(e); }
 }
@@ -137,7 +140,7 @@ async function show(all, url, notRead = []) {
   shown = docs().find((d) => d === first) ?? docs()[0];
   $("paste").hidden = true;
   $("result").hidden = false;
-  $("link").hidden = !from;
+  $("link").hidden = !from && !pasted();
   report();
   playlist();
   $("verdict").focus({ preventScroll: true });
@@ -169,7 +172,7 @@ function report() {
     if (f.alsoIn) b.append(el("span", `Also in ${list(f.alsoIn.map((u) => short(f.stream.find((d) => at(d) === u)?.name ?? u)))}`, "f-ref"));
     b.addEventListener("click", () => { if (f.doc) point(f.doc, f.line); });
     const about = el("p", undefined, "about"), more = el("a", "About this check");
-    more.href = `/checks#${f.code}`;
+    more.href = `/checks/${f.code}`;
     if (f.reference) about.append(el("span", f.reference));
     about.append(more);
     li.append(b, about);
@@ -322,16 +325,23 @@ addEventListener("drop", async (e) => {
 
 const done = (button, text) => { const was = button.textContent; button.textContent = text; setTimeout(() => { button.textContent = was; }, 1800); };
 $("link").addEventListener("click", async () => {
-  const link = `${location.origin}/check${$("apple").checked ? "?apple" : ""}#${from}`;
+  const link = `${location.origin}/check${$("apple").checked ? "?apple" : ""}#${from ?? await pack(pasted())}`;
+  if (link.length > 30_000) return done($("link"), "Too long for a link");
   try { await navigator.clipboard.writeText(link); done($("link"), "Copied"); } catch { prompt("The link:", link); }
 });
 $("json").addEventListener("click", () => {
   download(new Blob([JSON.stringify(reports.length === 1 ? reports[0] : reports, null, 2)], { type: "application/json" }), "hls-report.json");
 });
 
-// /check#https://… checks that stream at once. What follows the # never leaves the browser.
-function start() {
+// /check#https://… checks that stream at once, /check#text=… and /check#z=… that playlist. What follows the # never leaves the browser.
+async function start() {
   let url = location.hash.slice(1);
+  if (/^(text|z)=/.test(url)) {
+    const text = await unpack(url).catch(() => null);
+    if (text === null) return say("This link doesn't contain a whole playlist. Maybe its end is missing.");
+    $("text").value = text;
+    return checkText(text, url);
+  }
   if (/^https?%3a/i.test(url)) try { url = decodeURIComponent(url); } catch { return; } // from the home page
   if (/^(https?:\/\/|\/example\/)/.test(url)) checkUrl(url);
 }

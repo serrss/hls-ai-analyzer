@@ -104,7 +104,7 @@ const sessionRows = requests.map((r) => {
     ? `<text x="${share(before ? left : end)}" dx="${before ? -8 : 8}" y="14.5"${before ? ' text-anchor="end"' : ""}>${esc(r.note)}</text>` : ""}</svg></p>`;
 }).join("");
 const sessionFindings = SESSION.findings.map((f) => `
-        <li class="${level(f.severity)}"><p class="f-top"><b><a data-check="${f.code}" href="/checks#${f.code}">${f.code}</a></b></p><p class="f-msg">${esc(f.message)}</p></li>`).join("");
+        <li class="${level(f.severity)}"><p class="f-top"><b><a data-check="${f.code}" href="/checks/${f.code}">${f.code}</a></b></p><p class="f-msg">${esc(f.message)}</p></li>`).join("");
 
 // ---- the example on the home page: a stream drawn over time, and where in it each finding is
 const LANES = [["1080p", "Video 1080p", "film"], ["720p", "Video 720p", "film"], ["360p", "Video 360p", "film"], ["audio", "Sound", "sound"], ["subs", "Subtitles", "text"]].map(([name, label, kind]) => {
@@ -193,7 +193,7 @@ const streamPanels = stream.findings.map((f, i) => `
         <div class="says"><h3>The analyzer's report</h3>
           <p class="f-top"><b>${f.code}</b></p>
           <p>${esc(f.message)}</p>
-          <p class="rule"><a data-check="${f.code}" href="/checks#${f.code}">${f.reference ? esc(f.reference) : "About this check"}</a></p></div>
+          <p class="rule"><a data-check="${f.code}" href="/checks/${f.code}">${f.reference ? esc(f.reference) : "About this check"}</a></p></div>
       </div>`).join("");
 // Inline styles are off, so what depends on the stream goes into the style sheet.
 const drawn = [
@@ -223,7 +223,7 @@ const rounds = ROUNDS.map((s, i) => {
 const RANK = { error: 0, warning: 1, info: 2 };
 const tally = [...groups].sort((a, b) => b.checks.length - a.checks.length).map((g) => `
         <section><h3><a href="/checks#${slug(g.name)}">${esc(g.name)}</a></h3><p aria-hidden="true">${[...g.checks].sort((a, b) => RANK[level(a.severity)] - RANK[level(b.severity)]).map((c) =>
-    `<a class="${level(c.severity)}" href="/checks#${c.code}" tabindex="-1" data-t="${esc(c.text)}" data-c="${c.code}"></a>`).join("")}</p><span>${g.checks.length}</span></section>`).join("");
+    `<a class="${level(c.severity)}" href="/checks/${c.code}" tabindex="-1" data-t="${esc(c.text)}" data-c="${c.code}"></a>`).join("")}</p><span>${g.checks.length}</span></section>`).join("");
 const about = (code) => { const c = checks.find((x) => x.code === code) ?? fail(`no check ${code}`); return `<b>${c.code}</b><p>${esc(c.text)}</p>`; };
 const GROUP_NOTES = { "DRM and sample encryption": `<p class="cg-note">A key tag, a pssh box or a PlayReady header alone is easier to read on <a href="/drm">its own page</a>.</p>` };
 for (const name in GROUP_NOTES) if (!groups.some((g) => g.name === name)) fail(`no section ${name} in docs/CHECKS.md`);
@@ -231,7 +231,7 @@ const checkRows = groups.map((g) => `
       <section class="cg" id="${slug(g.name)}" data-group="${slug(g.name)}"><h2>${esc(g.name)} <sup>${g.checks.length}</sup></h2>${GROUP_NOTES[g.name] ?? ""}
         <ul>${g.checks.map((c) => `
           <li class="ck ${level(c.severity)}" id="${c.code}" data-sev="${esc(c.severity.toLowerCase())}${fixable.has(c.code) ? " fix" : ""}">
-            <a class="ck-code" href="#${c.code}">${c.code}</a><span class="sev">${esc(c.severity[0] + c.severity.slice(1).toLowerCase().replace(" / ", " or "))}</span>
+            <a class="ck-code" href="/checks/${c.code}">${c.code}</a><span class="sev">${esc(c.severity[0] + c.severity.slice(1).toLowerCase().replace(" / ", " or "))}</span>
             <p>${esc(c.text)}</p>${c.reference ? `<span class="f-ref">${esc(c.reference)}</span>` : ""}</li>`).join("")}
         </ul></section>`).join("");
 // A check with two severities counts once, as the higher one, which is listed first.
@@ -304,7 +304,7 @@ const sheet = content.rows.map((r) => {
   const f = r.findings[0];
   return `
         <div class="row${f ? ` ${f.severity.toLowerCase()}` : ""}"><div><h3>${esc(r.size)}</h3>${f
-    ? `<p>${esc(f.message.split(/\. |, although/)[0].replace(/ \d+\.\d+ Mbps/g, "").replace(/\.$/, ""))}.</p><p class="codes"><a data-check="${f.code}" href="/checks#${f.code}">${f.code}</a></p>` : "<p>Nothing wrong here.</p>"}</div>
+    ? `<p>${esc(f.message.split(/\. |, although/)[0].replace(/ \d+\.\d+ Mbps/g, "").replace(/\.$/, ""))}.</p><p class="codes"><a data-check="${f.code}" href="/checks/${f.code}">${f.code}</a></p>` : "<p>Nothing wrong here.</p>"}</div>
           <div class="shots">${[1, 2, 3, 4].map((n) => `<img src="/sheet/${r.name}-${n}.jpg" width="240" height="136" loading="lazy" decoding="async" alt="">`).join("")}</div></div>`;
 }).join("");
 // ---- one stream on three connections, played by the module like on /simulate
@@ -320,7 +320,7 @@ const runs = RUNS.map(({ title, p }) => `
           <div class="graph" aria-hidden="true"><ul>${runRows.map((q) => `<li>${esc(q.split("x")[1])}p</li>`).join("")}</ul><svg>${p.stalls.map((s) => `<rect class="stall" x="${runShare(s.at)}" y="0" width="${runShare(s.seconds)}" height="80"/>`).join("")}${
   runRows.map((_, i) => `<rect class="line" x="0" y="${i * 20 + 19}" width="100%" height="1"/>`).join("")}${
   p.loads.map((l) => `<rect class="${l.abandoned ? "gone" : "load"}" x="${runShare(l.from)}" y="${runRows.indexOf(l.quality) * 20 + 5}" width="${runShare(Math.max(0.4, l.to - l.from - 0.35))}" height="9"/>`).join("")}</svg></div></div>`).join("");
-const compareSame = `It also compares the findings: <a data-check="${only.code}" href="/checks#${only.code}">${only.code}</a> is new in this one.`;
+const compareSame = `It also compares the findings: <a data-check="${only.code}" href="/checks/${only.code}">${only.code}</a> is new in this one.`;
 
 // ---- the player: exactly the files of the npm package hls.js, checked again on each build
 const HLSJS = "1.7.5";
@@ -333,7 +333,74 @@ for (const [f, hash] of Object.entries(VENDOR)) {
   if (actual !== hash) fail(`src/vendor/${f} isn't the published file`);
 }
 
+// ---- a page for each check, with the example from docs/EXAMPLES.md and what the analyzer says about it
+const examples = new Map([...read(repo, "docs", "EXAMPLES.md").matchAll(/^### `(\w+)`\n\n```diff\n([^]*?)\n```$/gm)].map(([, code, text]) =>
+  [code, text.split("\n").map((l) => ({ mark: l[0] ?? " ", text: l.slice(1) }))]));
+for (const code of examples.keys()) if (!known.has(code)) fail(`docs/EXAMPLES.md has an example for the unknown check ${code}`);
+const SPECS = [
+  [/^RFC 8216 §([\d.]+)/, (m) => `https://www.rfc-editor.org/rfc/rfc8216#section-${m[1].replace(/\.$/, "")}`],
+  [/^RFC 8216bis/, () => "https://datatracker.ietf.org/doc/html/draft-pantos-hls-rfc8216bis"],
+  [/^Apple /, () => "https://developer.apple.com/documentation/http-live-streaming/hls-authoring-specification-for-apple-devices"],
+  [/^WebVTT /, () => "https://www.w3.org/TR/webvtt1/"],
+];
+const specLink = (ref) => {
+  const [pattern, url] = SPECS.find(([p]) => p.test(ref)) ?? [];
+  return url ? `<a href="${url(ref.match(pattern))}">${esc(ref)}</a>` : esc(ref);
+};
+// What a check needs besides the playlist, by section.
+const NEEDS = {
+  "Across playlists": ["", "The analyzer compares the playlists of a stream, or how the server sends them."], Segments: ["", "The analyzer downloads segments and looks into them."],
+  "Picture and sound": ["--content", "Decodes segments with ffmpeg, to look at the picture and listen to the sound."],
+  Playback: ["--simulate 3g,4g,train", "Plays the stream on these connections, without downloading it."], "Live streams": ["--watch 5m", "Follows the live stream for five minutes."],
+  Recordings: ["session.har", "Reads a recording of the browser's network tab instead of an address."], "Apple devices": ["--profile apple", "Adds Apple's rules to those of the RFC."],
+};
+// A line in its attributes, and those of them that the line it replaces doesn't have.
+const pieces = (line) => line.match(/^(#EXT[A-Z0-9-]*:)?(.*)$/).slice(1).flatMap((part, i) => i ? part?.match(/(?:[^,"]|"[^"]*"?)+,?|,/g) ?? [] : part ?? []);
+const changed = (line, other) => {
+  const bare = (x) => x.replace(/,$/, ""), all = pieces(line), old = new Set(pieces(other ?? "").map(bare)), isNew = all.map((x) => !old.has(bare(x)));
+  if (!/^#EXT[A-Z0-9-]*:.*=/.test(line)) return tagName(line);
+  const mark = other && isNew.includes(false); // not when everything is new
+  return all.map((x, i) => i ? `<span>${mark && isNew[i] ? `<mark>${esc(bare(x))}</mark>${x.endsWith(",") ? "," : ""}` : esc(x)}</span>` : `<b>${x.slice(0, -1)}</b>:`).join("");
+};
+const wrap = (code) => code.replaceAll("_", "_<wbr>");
+const word = (s) => s[0] + s.slice(1).toLowerCase().replace(" / ", " or ");
+const rulePage = (c, group) => {
+  const example = examples.get(c.code), i = group.checks.indexOf(c), profile = group.name === "Apple devices" ? "apple" : "none";
+  let shown = "";
+  if (example) {
+    const [wrong, right] = ["+", "-"].map((skip) => example.filter((l) => l.mark !== skip));
+    const ask = (lines) => checker.check([{ url: "https://example.com/stream/playlist.m3u8", text: `${lines.map((l) => l.text).join("\n")}\n` }], { profile, now: Date.parse("2026-01-01T12:00:00Z") }).findings;
+    const found = ask(wrong).find((f) => f.code === c.code) ?? fail(`docs/EXAMPLES.md: the check ${c.code} doesn't find anything`), rest = ask(right);
+    if (rest.length) fail(`docs/EXAMPLES.md: the corrected playlist for ${c.code} still has ${rest[0].code}`);
+    const gone = wrong.filter((l) => l.mark === "-"), fresh = right.filter((l) => l.mark === "+");
+    const rows = (lines, mark, own, others, name) => `<ol class="pl">${lines.map((l, i) => {
+      const n = own.indexOf(l), hit = l.mark === mark || (!own.length && mark === "-" && found.line === i + 1);
+      return `<li data-n="${i + 1}"${hit ? ` class="${name}"` : ""}><code>${changed(visible(l.text), n >= 0 && own.length === others.length ? visible(others[n].text) : undefined)}</code></li>`;
+    }).join("")}</ol>`;
+    shown = `<div class="r-pair">
+    <section><h2>Wrong</h2><div class="window">${rows(wrong, "-", gone, fresh, level(found.severity))}</div>
+      <p class="r-says">${found.line ? `<b>Line ${found.line}.</b> ` : ""}${esc(found.message)}</p>
+      <p class="r-says"><a class="btn" href="/check${profile === "apple" ? "?apple" : ""}#text=${encodeURIComponent(`${wrong.map((l) => l.text).join("\n")}\n`).replaceAll("'", "%27")}">Open the wrong one in the checker</a></p></section>
+    <section><h2>Right</h2><div class="window">${rows(right, "+", fresh, gone, "new")}</div>
+    </section>
+  </div>`;
+  }
+  const needs = NEEDS[group.name] ?? (example ? null : ["", "The analyzer needs the stream for it, because a playlist alone doesn't show it."]);
+  const side = (n, name) => n ? `<a href="/checks/${n.code}">${name}<b>${wrap(n.code)}</b></a>` : "<span></span>";
+  return {
+    code: c.code, title: wrap(c.code), text: esc(c.text), section: esc(group.name), group: slug(group.name), example: shown, robots: example ? "" : '\n<meta name="robots" content="noindex, follow">',
+    facts: `<li class="sev ${level(c.severity)}">${word(c.severity)}</li>${c.reference ? `<li>${specLink(c.reference)}</li>` : ""}`,
+    explains: example ? "Prints this explanation and the example." : "Prints this explanation.",
+    fixes: fixable.has(c.code) ? `
+      <div><dt><code>--fix corrected/</code></dt><dd>Writes a corrected playlist into this folder, when only one correction makes sense.</dd></div>` : "",
+    needs: needs ? `
+      <div><dt><code>java -jar hls-analyzer.jar --no-ai ${needs[0] === "session.har" ? "session.har" : `${needs[0] ? `${needs[0]} ` : ""}https://example.com/master.m3u8`}</code></dt><dd>${needs[1]}</dd></div>` : "",
+    neighbours: side(group.checks[i - 1], "Previous") + side(group.checks[i + 1], "Next"),
+  };
+};
+
 const values = {
+  examples: examples.size,
   hlsjs: HLSJS,
   evalStreams: run.streams, evalFail: run.status.FAIL, evalWarn: run.status.WARN, evalClean: run.status.OK, evalGone: run.notFetched, strip,
   evalSeconds: run.medianSeconds, evalVersion: run.version,
@@ -363,6 +430,7 @@ const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
   if (f === "player.js") writeFileSync(join(dist, f), read(dist, f).replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`)));
+  if (f === "sitemap.xml") writeFileSync(join(dist, f), read(dist, f).replace("</urlset>", `${checks.filter((c) => examples.has(c.code)).map((c) => `  <url><loc>https://hls-ai-analyzer.com/checks/${c.code}</loc></url>\n`).join("")}</urlset>`));
   if (f === "style.css") writeFileSync(join(dist, f), `${read(dist, f)}${drawn}\n`);
   if (!f.endsWith(".html")) continue;
   const here = `<a href="/${f.replace(".html", "")}"`;
@@ -372,5 +440,13 @@ for (const f of readdirSync(dist)) {
   for (const [, code] of html.matchAll(/data-check="([^"]+)"/g)) if (!known.has(code)) fail(`${f} names unknown check ${code}`);
   if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`${f} has inline script or style, which the CSP blocks`);
   writeFileSync(join(dist, f), html);
+}
+mkdirSync(join(dist, "checks"));
+const template = read(site, "src", "_rule.html").replace(/{{(head|top|foot)}}/g, (_, k) => parts[k]);
+for (const g of groups) for (const c of g.checks) {
+  const all = { ...values, ...rulePage(c, g) };
+  const html = template.replace(/{{(\w+)}}/g, (_, k) => all[k] ?? fail(`_rule.html uses unknown value ${k}`));
+  if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`the page of ${c.code} has inline script or style, which the CSP blocks`);
+  writeFileSync(join(dist, "checks", `${c.code}.html`), html);
 }
 console.log(`site: built version ${version} with ${total} checks, ${SINGLE.length + 1} samples and ${ROUNDS.length} rounds`);

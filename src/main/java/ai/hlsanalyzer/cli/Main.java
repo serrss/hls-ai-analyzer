@@ -25,6 +25,7 @@ import ai.hlsanalyzer.report.Sanitize;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.Baseline;
 import ai.hlsanalyzer.validate.CheckCatalog;
+import ai.hlsanalyzer.validate.Examples;
 import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
@@ -288,7 +289,7 @@ public final class Main implements Callable<Integer> {
       return EXIT_OK;
     }
     if (explain != null) {
-      return explain(explain, out, err);
+      return explain(explain, useColor(), out, err);
     }
     if (mcp) {
       return serve(err);
@@ -603,7 +604,7 @@ public final class Main implements Callable<Integer> {
     out.println(System.lineSeparator() + CheckCatalog.get().all().size() + " checks. --explain CODE describes one.");
   }
 
-  private static int explain(String code, PrintWriter out, PrintWriter err) {
+  private static int explain(String code, boolean color, PrintWriter out, PrintWriter err) {
     CheckCatalog.Check c = CheckCatalog.get().find(code.strip().toUpperCase(java.util.Locale.ROOT)).orElse(null);
     if (c == null) {
       err.println("hls-analyzer: no check is called '" + Sanitize.text(code) + "' (--list-checks shows them all)");
@@ -614,6 +615,14 @@ public final class Main implements Callable<Integer> {
     if (Fixer.CODES.contains(c.code())) {
       out.println("--fix DIR can correct this where only one correction makes sense.");
     }
+    Examples.of(c.code()).ifPresent(e -> {
+      out.println();
+      for (Examples.Line l : e.lines()) {
+        String line = "  " + l.mark() + " " + l.text();
+        out.println(!color || l.mark() == ' ' ? line : (l.mark() == '-' ? "\u001B[31m" : "\u001B[32m") + line + "\u001B[0m");
+      }
+      out.println();
+    });
     out.println(c.url());
     return EXIT_OK;
   }

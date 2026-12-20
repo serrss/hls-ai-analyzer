@@ -86,7 +86,7 @@ function show(focus) {
   $("mistakes").hidden = !r.mistakes.length;
   $("checks").replaceChildren(...r.mistakes.map((m) => {
     const li = el("li", undefined, m.severity.toLowerCase()), b = el("b"), a = el("a", m.code);
-    a.href = `/checks#${m.code}`; b.append(a);
+    a.href = `/checks/${m.code}`; b.append(a);
     li.append(b, el("span", m.before && m.after ? `${m.before} → ${m.after}` : m.after ? "Only after" : "Only before"), el("p", m.message));
     return li;
   }));

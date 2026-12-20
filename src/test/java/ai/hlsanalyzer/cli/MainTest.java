@@ -14,6 +14,7 @@ import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.TestServer;
 import ai.hlsanalyzer.validate.CheckCatalog;
+import ai.hlsanalyzer.validate.Examples;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
@@ -424,7 +425,7 @@ class MainTest {
       assertTrue(page.startsWith("<!DOCTYPE html>"), page);
       assertTrue(Files.readString(md).startsWith("# HLS analysis: FAIL"));
       for (String code : FLAWS) {
-        assertTrue(page.contains("checks#" + code + "\""), code + " missing from the page");
+        assertTrue(page.contains("checks/" + code + "\""), code + " missing from the page");
         assertTrue(Files.readString(md).contains("`" + code + "`"), code + " missing from the Markdown");
       }
     }
@@ -658,8 +659,47 @@ class MainTest {
       List<String> lines = r.out().lines().toList();
       assertEquals("TAB_CHARACTER  INFO  RFC 8216 §4.1", lines.get(0));
       assertTrue(lines.get(1).startsWith("A line contains a tab character"), r.out());
-      assertEquals("https://hls-ai-analyzer.com/checks#TAB_CHARACTER", lines.get(2));
+      assertEquals("https://hls-ai-analyzer.com/checks/TAB_CHARACTER", lines.get(2));
       assertEquals("", r.err());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"EXTINF_EXCEEDS_TARGET", "extinf_exceeds_target"})
+    void explainShowsTheExample(String code) {
+      Run r = run(env(), "--explain", code);
+      assertEquals(0, r.code(), r.err());
+      assertEquals(List.of("EXTINF_EXCEEDS_TARGET  ERROR  RFC 8216 §4.3.3.1",
+          "A segment is longer than EXT-X-TARGETDURATION. Each EXTINF, rounded to the nearest integer, must be at most the target"
+              + " duration.",
+          "--fix DIR can correct this where only one correction makes sense.",
+          "",
+          "    #EXTM3U",
+          "    #EXT-X-VERSION:3",
+          "  - #EXT-X-TARGETDURATION:6",
+          "  + #EXT-X-TARGETDURATION:8",
+          "    #EXTINF:6.006,",
+          "    1.ts",
+          "    #EXTINF:8.342,",
+          "    2.ts",
+          "    #EXT-X-ENDLIST",
+          "",
+          "https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET"), r.out().lines().toList());
+      assertEquals("", r.err());
+    }
+
+    @Test
+    void explainWithoutAnExample() {
+      assertEquals(List.of("SEGMENT_EMPTY  ERROR", "Segment is empty (0 bytes).",
+          "https://hls-ai-analyzer.com/checks/SEGMENT_EMPTY"), run(env(), "--explain", "SEGMENT_EMPTY").out().lines().toList());
+    }
+
+    @Test
+    void explainHasNoColorsOutsideATerminal() {
+      Examples.all().forEach((code, e) -> {
+        String out = run(env(), "--explain", code).out();
+        assertFalse(out.contains("\u001b"), out);
+        assertTrue(out.contains(e.toString().indent(2)), out);
+      });
     }
 
     @Test

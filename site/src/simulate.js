@@ -146,7 +146,7 @@ function findings() {
   const all = new Map(now.known.flatMap((k) => k.play.findings).map((f) => [f.message, f]));
   $("found").replaceChildren(...[...all.values()].map((f) => {
     const li = el("li", undefined, f.severity.toLowerCase()), b = el("b"), a = el("a", f.code);
-    a.href = `/checks#${f.code}`; b.append(a);
+    a.href = `/checks/${f.code}`; b.append(a);
     li.append(b, el("span", f.severity === "INFO" ? "Hint" : "Warning"), el("p", f.message));
     return li;
   }), ...(all.size ? [] : [el("li", "Nothing. On 3G, 4G and Wi-Fi it starts quickly and doesn't stop.", "none")]));
