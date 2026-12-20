@@ -13,6 +13,8 @@ cd site && npx wrangler dev --host localhost   # shows it on http://localhost:87
 cd site && npx wrangler deploy                 # puts it online (Cloudflare Workers)
 ```
 
+`worker.js` redirects http and www to one address and sends videos in parts, so that browsers can jump in them. `node --test site/tools/worker.test.mjs` tests it.
+
 The build stops when the page names a check that doesn't exist, when a sample comes from another version than the rest, or when inline scripts or styles would break the content security policy in `src/_headers`.
 
 After a change to the checks or the version, refresh the samples:
