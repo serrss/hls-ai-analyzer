@@ -29,6 +29,9 @@ const checks = groups.flatMap((g) => g.checks);
 const total = Number(read(repo, "docs", "CHECKS.md").match(/(\d+) checks in total/)?.[1]);
 if (checks.length !== total) fail(`docs/CHECKS.md says ${total} checks but lists ${checks.length}`);
 const known = new Set(checks.map((c) => c.code));
+const fixable = new Set(read(repo, "docs", "CHECKS.md").match(/^These codes can be corrected.*$/m)?.[0].match(/(?<=`)[A-Z0-9_]+(?=`)/g));
+for (const c of fixable) if (!known.has(c)) fail(`docs/CHECKS.md says that ${c} can be corrected, but doesn't list it`);
+if (!fixable.size) fail("docs/CHECKS.md doesn't say what can be corrected");
 
 const level = (s) => s.split(/\W+/)[0].toLowerCase(); // "ERROR / WARNING" is styled as its first
 const slug = (s) => s.toLowerCase().replace(/[^a-z]+/g, "-").replace(/^-|-$/g, "");
@@ -225,7 +228,7 @@ const about = (code) => { const c = checks.find((x) => x.code === code) ?? fail(
 const checkRows = groups.map((g) => `
       <section class="cg" id="${slug(g.name)}" data-group="${slug(g.name)}"><h2>${esc(g.name)} <sup>${g.checks.length}</sup></h2>
         <ul>${g.checks.map((c) => `
-          <li class="ck ${level(c.severity)}" id="${c.code}" data-sev="${esc(c.severity.toLowerCase())}">
+          <li class="ck ${level(c.severity)}" id="${c.code}" data-sev="${esc(c.severity.toLowerCase())}${fixable.has(c.code) ? " fix" : ""}">
             <a class="ck-code" href="#${c.code}">${c.code}</a><span class="sev">${esc(c.severity[0] + c.severity.slice(1).toLowerCase().replace(" / ", " or "))}</span>
             <p>${esc(c.text)}</p>${c.reference ? `<span class="f-ref">${esc(c.reference)}</span>` : ""}</li>`).join("")}
         </ul></section>`).join("");
@@ -233,7 +236,7 @@ const checkRows = groups.map((g) => `
 const count = (sev) => checks.filter((c) => c.severity.startsWith(sev)).length;
 
 const version = read(repo, "pom.xml").match(/<artifactId>hls-analyzer<\/artifactId>\s*<version>([^<]+)/)?.[1] ?? fail("no version in pom.xml");
-const versions = new Set([JSON.parse(read(site, "samples", "demo.json")), SESSION, SECURITY, stream, ...SINGLE, ...ROUNDS].map((s) => s.version));
+const versions = new Set([SESSION, SECURITY, stream, ...SINGLE, ...ROUNDS].map((s) => s.version));
 if (versions.size !== 1) fail(`samples come from different versions: ${[...versions]}`);
 
 // ---- the latest evaluation
@@ -256,6 +259,22 @@ if (demo.starts.length !== SCENES.length) fail(`the demo has ${demo.starts.lengt
 const scenes = SCENES.map(([title, text], i) => `
             <li><button type="button" data-at="${demo.starts[i]}" data-to="${demo.starts[i + 1] ?? demo.seconds}"><b>${title}</b><span>${text}</span><i></i></button></li>`).join("");
 
+// ---- the checker: the analyzer's checks as a JavaScript module, which web/ builds from the same classes
+const module = join(repo, "web", "target", "hls-checker.js");
+const checker = await import(pathToFileURL(module)).catch(() => fail("web/target/hls-checker.js is missing. Build it with: mvn -q install -DskipTests && mvn -q -f web package"));
+if (checker.version() !== version) fail(`web/target/hls-checker.js is version ${checker.version()}, not ${version}. Build it again`);
+
+// ---- a playlist that corrects itself, with the same code as on the page
+const { replaced, visible } = await import(pathToFileURL(join(site, "src", "playlists.js")));
+const broken = { url: "https://example.com/broken.m3u8", text: read(site, "samples", "fix", "broken.m3u8") };
+const [mended] = checker.fix([broken]);
+const left = (text) => { const { errors, warnings } = checker.check([{ ...broken, text }]).counts; return errors + warnings; };
+if (!mended || left(mended.text)) fail("samples/fix/broken.m3u8 should have nothing but mistakes that can be corrected");
+const mendedLines = mended.text.trimEnd().split("\n"), olds = replaced(mendedLines.length, mended.changes), fresh = new Set(mended.changes.map((c) => c.newLine));
+const row = (n, text, name) => `<li${name ? ` class="${name}"` : ""} data-n="${n}"><code>${esc(text).replace(/^(&#35;|#)EXT[A-Z0-9-]*/, "<b>$&</b>")}</code></li>`;
+const fixRows = mendedLines.map((l, i) => [...(olds.get(i + 1) ?? []).map((t) => row("", visible(t), "old")), row(i + 1, l, fresh.has(i + 1) ? "new" : "")].join("")).join("");
+const fixSummary = `${left(broken.text)} mistakes, none left`;
+
 // ---- the player: exactly the files of the npm package hls.js, checked again on each build
 const HLSJS = "1.7.5";
 const VENDOR = {
@@ -276,14 +295,9 @@ const values = {
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
   sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
-  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows,
+  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary,
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
-
-// ---- the checker: the analyzer's checks as a JavaScript module, which web/ builds from the same classes
-const module = join(repo, "web", "target", "hls-checker.js");
-const checker = await import(pathToFileURL(module)).catch(() => fail("web/target/hls-checker.js is missing. Build it with: mvn -q install -DskipTests && mvn -q -f web package"));
-if (checker.version() !== version) fail(`web/target/hls-checker.js is version ${checker.version()}, not ${version}. Build it again`);
 
 // ---- write dist
 const dist = join(site, "dist");
@@ -292,6 +306,7 @@ mkdirSync(dist, { recursive: true });
 cpSync(join(site, "src"), dist, { recursive: true });
 cpSync(module, join(dist, "hls-checker.js"));
 for (const f of readdirSync(join(site, "samples", "stream")).filter((f) => f.endsWith(".m3u8"))) cpSync(join(site, "samples", "stream", f), join(dist, "example", f));
+cpSync(join(site, "samples", "fix", "broken.m3u8"), join(dist, "example", "broken.m3u8"));
 const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_top.html"), foot: read(site, "src", "_foot.html") };
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }

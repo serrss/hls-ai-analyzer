@@ -10,6 +10,7 @@ import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.Reports;
 import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.Severity;
 import java.util.List;
 import java.util.Map;
@@ -49,11 +50,26 @@ class RedactedReportTest {
     assertEquals(plain, plain.redacted());
   }
 
+  /** New lines have no content before, and removed ones none after. */
+  @Test
+  void onlyTheCredentialsChangeInCorrections() {
+    assertEquals(corrected(CLEAN), corrected(URL).redacted());
+    assertEquals(corrected("https://example.com/a.m3u8?x=1"), corrected("https://example.com/a.m3u8?x=1").redacted());
+  }
+
+  private static AnalysisReport corrected(String url) {
+    return report(url).withFixes(List.of(new AnalysisReport.Corrected(url, "out/a.m3u8", List.of(
+        new Fixer.Change(List.of("INVALID_URI"), 4, 5, "my " + url, "my%20" + url),
+        new Fixer.Change(List.of("VOD_WITHOUT_ENDLIST"), null, 9, null, "#EXT-X-MAP:URI=\"" + url + "\""),
+        new Fixer.Change(List.of("DEPRECATED_TAG"), 7, null, "# " + url, null)))), "note about " + url);
+  }
+
   @Test
   void missingPartsStayMissing() {
     AnalysisReport r = Reports.report().redacted();
     assertNull(r.watch());
     assertNull(r.ai());
+    assertNull(r.fixes());
     assertNull(r.playlists().get(0).segments());
     assertNull(r.playlists().get(0).label());
     assertNull(r.playlists().get(0).error());

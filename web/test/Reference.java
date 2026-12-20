@@ -2,6 +2,7 @@ import ai.hlsanalyzer.analysis.AnalysisOptions.Profile;
 import ai.hlsanalyzer.analysis.TextAnalysis;
 import ai.hlsanalyzer.analysis.TextAnalysis.Document;
 import ai.hlsanalyzer.playlist.Uris;
+import ai.hlsanalyzer.validate.Fixer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -12,10 +13,11 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
- * For parity.test.mjs: runs the checks in Java. Reads one {@code {playlists, profile, now}} per line and writes one report per
- * line. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
+ * For parity.test.mjs: runs the checks in Java. Reads one {@code {playlists, profile, now}} per line and writes one
+ * {@code {report, fixes}} per line. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
  */
 public class Reference {
 
@@ -31,8 +33,16 @@ public class Reference {
           docs.add(new Document(Uris.parse(url), Uris.parse(p.path("finalUrl").asText(url)),
               p.has("text") ? p.get("text").asText() : null, p.path("problem").asText("nothing")));
         }
-        out.println(json.writeValueAsString(TextAnalysis.check(docs.get(0), docs.subList(1, docs.size()),
-            Profile.valueOf(c.get("profile").asText().toUpperCase()), Instant.ofEpochMilli(c.get("now").asLong()), args[2])));
+        List<Map<String, Object>> fixes = new ArrayList<>();
+        for (Document d : docs) {
+          Fixer.Result fixed = Fixer.fix(d.text(), d.uri());
+          if (!fixed.changes().isEmpty()) {
+            fixes.add(Map.of("url", d.requested().toString(), "text", fixed.text(), "changes", fixed.changes()));
+          }
+        }
+        out.println(json.writeValueAsString(Map.of("fixes", fixes, "report", TextAnalysis.check(docs.get(0),
+            docs.subList(1, docs.size()), Profile.valueOf(c.get("profile").asText().toUpperCase()),
+            Instant.ofEpochMilli(c.get("now").asLong()), args[2]))));
       }
     }
   }

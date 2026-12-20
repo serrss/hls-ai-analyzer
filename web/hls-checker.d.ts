@@ -44,4 +44,18 @@ export function links(playlist: Playlist): Link[];
 /** Checks a playlist and, if it is a master playlist, the given playlists that it lists. */
 export function check(playlists: Playlist[], options?: { profile?: "none" | "apple"; now?: number }): Report;
 
+export type Change = {
+  /** The findings that it corrects. */
+  codes: string[];
+  /** The line in the given playlist. Missing when the line is new. */
+  line?: number;
+  /** The line in the corrected playlist. Missing when the line was removed. */
+  newLine?: number;
+  before?: string;
+  after?: string;
+};
+
+/** Corrects mistakes that have only one sensible correction. Returns the playlists that changed. */
+export function fix(playlists: Playlist[]): { url: string; text: string; changes: Change[] }[];
+
 export function version(): string;

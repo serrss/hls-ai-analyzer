@@ -4,6 +4,7 @@ import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.Severity;
 import java.util.ArrayList;
 import java.util.List;
@@ -57,6 +58,9 @@ public final class TextRenderer implements ReportRenderer {
       }
     }
     out.append(nl).append(resultLine(r)).append(nl);
+    if (r.fixes() != null) {
+      r.fixes().forEach(f -> corrected(f, out));
+    }
 
     AiSummary ai = r.ai();
     if (ai != null) {
@@ -81,6 +85,39 @@ public final class TextRenderer implements ReportRenderer {
       }
     }
     return out.toString();
+  }
+
+  /** In JSON, every change is listed. */
+  private static final int MAX_CHANGES = 8;
+
+  private void corrected(AnalysisReport.Corrected f, StringBuilder out) {
+    String nl = System.lineSeparator();
+    out.append(nl).append(c(BOLD, "Corrected")).append("  ").append(c(CYAN, Sanitize.text(f.file()))).append(nl);
+    for (Fixer.Change x : f.changes().subList(0, Math.min(MAX_CHANGES, f.changes().size()))) {
+      out.append("  ").append(x.line() != null ? "line " + x.line() : "new line " + x.newLine()).append("  ")
+          .append(c(DIM, String.join(", ", x.codes()))).append(nl);
+      boolean moved = x.before() != null && x.before().equals(x.after());
+      if (moved) {
+        out.append("    ").append(Sanitize.text(x.after())).append("  ").append(c(DIM, "(moved to line " + x.newLine() + ")"))
+            .append(nl);
+        continue;
+      }
+      if (x.before() != null) {
+        out.append(c(RED, "    - " + visible(x.before()))).append(nl);
+      }
+      if (x.after() != null) {
+        out.append(c(GREEN, "    + " + Sanitize.text(x.after()))).append(nl);
+      }
+    }
+    if (f.changes().size() > MAX_CHANGES) {
+      out.append("  and ").append(f.changes().size() - MAX_CHANGES).append(" more lines").append(nl);
+    }
+  }
+
+  /** A line where it shows what was wrong with it, even if that was only a space. */
+  private static String visible(String line) {
+    String text = Sanitize.text(line.startsWith("\uFEFF") ? "[BOM]" + line.substring(1) : line);
+    return text.isEmpty() ? "(empty line)" : text.equals(text.strip()) ? text : '"' + text + '"';
   }
 
   static String overview(AnalysisReport r) {

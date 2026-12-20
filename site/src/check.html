@@ -27,6 +27,7 @@
   </form>
   <div class="p-samples"><span>No stream at hand?</span>
     <button type="button" data-url="/example/master.m3u8">One with mistakes</button>
+    <button type="button" data-url="/example/broken.m3u8">One to correct</button>
     <button type="button" data-url="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8">Big Buck Bunny</button>
     <button type="button" data-url="https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8">Apple's example</button>
     <label class="c-apple"><input type="checkbox" id="apple"> Also check Apple's rules for iPhone and Apple TV</label>
@@ -44,8 +45,9 @@
   <section id="result" aria-labelledby="verdict" hidden>
     <div class="c-head">
       <div><h2 id="verdict" tabindex="-1"></h2><p id="scope"></p></div>
-      <p><button class="btn" type="button" id="link">Copy link</button><button class="btn" type="button" id="json">Save as JSON</button></p>
+      <p><button class="btn primary" type="button" id="fix" hidden></button><button class="btn" type="button" id="link">Copy link</button><button class="btn" type="button" id="json">Save as JSON</button></p>
     </div>
+    <div class="c-fixed" id="fixed" hidden><p id="fixed-say" role="status"></p><button class="btn" type="button" id="save">Save</button><button class="btn" type="button" id="undo">Undo</button></div>
     <div class="window sample">
       <div class="file">
         <p class="bar"><label class="c-which"><span class="sr">Playlist</span><select id="which"></select></label><button type="button" class="c-edit" id="edit" aria-pressed="false">Edit</button></p>

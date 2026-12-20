@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 (2026-12-20)
+
+### Added
+- **Corrections**: `--fix DIR` writes corrected copies of playlists to a folder, where a mistake has only one sensible correction: missing or superfluous quotes, a version or target duration that is too low, spaces in URIs, tags in the wrong place or twice, a missing `EXT-X-ENDLIST` and more, [34 checks in all](docs/CHECKS.md#what---fix-corrects). The originals stay as they are. Each correction is checked, and one that would bring a new problem is dropped. The report lists every changed line, in JSON as `fixes`.
+- **Fix in the browser**: [hls-ai-analyzer.com/check](https://hls-ai-analyzer.com/check) has a button for it, which shows the old and the new lines and saves the result. The JavaScript module has it as `fix()`.
+- `--explain CODE` says whether `--fix` can correct the mistake.
+
 ## 0.10.0 (2026-12-20)
 
 ### Added

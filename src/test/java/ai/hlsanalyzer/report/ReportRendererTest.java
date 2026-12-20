@@ -12,10 +12,12 @@ import ai.hlsanalyzer.probe.ProbeResult;
 import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.testutil.Reports;
 import ai.hlsanalyzer.validate.Finding;
+import ai.hlsanalyzer.validate.Fixer.Change;
 import ai.hlsanalyzer.validate.Severity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -271,6 +273,68 @@ class ReportRendererTest {
       assertFalse(out.contains(ESC));
       JsonNode j = mapper.readTree(out);
       assertTrue(j.path("findings").get(0).path("message").asText().contains(INJECTED), "the data itself is intact");
+    }
+  }
+
+  /** What {@code --fix} wrote. */
+  @Nested
+  class Corrections {
+
+    private String render(boolean color, String file, List<Change> changes) {
+      return new TextRenderer(color).render(sample(null, List.of())
+          .withFixes(List.of(new AnalysisReport.Corrected(Reports.URL, file, changes)), "a note"));
+    }
+
+    @Test
+    void eachKindOfChange() {
+      String out = render(false, "out/master.m3u8", List.of(
+          new Change(List.of("MISSING_EXTM3U"), null, 1, null, "#EXTM3U"),
+          new Change(List.of("MISSING_EXTM3U"), 1, null, "", null),
+          new Change(List.of("MEDIA_SEQUENCE_AFTER_SEGMENT"), 9, 2, "#EXT-X-MEDIA-SEQUENCE:5", "#EXT-X-MEDIA-SEQUENCE:5"),
+          new Change(List.of("WHITESPACE", "INVALID_URI"), 5, 6, " a b.ts", "a%20b.ts")));
+      assertTrue(out.contains(String.join(NL, "Corrected  out/master.m3u8",
+          "  new line 1  MISSING_EXTM3U", "    + #EXTM3U",
+          "  line 1  MISSING_EXTM3U", "    - (empty line)",
+          "  line 9  MEDIA_SEQUENCE_AFTER_SEGMENT", "    #EXT-X-MEDIA-SEQUENCE:5  (moved to line 2)",
+          "  line 5  WHITESPACE, INVALID_URI", "    - \" a b.ts\"", "    + a%20b.ts", "")), out);
+      assertFalse(out.contains("more lines"), out);
+      assertTrue(out.contains("note: a note"), out);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"8, 8, 0", "9, 8, 1", "500, 8, 492"})
+    void onlyTheFirstOfManyLines(int changes, int shown, int more) {
+      String out = render(false, "a.m3u8", IntStream.rangeClosed(1, changes)
+          .mapToObj(i -> new Change(List.of("WHITESPACE"), i, i, " line", "line")).toList());
+      assertEquals(shown, out.lines().filter(l -> l.endsWith("  WHITESPACE")).count(), out);
+      assertEquals(more > 0, out.contains("  and " + more + " more line"), out);
+    }
+
+    @Test
+    void controlCharactersAreShownNotSent() {
+      String out = render(false, "out/" + INJECTED + ".m3u8", List.of(
+          new Change(List.of("INVALID_URI"), 4, 4, "a " + INJECTED, "a%20" + INJECTED),
+          new Change(List.of("MEDIA_SEQUENCE_AFTER_SEGMENT"), 9, 2, "#X:" + INJECTED, "#X:" + INJECTED)));
+      assertFalse(out.contains(ESC), out);
+      for (String shown : List.of("out/", "- a ", "+ a%20", "#X:")) {
+        assertTrue(out.contains(shown + INJECTED_SHOWN), out);
+      }
+    }
+
+    @Test
+    void colourForWhatWasRemovedAndAdded() {
+      String out = render(true, "a.m3u8", List.of(new Change(List.of("INVALID_URI"), 4, 4, "a b", "a%20b")));
+      assertTrue(out.contains(ESC + "[31m    - a b" + ESC + "[0m"), out);
+      assertTrue(out.contains(ESC + "[32m    + a%20b" + ESC + "[0m"), out);
+    }
+
+    @Test
+    void jsonHasTheFieldOnlyWhenItWasAskedFor() throws Exception {
+      JsonNode without = new ObjectMapper().readTree(new JsonRenderer().render(sample(null, List.of())));
+      assertTrue(without.path("fixes").isMissingNode(), without.toString());
+      JsonNode nothing = new ObjectMapper().readTree(new JsonRenderer().render(sample(null, List.of()).withFixes(List.of(), "n")));
+      assertEquals("[]", nothing.path("fixes").toString());
+      assertEquals("[\"n\"]", nothing.path("notes").toString());
     }
   }
 

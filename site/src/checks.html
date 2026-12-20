@@ -14,7 +14,7 @@
 <main id="main" class="wrap">
   <div class="ck-head">
     <h1>All {{total}} checks</h1>
-    <p class="lede">Each code is stable, so you can search for it, ignore it with <code>--ignore</code> or link to it here. On the command line, <code>--explain CODE</code> prints the same text.</p>
+    <p class="lede">Each code is stable, so you can search for it, ignore it with <code>--ignore</code> or link to it here. On the command line, <code>--explain CODE</code> prints the same text. {{fixable}} of them are fixable: <code>--fix</code> can correct the mistake when only one correction makes sense.</p>
   </div>
   <div class="tools">
     <div class="seg" id="sev" role="group" aria-label="Severity">
@@ -22,6 +22,7 @@
       <button type="button" data-s="error" aria-pressed="false">Errors</button>
       <button type="button" data-s="warning" aria-pressed="false">Warnings</button>
       <button type="button" data-s="info" aria-pressed="false">Info</button>
+      <button type="button" data-s="fix" aria-pressed="false">Fixable</button>
     </div>
     <label class="search"><span class="sr">Search the checks</span><input type="search" id="q" placeholder="Search a code or a tag" autocomplete="off"><kbd>/</kbd></label>
   </div>

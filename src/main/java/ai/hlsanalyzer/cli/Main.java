@@ -20,11 +20,13 @@ import ai.hlsanalyzer.mcp.McpServer;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffprobe;
 import ai.hlsanalyzer.probe.SegmentChecker;
+import ai.hlsanalyzer.report.CorrectedPlaylists;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.Baseline;
 import ai.hlsanalyzer.validate.CheckCatalog;
+import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.LiveWatcher;
@@ -119,6 +121,11 @@ public final class Main implements Callable<Integer> {
       description = "Leave findings with this code out of the report, the AI review and the exit code. Repeatable, "
           + "comma-separated, and SEC_* ignores every code that starts with SEC_.")
   List<String> ignore = new ArrayList<>();
+
+  @Option(names = "--fix", paramLabel = "DIR",
+      description = "Write corrected copies of the playlists to DIR, where a mistake has only one sensible correction. The "
+          + "originals stay as they are, and so do the findings in the report.")
+  Path fix;
 
   @Option(names = "--baseline", paramLabel = "FILE",
       description = "Report only what's new since this earlier JSON report (--json FILE).")
@@ -370,6 +377,18 @@ public final class Main implements Callable<Integer> {
     if (watchFor != null) {
       report = new LiveWatcher(fetcher, progress).watch(report, watchFor);
     }
+    if (fix != null) {
+      try {
+        List<AnalysisReport.Corrected> fixes = new CorrectedPlaylists(workingDir, fix).write(analyzer.playlists());
+        int changes = fixes.stream().mapToInt(f -> f.changes().size()).sum();
+        report = report.withFixes(fixes, fixes.isEmpty() ? "--fix: no file was written, because no mistake here has only one sensible correction."
+            : "--fix: " + changes + " line(s) corrected in " + fixes.size() + " playlist(s), written to " + fix + ". The findings "
+                + "are those of the originals.");
+      } catch (IOException e) {
+        err.println("hls-analyzer: --fix: " + Sanitize.text(clean(firstLine(e))));
+        return EXIT_USAGE;
+      }
+    }
 
     if (!ownHeaders.isEmpty()) {
       report = report.withExtra(List.of(), List.of("Sent with every request to " + ownHeaders.host() + " and no other "
@@ -492,6 +511,9 @@ public final class Main implements Callable<Integer> {
     }
     out.println(c.code() + "  " + c.severity() + (c.reference() == null ? "" : "  " + c.reference()));
     out.println(c.description());
+    if (Fixer.CODES.contains(c.code())) {
+      out.println("--fix DIR can correct this where only one correction makes sense.");
+    }
     out.println(c.url());
     return EXIT_OK;
   }
