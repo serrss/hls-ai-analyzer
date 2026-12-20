@@ -92,6 +92,33 @@ public final class HttpFetcher implements Fetcher {
     if (!scheme.equals("http") && !scheme.equals("https")) {
       throw new FetchException(uri, "unsupported URI scheme '" + scheme + "'", null, null);
     }
+    return request(uri, range, false, (current, resp) -> {
+      boolean[] truncated = new boolean[1];
+      byte[] body = readBody(resp.body(), maxBytes, truncated);
+      String contentType = resp.headers().firstValue("Content-Type").orElse(null);
+      return new Response(uri, current, resp.statusCode(), body, contentType, elapsedMs(start), truncated[0], headers(resp),
+          certificateExpires(resp));
+    });
+  }
+
+  @Override
+  public Boolean compresses(URI uri) throws FetchException {
+    if (uri.getScheme() == null || !uri.getScheme().toLowerCase(Locale.ROOT).matches("https?")) {
+      return null;
+    }
+    return request(uri, null, true, (current, resp) -> {
+      resp.body().close();
+      return resp.statusCode() != 200 ? null
+          : resp.headers().allValues("Content-Encoding").stream().anyMatch(e -> e.toLowerCase(Locale.ROOT).contains("gzip"));
+    });
+  }
+
+  private interface Reader<T> {
+    T read(URI finalUri, HttpResponse<InputStream> response) throws IOException;
+  }
+
+  /** Sends a GET request, follows redirects, and gives the final response to {@code reader}. */
+  private <T> T request(URI uri, String range, boolean gzip, Reader<T> reader) throws FetchException {
     try {
       URI current = uri;
       for (int hop = 0; ; hop++) {
@@ -105,6 +132,9 @@ public final class HttpFetcher implements Fetcher {
         }
         if (range != null) {
           req.header("Range", range);
+        }
+        if (gzip) {
+          req.header("Accept-Encoding", "gzip");
         }
         HttpResponse<InputStream> resp = client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
         int status = resp.statusCode();
@@ -125,11 +155,7 @@ public final class HttpFetcher implements Fetcher {
           current = next;
           continue;
         }
-        boolean[] truncated = new boolean[1];
-        byte[] body = readBody(resp.body(), maxBytes, truncated);
-        String contentType = resp.headers().firstValue("Content-Type").orElse(null);
-        return new Response(uri, current, status, body, contentType, elapsedMs(start), truncated[0], headers(resp),
-            certificateExpires(resp));
+        return reader.read(current, resp);
       }
     } catch (IllegalArgumentException e) {
       throw new FetchException(uri, "invalid URI: " + e.getMessage(), null, e);

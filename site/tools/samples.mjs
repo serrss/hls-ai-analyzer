@@ -13,6 +13,7 @@ for (const folder of ["hero", "game"]) {
   const dir = join(site, "samples", folder);
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".m3u8")).sort()) {
     const args = ["-jar", jar, "--no-ai", "-q", "--segments", "0", "--variants", "none", "-f", "json", file];
+    if (file === "apple.m3u8") args.splice(-1, 0, "--profile", "apple");
     let json;
     try {
       json = execFileSync("java", args, { cwd: dir, encoding: "utf8" });

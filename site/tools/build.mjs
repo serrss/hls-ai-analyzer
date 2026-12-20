@@ -43,7 +43,7 @@ const sample = (folder, name) => {
 const tagName = (l) => esc(l).replace(/^(#EXT[A-Z0-9-]*)/, "<b>$1</b>");
 
 const HERO = [
-  ["vod", "VOD"], ["master", "Master"], ["low-latency", "Low latency"], ["security", "Security"], ["clean", "Clean"],
+  ["vod", "VOD"], ["master", "Master"], ["low-latency", "Low latency"], ["security", "Security"], ["apple", "Apple"], ["clean", "Clean"],
 ].map(([name, label]) => ({ label, ...sample("hero", name) }));
 
 const heroTabs = HERO.map((s, i) =>
@@ -121,6 +121,7 @@ const values = {
   evalDate: new Date(`${run.date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" }),
   version, total, errors: count("ERROR"), warnings: count("WARNING"), infos: count("INFO"),
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
+  apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
   sampleVersion: [...versions][0], heroTabs, heroPanels, rounds, roundCount: ROUNDS.length, groupTiles, checkRows,
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };

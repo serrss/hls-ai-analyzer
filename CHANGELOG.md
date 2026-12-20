@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.9.0 (2026-12-19)
+
+### Added
+- **Apple devices**: `--profile apple` checks a stream against Apple's HLS authoring specification, on top of the RFC. 53 new checks, `APPLE_*`: codecs and levels, HDR, captions and audio descriptions, I-frame playlists, live windows, FairPlay and HDCP, low latency, and how the server delivers playlists and segments. Each finding has the number of the rule. MCP clients have it as `profile`.
+- The real average and peak bitrate of a VOD stream, when its segments are byte ranges: `APPLE_BANDWIDTH_INACCURATE` compares them with what the master playlist declares, without downloading the segments.
+- **Subtitles**: the cues of WebVTT segments are read and compared with the video. `SUBTITLES_OUT_OF_SYNC` finds subtitles that appear at the wrong time, `WEBVTT_CUE_INVALID` times that players can't read (such as those copied from an .srt file), `WEBVTT_TIMESTAMP_MAP_INVALID` an unusable `X-TIMESTAMP-MAP`, and `WEBVTT_NOT_UTF8` a wrong encoding.
+- `RENDITION_DURATION_MISMATCH`: audio or subtitles that are longer or shorter than the video.
+- The JSON report has more about each probed segment: whether it starts with a key frame, the longest time between key frames (`keyFrames`), its `contentType` where a redirect led (`redirectedTo`), and the `cues` of subtitles.
+
+### Fixed
+- A WebVTT segment without its own header was reported as `WEBVTT_INVALID` although `EXT-X-MAP` named the header.
+
 ## 0.8.0 (2026-12-19)
 
 ### Added

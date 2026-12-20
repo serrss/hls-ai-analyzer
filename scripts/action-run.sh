@@ -5,6 +5,7 @@
 #   INPUT_URL        playlist URL or path (required)
 #   INPUT_FAIL_ON    error | warning | info
 #   INPUT_SEGMENTS   segments to probe per media playlist
+#   INPUT_PROFILE    none | apple
 #   INPUT_ARGS       extra command-line arguments (word-split on purpose)
 #   INPUT_REDACT     "false" to keep tokens in URLs readable in the reports
 #   HLS_HEADERS      optional request headers, one per line; the analyzer reads them itself
@@ -48,6 +49,7 @@ fi
 # where the reports go. ${arr[@]+"${arr[@]}"} keeps empty arrays from tripping `set -u` on older bash.
 java -jar "${ANALYZER_JAR:?}" ${ai_flag[@]+"${ai_flag[@]}"} ${redact_flag[@]+"${redact_flag[@]}"} -q \
   --segments "${INPUT_SEGMENTS:-1}" \
+  --profile "${INPUT_PROFILE:-none}" \
   --fail-on "${INPUT_FAIL_ON:-error}" \
   ${extra[@]+"${extra[@]}"} \
   -f markdown -o "$report_md" --json "$report_json" --sarif "$report_sarif" "$INPUT_URL"

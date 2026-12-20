@@ -14,6 +14,9 @@ inputs:
   segments:
     description: Segments to download and probe per media playlist (0 disables).
     default: '1'
+  profile:
+    description: apple also checks Apple's HLS authoring specification, for iPhone, iPad, Apple TV and Mac.
+    default: none
   args:
     description: >-
       Extra command-line arguments, on one line or several, e.g. "--variants first --sample spread". They win over
@@ -92,6 +95,7 @@ runs:
         INPUT_URL: ${{ inputs.url }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
         INPUT_SEGMENTS: ${{ inputs.segments }}
+        INPUT_PROFILE: ${{ inputs.profile }}
         INPUT_ARGS: ${{ inputs.args }}
         INPUT_SUMMARY: ${{ inputs.summary }}
         INPUT_REDACT: ${{ inputs.redact }}

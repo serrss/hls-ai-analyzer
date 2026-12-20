@@ -77,7 +77,7 @@ public final class Ffprobe {
       // for raw audio and, in MPEG-TS, also spans data streams such as timed ID3.
       Process p = new ProcessBuilder(executable, "-v", "error", "-show_format", "-show_streams",
           "-read_intervals", "%+#" + MAX_PACKETS,
-          "-show_entries", "packet=stream_index,pts_time,dts_time,duration_time",
+          "-show_entries", "packet=stream_index,pts_time,dts_time,duration_time,flags",
           "-print_format", "json", file.toAbsolutePath().toString())
           .redirectOutput(out.toFile())
           .redirectError(err.toFile())
@@ -176,7 +176,8 @@ public final class Ffprobe {
       Double mediaDuration = truncated ? null : spans.values().stream().map(Span::length).filter(l -> l > 0)
           .max(Double::compare).orElse(null);
       return new ProbeResult(text(format, "format_name"), decimal(format, "duration"),
-          decimal(format, "start_time"), List.copyOf(streams), mediaDuration, avOffset(spans.values()));
+          decimal(format, "start_time"), List.copyOf(streams), mediaDuration, avOffset(spans.values()),
+          keyFrames(spans.values(), truncated));
     } catch (IOException e) {
       throw new ProbeException("unreadable ffprobe output: " + e.getMessage(), e);
     }
@@ -193,12 +194,15 @@ public final class Ffprobe {
     double end;
     double previous;
     double unwrap;
+    boolean keyAtStart;
+    double lastKey = Double.NaN;
+    double keyGap;
 
     Span(String type) {
       this.type = type;
     }
 
-    void add(double time, double duration) {
+    void add(double time, double duration, boolean key) {
       double t = time + unwrap;
       if (count > 0 && t < previous - TS_WRAP / 2) {
         unwrap += TS_WRAP; // timestamps wrapped inside the segment
@@ -209,6 +213,11 @@ public final class Ffprobe {
       first = count == 0 ? t : Math.min(first, t);
       end = count == 0 ? t + duration : Math.max(end, t + duration);
       previous = t;
+      if (key) {
+        keyGap = Double.isNaN(lastKey) ? t - first : Math.max(keyGap, t - lastKey);
+        lastKey = t;
+        keyAtStart |= count == 0;
+      }
       count++;
     }
 
@@ -234,9 +243,21 @@ public final class Ffprobe {
         continue;
       }
       Double d = decimal(pk, "duration_time");
-      spans.computeIfAbsent(index, i -> new Span(type)).add(t, d == null || d < 0 ? 0 : d);
+      spans.computeIfAbsent(index, i -> new Span(type)).add(t, d == null || d < 0 ? 0 : d,
+          text(pk, "flags") != null && text(pk, "flags").startsWith("K"));
     }
     return spans;
+  }
+
+  /** Where the first video stream has its key frames, or null without one. */
+  private static ProbeResult.KeyFrames keyFrames(Collection<Span> spans, boolean truncated) {
+    Span video = spans.stream().filter(s -> s.type.equals("video")).findFirst().orElse(null);
+    if (video == null) {
+      return null;
+    }
+    boolean none = Double.isNaN(video.lastKey);
+    Double gap = truncated || none ? null : Math.max(video.keyGap, video.end - video.lastKey);
+    return new ProbeResult.KeyFrames(video.keyAtStart, gap);
   }
 
   /** Seconds from the earliest video packet to the earliest audio packet, or null without both. */

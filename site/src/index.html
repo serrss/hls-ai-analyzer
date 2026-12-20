@@ -43,7 +43,7 @@
     <div class="rig">
       <div class="seg tabs" role="tablist" aria-label="Sample playlists">{{heroTabs}}</div>
       {{heroPanels}}
-      <p class="rig-cap">Real output of version {{sampleVersion}} for five sample playlists</p>
+      <p class="rig-cap">Real output of version {{sampleVersion}} for six sample playlists</p>
     </div>
   </div>
 </section>
@@ -100,6 +100,10 @@
       <p class="codes"><a data-check="INTERSTITIAL_LIST_INVALID" href="/checks#INTERSTITIAL_LIST_INVALID">INTERSTITIAL_LIST_INVALID</a><a data-check="SCTE35_DURATION_MISMATCH" href="/checks#SCTE35_DURATION_MISMATCH">SCTE35_DURATION_MISMATCH</a><a data-check="VARIANT_DATERANGES_DIFFER" href="/checks#VARIANT_DATERANGES_DIFFER">VARIANT_DATERANGES_DIFFER</a></p></article>
     <article class="tile w6 rv"><p class="t-kick"><b>Between the CDNs</b></p><h3>A backup that was never tried</h3><p>The steering server names a pathway that doesn't exist, the second CDN doesn't answer, or a cache hands out a live playlist from a minute ago.</p>
       <p class="codes"><a data-check="STEERING_PRIORITY_UNKNOWN" href="/checks#STEERING_PRIORITY_UNKNOWN">STEERING_PRIORITY_UNKNOWN</a><a data-check="STEERING_CLONE_UNREACHABLE" href="/checks#STEERING_CLONE_UNREACHABLE">STEERING_CLONE_UNREACHABLE</a><a data-check="LIVE_PLAYLIST_CACHED" href="/checks#LIVE_PLAYLIST_CACHED">LIVE_PLAYLIST_CACHED</a></p></article>
+    <article class="tile w7 rv"><p class="t-kick"><b>On an iPhone</b></p><h3>It follows the standard. Apple wants more.</h3><p>Apple has its own specification for streams on iPhone, iPad, Apple TV and Mac. With <code>--profile apple</code>, {{apple}} more checks cover it: codecs and levels the devices can play, captions, pictures while seeking, FairPlay, and the bitrate the stream really has. Each finding names the rule.</p>
+      <p class="codes"><a data-check="APPLE_IFRAMES_MISSING" href="/checks#APPLE_IFRAMES_MISSING">APPLE_IFRAMES_MISSING</a><a data-check="APPLE_KEY_FRAMES_RARE" href="/checks#APPLE_KEY_FRAMES_RARE">APPLE_KEY_FRAMES_RARE</a><a data-check="APPLE_BANDWIDTH_INACCURATE" href="/checks#APPLE_BANDWIDTH_INACCURATE">APPLE_BANDWIDTH_INACCURATE</a></p></article>
+    <article class="tile w5 rv"><p class="t-kick"><b>In the subtitles</b></p><h3>Right words, wrong moment</h3><p>The cues are compared with the video they belong to. So you hear about subtitles that are ten seconds off, or that no player can read.</p>
+      <p class="codes"><a data-check="SUBTITLES_OUT_OF_SYNC" href="/checks#SUBTITLES_OUT_OF_SYNC">SUBTITLES_OUT_OF_SYNC</a><a data-check="WEBVTT_CUE_INVALID" href="/checks#WEBVTT_CUE_INVALID">WEBVTT_CUE_INVALID</a></p></article>
   </div>
   <p class="more rv"><a class="btn" href="/checks">Browse all {{total}} checks</a></p>
 </section>

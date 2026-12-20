@@ -1,6 +1,6 @@
 {
   "date": "2026-12-19",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "arguments": "--no-ai -q --redact --segments 3 --sample spread",
   "streams": 41,
   "analyzed": 36,
@@ -15,7 +15,7 @@
   "findings": {
     "ERROR": 7,
     "WARNING": 76,
-    "INFO": 52
+    "INFO": 59
   },
   "medianSeconds": 2.7,
   "codes": {
@@ -113,6 +113,11 @@
       "severity": "INFO",
       "streams": 1,
       "findings": 1
+    },
+    "SEC_TOKEN_LONG_LIVED": {
+      "severity": "INFO",
+      "streams": 1,
+      "findings": 7
     },
     "UNKNOWN_TAG": {
       "severity": "INFO",

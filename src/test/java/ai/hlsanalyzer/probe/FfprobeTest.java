@@ -420,7 +420,7 @@ class FfprobeTest {
       List<String> passed = Files.readAllLines(args);
       int entries = passed.indexOf("-show_entries");
       assertTrue(entries >= 0, passed.toString());
-      assertEquals("packet=stream_index,pts_time,dts_time,duration_time", passed.get(entries + 1), passed.toString());
+      assertEquals("packet=stream_index,pts_time,dts_time,duration_time,flags", passed.get(entries + 1), passed.toString());
       assertTrue(passed.containsAll(List.of("-show_format", "-show_streams")), "format and streams are still read: "
           + passed);
       assertEquals(file.toAbsolutePath().toString(), passed.get(passed.size() - 1));

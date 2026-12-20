@@ -96,7 +96,8 @@ public final class SegmentChecker {
     Context ctx = new Context(media, variant, findings,
         masterIndependent || media.has("EXT-X-INDEPENDENT-SEGMENTS"));
     for (MediaSegment s : pick(media.segments().stream().filter(s -> available(s, media)).toList(), count, sample)) {
-      reports.add(checkOne(s, ctx));
+      ctx.response = null;
+      reports.add(checkOne(s, ctx).servedBy(ctx.response));
     }
     return new Result(reports, findings);
   }
@@ -124,6 +125,8 @@ public final class SegmentChecker {
     final Map<String, byte[]> keyCache = new HashMap<>();
     final Set<String> once = new HashSet<>();
     final boolean independent;
+    /** What the server answered for the current segment. */
+    Response response;
 
     Context(Playlist media, Variant variant, List<Finding> findings, boolean independent) {
       this.media = media;
@@ -173,6 +176,7 @@ public final class SegmentChecker {
     Response resp;
     try {
       resp = fetcher.get(s.resolvedUri(), range, MAX_SEGMENT_BYTES);
+      ctx.response = resp;
     } catch (FetchException e) {
       findings.add(finding(Severity.ERROR, "SEGMENT_UNREACHABLE", "Could not download segment: " + e.getMessage()
           + ".", uri, null, null));
@@ -227,12 +231,6 @@ public final class SegmentChecker {
       data = clear;
     }
 
-    if (isWebVtt(s, data)) {
-      checkWebVtt(data, uri, findings);
-      return new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(), bitrateKbps,
-          s.encrypted(), null, null);
-    }
-
     InitSection map = s.map();
     byte[] init = null;
     if (map != null && map.resolvedUri() != null) {
@@ -244,7 +242,13 @@ public final class SegmentChecker {
       if (init == NO_INIT) {
         init = null;
       }
-    } else if (looksLikeTs(s, data)) {
+    }
+    if (isWebVtt(s, data)) {
+      WebVtt.Cues cues = checkWebVtt(data, init, uri, findings);
+      return new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(), bitrateKbps,
+          s.encrypted(), null, null).with(cues);
+    }
+    if (map == null && looksLikeTs(s, data)) {
       checkTsStructure(data, uri, findings);
     }
 
@@ -370,26 +374,38 @@ public final class SegmentChecker {
     if (path.endsWith(".vtt") || path.endsWith(".webvtt")) {
       return true;
     }
-    String head = new String(data, 0, Math.min(data.length, 16), StandardCharsets.UTF_8);
-    return head.startsWith("WEBVTT") || head.startsWith("﻿WEBVTT");
+    return startsWithHeader(data);
   }
 
-  static void checkWebVtt(byte[] data, String uri, List<Finding> findings) {
-    String text = new String(data, 0, Math.min(data.length, 4096), StandardCharsets.UTF_8).replace("\r\n", "\n");
-    if (text.startsWith("﻿")) {
-      text = text.substring(1);
-    }
-    if (!text.startsWith("WEBVTT")) {
+  /** Returns the cues, or null when there are none. */
+  static WebVtt.Cues checkWebVtt(byte[] data, byte[] init, String uri, List<Finding> findings) {
+    WebVtt v = WebVtt.parse(data, init != null && !startsWithHeader(data) ? init : null);
+    if (!v.hasHeader()) {
       findings.add(finding(Severity.ERROR, "WEBVTT_INVALID", "Subtitle segment does not start with 'WEBVTT'.", uri,
           null, "RFC 8216 §3.5"));
-      return;
+      return null;
     }
-    int headerEnd = text.indexOf("\n\n");
-    String header = headerEnd < 0 ? text : text.substring(0, headerEnd);
-    if (!header.contains("X-TIMESTAMP-MAP")) {
+    if (!v.utf8()) {
+      findings.add(finding(Severity.ERROR, "WEBVTT_NOT_UTF8", "Subtitle segment isn't valid UTF-8, so players show wrong "
+          + "characters.", uri, null, "WebVTT §4.1"));
+    }
+    if (!v.hasMap()) {
       findings.add(finding(Severity.WARNING, "WEBVTT_NO_TIMESTAMP_MAP", "WebVTT segment has no X-TIMESTAMP-MAP "
           + "header, so cue times can't be aligned with the audio and video timestamps.", uri, null, "RFC 8216 §3.5"));
+    } else if (v.mapProblem() != null) {
+      findings.add(finding(Severity.ERROR, "WEBVTT_TIMESTAMP_MAP_INVALID", "Players can't use X-TIMESTAMP-MAP: " + v.mapProblem()
+          + ".", uri, null, "RFC 8216 §3.5"));
     }
+    if (v.cueProblem() != null) {
+      findings.add(finding(Severity.ERROR, "WEBVTT_CUE_INVALID", v.cueProblem() + (v.wrongCues() > 1 ? ", and "
+          + (v.wrongCues() - 1) + " more are wrong" : "") + ". Players leave such subtitles out.", uri, null, "WebVTT §4.1"));
+    }
+    return v.cues();
+  }
+
+  private static boolean startsWithHeader(byte[] data) {
+    String head = new String(data, 0, Math.min(data.length, 16), StandardCharsets.UTF_8);
+    return head.startsWith("WEBVTT") || head.startsWith("\uFEFFWEBVTT");
   }
 
   // ---------------------------------------------------------------- media checks

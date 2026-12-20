@@ -700,7 +700,7 @@ class SegmentCheckerTest {
 
     private List<Finding> vtt(String text) {
       List<Finding> out = new ArrayList<>();
-      SegmentChecker.checkWebVtt(text.getBytes(StandardCharsets.UTF_8), "u", out);
+      SegmentChecker.checkWebVtt(text.getBytes(StandardCharsets.UTF_8), null, "u", out);
       return out;
     }
 
