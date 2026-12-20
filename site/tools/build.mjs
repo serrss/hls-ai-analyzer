@@ -43,7 +43,7 @@ const sample = (folder, name) => {
 const tagName = (l) => esc(l).replace(/^(#EXT[A-Z0-9-]*)/, "<b>$1</b>");
 
 const SINGLE = [
-  ["vod", "VOD"], ["master", "Master"], ["low-latency", "Low latency"], ["security", "Security"], ["apple", "Apple"], ["clean", "Clean"],
+  ["vod", "VOD"], ["master", "Master"], ["low-latency", "Low latency"], ["apple", "Apple"], ["clean", "Clean"],
 ].map(([name, label]) => ({ label, ...sample("single", name) }));
 
 const tabs = (list) => list.map(({ name, label }, i) =>
@@ -56,25 +56,56 @@ const playlist = (lines, from, marks, id = "") => `<ol class="pl">${lines.map((l
   return `<li data-n="${n}"${id ? ` id="${id}-${n}"` : ""}${marks.has(n) ? ` class="${marks.get(n)}"` : ""}><code>${tagName(l)}</code></li>`;
 }).join("")}</ol>`;
 
-const samplePanels = SINGLE.map((s, i) => {
+const marked = (s) => {
   const worst = new Map();
   for (const f of s.findings) if (f.line && !worst.has(f.line)) worst.set(f.line, level(f.severity));
-  const found = s.findings.map((f) => `
+  return playlist(s.lines, 1, worst, s.name);
+};
+const found = (s) => s.findings.map((f) => `
         <li class="${level(f.severity)}"><button type="button"${f.line ? ` data-line="${s.name}-${f.line}"` : ""}>
           <span class="f-top"><b>${f.code}</b>${f.line ? `<em>line ${f.line}</em>` : ""}</span>
           <span class="f-msg">${esc(f.message)}</span>${f.reference ? `<span class="f-ref">${esc(f.reference)}</span>` : ""}
         </button></li>`).join("");
-  return `
+const samplePanels = SINGLE.map((s, i) => `
     <div class="sample" role="tabpanel" id="s-${s.name}" aria-labelledby="tab-${s.name}"${i ? " hidden" : ""}>
-      <div class="file"><p class="bar"><span>${s.name}.m3u8</span><span class="res ${s.status}">${s.status}</span></p>${playlist(s.lines, 1, worst, s.name)}</div>
+      <div class="file"><p class="bar"><span>${s.name}.m3u8</span><span class="res ${s.status}">${s.status}</span></p>${marked(s)}</div>
       <div class="found"><p class="bar"><span>Findings</span><span>${summary(s.counts)}</span></p>
-        <ul>${found || '<li class="none">No problems found.</li>'}</ul></div>
-    </div>`;
+        <ul>${found(s) || '<li class="none">No problems found.</li>'}</ul></div>
+    </div>`).join("");
+const SECURITY = sample("single", "security");
+const securitySample = `<p class="bar"><span class="name">security.m3u8</span><span>${summary(SECURITY.counts)}</span></p>${marked(SECURITY)}<div class="found"><ul>${found(SECURITY)}</ul></div>`;
+
+// ---- the recorded session: one row for each request, and what the analyzer says about them
+const SESSION = JSON.parse(read(site, "samples", "session", "session.json"));
+const requests = JSON.parse(read(site, "samples", "session", "session.har")).log.entries.map((e) => ({
+  name: e.request.url.split("/").at(-1), status: e.response.status, at: Date.parse(e.startedDateTime) / 1000, seconds: e.time / 1000,
+  first: Number(e.response.content.text?.match(/MEDIA-SEQUENCE:(\d+)/)?.[1]),
+}));
+const PLAYS = 6, zero = requests[0].at, sessionSeconds = Math.ceil(Math.max(...requests.map((r) => r.at + r.seconds)) - zero);
+const WRONG = { // which requests a finding is about, and what to write next to them
+  RECORDED_REQUEST_FAILED: [(r) => r.status >= 400, (r) => `failed, ${r.status}`],
+  RECORDED_SEGMENTS_SLOW: [(r) => r.seconds > PLAYS, (r) => `${r.seconds.toFixed(1)} s to load ${PLAYS} s`],
+  MEDIA_SEQUENCE_REGRESSED: [(r, i) => requests.slice(0, i).some((p) => p.first > r.first), () => "older than the last one"],
+};
+for (const f of SESSION.findings) {
+  if (!WRONG[f.code]) fail(`the recorded session can't show ${f.code}`);
+  const its = requests.filter((r, i) => WRONG[f.code][0](r, i));
+  if (!its.length) fail(`the recorded session has no request for ${f.code}`);
+  for (const r of its) { r.level = level(f.severity); r.note = WRONG[f.code][1](r); }
+}
+const share = (s) => `${+(s / sessionSeconds * 100).toFixed(2)}%`;
+const sessionRows = requests.map((r) => {
+  const left = r.at - zero, end = left + r.seconds, before = end > sessionSeconds * 0.55;
+  return `
+        <p${r.level ? ` class="${r.level}"` : ""}><span>${r.name}</span><svg width="100%" height="20"><rect x="${share(left)}" y="6" width="${share(Math.max(r.seconds, 0.3))}" height="8" rx="2"/>${r.note
+    ? `<text x="${share(before ? left : end)}" dx="${before ? -8 : 8}" y="14.5"${before ? ' text-anchor="end"' : ""}>${esc(r.note)}</text>` : ""}</svg></p>`;
 }).join("");
+const sessionFindings = SESSION.findings.map((f) => `
+        <li class="${level(f.severity)}"><p class="f-top"><b><a data-check="${f.code}" href="/checks#${f.code}">${f.code}</a></b></p><p class="f-msg">${esc(f.message)}</p></li>`).join("");
 
 // ---- the example on the home page: a stream drawn over time, and where in it each finding is
-const LANES = [["1080p", "Video 1080p"], ["720p", "Video 720p"], ["360p", "Video 360p"], ["audio", "Sound"], ["subs", "Subtitles"]].map(([name, label]) => {
-  const lane = { name, label, file: `${name}.m3u8`, blocks: [], cuts: 0, key: 0, total: 0 };
+const LANES = [["1080p", "Video 1080p", "film"], ["720p", "Video 720p", "film"], ["360p", "Video 360p", "film"], ["audio", "Sound", "sound"], ["subs", "Subtitles", "text"]].map(([name, label, kind]) => {
+  const lane = { name, label, kind, file: `${name}.m3u8`, blocks: [], cuts: 0, key: 0, total: 0 };
   lane.lines = read(site, "samples", "stream", lane.file).trimEnd().split("\n");
   let next = {};
   lane.lines.forEach((l, i) => {
@@ -116,10 +147,11 @@ stream.findings.forEach((f, i) => {
   const story = STORY[f.code] ?? fail(`the home page can't explain ${f.code} yet, see STORY in build.mjs`);
   const lane = LANES.find((l) => l.file === f.file), named = lane && f.line;
   const bad = named ? [lane] : story.lanes.filter(story.bad);
-  const marked = bad.map((l) => l.blocks.filter(!named ? story.marks : f.line === l.key ? () => true : (b) => b.line === f.line));
-  if (!marked.length || marked.some((m) => !m.length)) fail(`the example has no segment for ${f.code}`);
-  for (const m of marked) { m[0].pins.push(i); m.forEach((b) => b.marks.push(i)); }
-  [f.title, f.note, f.why] = story.say(bad, marked[0]);
+  f.where = named ? `${lane.file}:${f.line}` : bad[0].file;
+  const places = bad.map((l) => l.blocks.filter(!named ? story.marks : f.line === l.key ? () => true : (b) => b.line === f.line));
+  if (!places.length || places.some((m) => !m.length)) fail(`the example has no segment for ${f.code}`);
+  for (const m of places) { m[0].pins.push(i); m.forEach((b) => b.marks.push(i)); }
+  [f.title, f.note, f.why] = story.say(bad, places[0]);
   if (named) {
     const from = Math.max(1, f.line - 2);
     f.proof = `<div><p class="p-file">${lane.file}</p>${playlist(lane.lines.slice(from - 1, f.line + 2), from, new Map([[f.line, level(f.severity)]]))}</div>`;
@@ -129,14 +161,28 @@ stream.findings.forEach((f, i) => {
 });
 const pin = (i) => `<b class="pin ${level(stream.findings[i].severity)}${i ? "" : " on"}">${i + 1}</b>`;
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const TICK = 24, ticks = Array.from({ length: length / TICK }, (_, i) => clock(i * TICK));
+const TICK = 12, ticks = Array.from({ length: length / TICK }, (_, i) => clock(i * TICK));
+// What a block looks like: frames of a film (tools/frames.mjs draws them), a wave for sound, short lines for subtitles.
+const chance = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+const isAd = (b) => b.at >= adStart && b.at < adEnd;
+const inside = { film: () => "", sound: (b, i) => {
+  const bars = Array.from({ length: 24 }, (_, k) => {
+    const n = i * 24 + k, size = (isAd(b) ? 5 + 4 * chance(n) : (2 + 6 * chance(n)) * (0.45 + 0.55 * Math.abs(Math.sin(n / 5.3)))).toFixed(1);
+    return `M${k * 2 + 1} ${(10 - size).toFixed(1)}v${size * 2}`;
+  }).join("");
+  return `<svg viewBox="0 0 48 20" preserveAspectRatio="none"><path d="${bars}"/></svg>`;
+}, text: (b, i) => isAd(b) ? "" : `<svg viewBox="0 0 100 20" preserveAspectRatio="none"><path d="M${[8, 14, 11][i % 3]} 7H${58 + Math.round(34 * chance(i + 3))}M8 13H${30 + Math.round(40 * chance(i + 40))}"/></svg>` };
+const LOCK = '<svg viewBox="0 0 12 14" aria-hidden="true"><path d="M3 6V4a3 3 0 0 1 6 0v2h1.2c.4 0 .8.4.8.8v5.4c0 .4-.4.8-.8.8H1.8c-.4 0-.8-.4-.8-.8V6.8c0-.4.4-.8.8-.8zm1.4 0h3.2V4a1.6 1.6 0 0 0-3.2 0z"/></svg>';
+const block = (lane) => (b, i) => {
+  const kind = [b.missing ? "missing" : isAd(b) ? "ad" : "", b.marks.includes(0) ? "hit" : ""].filter(Boolean).join(" ");
+  return `<i${kind ? ` class="${kind}"` : ""} data-s="${b.seconds}"${b.marks.length ? ` data-f="${b.marks.join(" ")}"` : ""}>${b.missing ? "" : inside[lane.kind](b, i)}${b.pins.map(pin).join("")}</i>`;
+};
 const lanes = `
-      <div class="lane over"><span></span><p class="segs"><span class="ad-label">Ad break</span></p></div>${LANES.map((l) => `
-      <div class="lane"><span class="name">${l.label}${l.key ? "<small>encrypted</small>" : ""}</span><div class="segs">${l.blocks.map((b) =>
-    `<i class="${[b.missing ? "missing" : b.at >= adStart && b.at < adEnd ? "ad" : "", b.marks.includes(0) ? "hit" : ""].filter(Boolean).join(" ")}" data-s="${b.seconds}"${b.marks.length ? ` data-f="${b.marks.join(" ")}"` : ""}>${b.pins.map(pin).join("")}</i>`).join("")}</div></div>`).join("")}
-      <div class="lane axis"><span></span><p class="segs">${ticks.map((t, i) => `<span>${t}${i === ticks.length - 1 ? `<em>${clock(length)}</em>` : ""}</span>`).join("")}</p></div>`;
+        <div class="lane ruler"><span></span><p class="segs">${ticks.map((t, i) => `<span>${t}${i === ticks.length - 1 ? `<em>${clock(length)}</em>` : ""}</span>`).join("")}</p></div>
+        <div class="lane over"><span></span><p class="segs"><span class="ad-label">Ad break</span></p></div>${LANES.map((l) => `
+        <div class="lane"><span class="name">${l.label}${l.key ? `<small>${LOCK}encrypted</small>` : ""}</span><div class="segs ${l.kind} q${l.name}">${l.blocks.map(block(l)).join("")}</div></div>`).join("")}`;
 const streamTabs = stream.findings.map((f, i) => `
-        <button role="tab" type="button" class="${level(f.severity)}" id="find-${i}" aria-controls="proof-${i}" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ""} data-note="${esc(f.note)}">${pin(i)}<span>${esc(f.title)}</span></button>`).join("");
+        <button role="tab" type="button" class="${level(f.severity)}" id="find-${i}" aria-controls="proof-${i}" aria-selected="${i === 0}"${i ? ' tabindex="-1"' : ""} data-note="${esc(f.note)}">${pin(i)}<span>${esc(f.title)}</span><code>${f.where}</code></button>`).join("");
 const streamPanels = stream.findings.map((f, i) => `
       <div class="proof ${level(f.severity)}" role="tabpanel" id="proof-${i}" aria-labelledby="find-${i}"${i ? " hidden" : ""}>
         <p class="why">${esc(f.why)}</p>
@@ -149,9 +195,11 @@ const streamPanels = stream.findings.map((f, i) => `
 // Inline styles are off, so what depends on the stream goes into the style sheet.
 const drawn = [
   ...[...new Set(LANES.flatMap((l) => l.blocks.map((b) => b.seconds)))].map((s) => `.segs i[data-s="${s}"]{flex-grow:${s}}`),
-  `.over .segs,.axis .segs{grid-template-columns:repeat(${columns},minmax(0,1fr))}`,
+  ...Array.from({ length: columns }, (_, i) => `.film i:nth-child(${i + 1}){background-position-y:${+(i / (columns - 1) * 100).toFixed(2)}%}`),
+  `.t-rows p a{flex:0 0 ${+(100 / Math.max(...groups.map((g) => g.checks.length))).toFixed(4)}%}`,
+  `.over .segs,.ruler .segs{grid-template-columns:repeat(${columns},minmax(0,1fr))}`,
   `.ad-label{grid-column:${adStart / step + 1}/${adEnd / step + 1}}`,
-  `.axis .segs span{grid-column:span ${TICK / step}}`,
+  `.ruler .segs span{grid-column:span ${TICK / step}}`,
 ].join("");
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 
@@ -169,10 +217,11 @@ const rounds = ROUNDS.map((s, i) => {
 }).join("");
 
 // ---- pieces made from the list of checks
-const wide = (g) => g.name === "Apple devices"; // the widest after the first, so it gets a row of its own at the end
-const wall = [...groups].sort((a, b) => wide(a) - wide(b)).map((g) => `
-      <section class="wall-g"><h3><a href="/checks#${slug(g.name)}">${esc(g.name)}</a> <span>${g.checks.length}</span></h3>
-        <p aria-hidden="true">${g.checks.map((c) => `<a class="${level(c.severity)}" href="/checks#${c.code}" tabindex="-1" data-t="${esc(c.text)}" data-c="${c.code}"></a>`).join("")}</p></section>`).join("");
+const RANK = { error: 0, warning: 1, info: 2 };
+const tally = [...groups].sort((a, b) => b.checks.length - a.checks.length).map((g) => `
+        <section><h3><a href="/checks#${slug(g.name)}">${esc(g.name)}</a></h3><p aria-hidden="true">${[...g.checks].sort((a, b) => RANK[level(a.severity)] - RANK[level(b.severity)]).map((c) =>
+    `<a class="${level(c.severity)}" href="/checks#${c.code}" tabindex="-1" data-t="${esc(c.text)}" data-c="${c.code}"></a>`).join("")}</p><span>${g.checks.length}</span></section>`).join("");
+const about = (code) => { const c = checks.find((x) => x.code === code) ?? fail(`no check ${code}`); return `<b>${c.code}</b><p>${esc(c.text)}</p>`; };
 const checkRows = groups.map((g) => `
       <section class="cg" id="${slug(g.name)}" data-group="${slug(g.name)}"><h2>${esc(g.name)} <sup>${g.checks.length}</sup></h2>
         <ul>${g.checks.map((c) => `
@@ -184,7 +233,7 @@ const checkRows = groups.map((g) => `
 const count = (sev) => checks.filter((c) => c.severity.startsWith(sev)).length;
 
 const version = read(repo, "pom.xml").match(/<artifactId>hls-analyzer<\/artifactId>\s*<version>([^<]+)/)?.[1] ?? fail("no version in pom.xml");
-const versions = new Set([stream, ...SINGLE, ...ROUNDS].map((s) => s.version));
+const versions = new Set([JSON.parse(read(site, "samples", "demo.json")), SESSION, SECURITY, stream, ...SINGLE, ...ROUNDS].map((s) => s.version));
 if (versions.size !== 1) fail(`samples come from different versions: ${[...versions]}`);
 
 // ---- the latest evaluation
@@ -194,6 +243,18 @@ const run = JSON.parse(read(results, readdirSync(results).filter((f) => f.endsWi
 const strip = [["fail", run.status.FAIL], ["warn", run.status.WARN], ["ok", run.status.OK], ["gone", run.notFetched]]
   .map(([kind, n]) => `<i class="${kind}"></i>`.repeat(n)).join("");
 if (run.status.FAIL + run.status.WARN + run.status.OK + run.notFetched !== run.streams) fail("the numbers of the evaluation don't add up");
+
+// ---- the demo: where each step of the recording starts, as tools/demo.mjs wrote it down
+const demo = JSON.parse(read(site, "samples", "demo.json"));
+const SCENES = [
+  ["Check the stream", "Two errors, a warning and a hint, each with its file and line."],
+  ["Ask about a finding", "One command explains any code and the rule behind it."],
+  ["Fix the playlists", "Three mistakes, two changed lines."],
+  ["Check it again", "The stream passes, so the build passes too."],
+];
+if (demo.starts.length !== SCENES.length) fail(`the demo has ${demo.starts.length} steps, the home page describes ${SCENES.length}`);
+const scenes = SCENES.map(([title, text], i) => `
+            <li><button type="button" data-at="${demo.starts[i]}" data-to="${demo.starts[i + 1] ?? demo.seconds}"><b>${title}</b><span>${text}</span><i></i></button></li>`).join("");
 
 // ---- the player: exactly the files of the npm package hls.js, checked again on each build
 const HLSJS = "1.7.5";
@@ -214,8 +275,8 @@ const values = {
   version, total, errors: count("ERROR"), warnings: count("WARNING"), infos: count("INFO"),
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
-  sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, lanes, streamTabs, streamPanels, streamSeconds: length,
-  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, wall, checkRows,
+  sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
+  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows,
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
 
@@ -238,4 +299,4 @@ for (const f of readdirSync(dist)) {
   if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`${f} has inline script or style, which the CSP blocks`);
   writeFileSync(join(dist, f), html);
 }
-console.log(`site: built version ${version} with ${total} checks, ${SINGLE.length} samples and ${ROUNDS.length} rounds`);
+console.log(`site: built version ${version} with ${total} checks, ${SINGLE.length + 1} samples and ${ROUNDS.length} rounds`);

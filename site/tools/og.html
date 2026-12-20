@@ -2,26 +2,34 @@
 <!-- The picture link previews show. Render it at 1200x630 to src/og.png, see README.md. -->
 <meta charset="UTF-8">
 <style>
-  @font-face { font-family: Archivo; src: url(../src/fonts/archivo.woff2); font-weight: 100 900; font-stretch: 62% 125%; }
+  @font-face { font-family: "Mona Sans"; src: url(../src/fonts/mona-sans.woff2); font-weight: 200 900; font-stretch: 75% 125%; }
   * { box-sizing: border-box; margin: 0; }
-  body { position: relative; width: 1200px; height: 630px; overflow: hidden; background: #09090b; color: #f1f2ef; font-family: Archivo; }
-  header { display: flex; align-items: center; gap: 18px; padding: 42px 0 0 60px; font-size: 31px; font-weight: 700; font-stretch: 112%; letter-spacing: -.01em; }
-  svg { width: 48px; height: 48px; fill: #f1f2ef; }
-  h1 { padding: 30px 0 0 56px; font-size: 96px; line-height: .96; font-weight: 780; font-stretch: 125%; letter-spacing: -.035em; word-spacing: -.06em; }
-  .lanes { position: absolute; left: 60px; right: 60px; bottom: 44px; display: grid; gap: 6px; }
-  .lane { display: grid; grid-template-columns: 190px 1fr; align-items: center; font-size: 25px; font-weight: 600; }
-  .lane div { display: flex; gap: 4px; height: 50px; }
-  .lane i { flex: 6; border-radius: 3px; background: #f1f2ef; }
-  .lane .long { flex: 8.342; background: #f2502e; } .lane .short { flex: 3.658; }
-  .lane .gone { background: none; outline: 2px dashed #7c7c87; outline-offset: -2px; }
-  .head { position: absolute; left: 412px; top: -54px; width: 3px; height: 104px; background: #f2502e; }
-  .head b { position: absolute; left: 0; top: 0; padding: 0 14px; border-radius: 3px; background: #f2502e; color: #000; font-size: 25px; line-height: 42px; font-weight: 700; white-space: nowrap; }
+  body { position: relative; width: 1200px; height: 630px; overflow: hidden; background: #09090b; color: #f3f1ec; font-family: "Mona Sans"; -webkit-font-smoothing: antialiased; }
+  header { display: flex; align-items: center; gap: 15px; padding: 50px 0 0 64px; font-size: 29px; font-weight: 600; letter-spacing: -.012em; }
+  svg { width: 40px; height: 40px; fill: #f3f1ec; }
+  h1 { padding: 26px 0 0 61px; font-size: 92px; line-height: 1.03; font-weight: 600; font-stretch: 106%; letter-spacing: -.034em; }
+  .window { position: absolute; left: 64px; right: -2px; top: 372px; bottom: -2px; padding: 62px 0 0 24px; border-radius: 18px 0 0 0; background: #101013; box-shadow: 0 0 0 1px #2a2a30; }
+  .lane { display: flex; gap: 4px; height: 92px; margin-bottom: 9px; }
+  .lane i { flex: 0 0 160px; border-radius: 5px; background: 50% 0 / auto 1200% repeat-x; }
+  .lane .long { flex-basis: 226px; background-position-x: 0; box-shadow: 0 0 0 3px #101013, 0 0 0 7px #f2502e; z-index: 1; } .lane .short { flex-basis: 94px; }
+  .head { position: absolute; left: 0; top: 0; width: 4px; height: 100%; background: #f2502e; z-index: 2; }
+  .head b { position: absolute; left: 0; top: 12px; padding: 0 14px; border-radius: 0 7px 7px 7px; background: #f2502e; color: #09090b; font-size: 22px; line-height: 38px; font-weight: 600; white-space: nowrap; }
 </style>
 <header><svg viewBox="0 0 64 64"><path d="M8 4v56l13-6.8V10.8z"/><path fill="#f2502e" d="M25 20.9v38.2l13-6.8V27.7z"/><path d="M42 21.8v20.4L60 32z"/></svg>HLS AI Analyzer</header>
 <h1>Find the line that<br>breaks your stream</h1>
-<div class="lanes">
-  <div class="lane">Video 1080p<div><i></i><i></i><i></i><i class="long"></i><i class="short"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-  <div class="lane">Video 360p<div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="gone"></i><i class="gone"></i></div></div>
-  <div class="lane">Subtitles<div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="gone"></i><i class="gone"></i><i class="gone"></i></div></div>
-  <div class="head"><b>Line 12: a segment is too long</b></div>
-</div>
+<div class="window"><div class="head"><b>Line 12: this segment is too long</b></div></div>
+<script>
+  const box = document.querySelector(".window");
+  for (const [i, q] of ["1080p", "720p", "360p"].entries()) {
+    const lane = box.appendChild(Object.assign(document.createElement("div"), { className: "lane" }));
+    for (let n = 0; n < 8; n++) {
+      const block = lane.appendChild(document.createElement("i"));
+      block.style.backgroundImage = `url(../src/film-${q}.webp)`;
+      block.style.backgroundPositionY = `${n / 11 * 100}%`;
+      if (q === "360p") block.style.imageRendering = "pixelated";
+      if (!i && n === 3) block.className = "long";
+      if (!i && n === 4) block.className = "short";
+    }
+  }
+  document.querySelector(".head").style.left = document.querySelector(".long").offsetLeft - 7 + "px";
+</script>

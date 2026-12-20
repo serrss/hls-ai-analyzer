@@ -1,5 +1,6 @@
 // Records the demo on the home page and in the README: a real terminal session, drawn frame by frame.
-// Writes site/src/demo.mp4, site/src/demo.webp (its poster) and docs/demo.gif.
+// Writes site/src/demo.mp4 and demo.webp (its poster), the same for phones as demo-small, site/samples/demo.json (when each step starts)
+// and docs/demo.gif.
 // Needs ffmpeg and Google Chrome (or CHROME=/path/to/it). Usage (after `mvn package`):
 //   node site/tools/demo.mjs
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -12,7 +13,9 @@ import { fileURLToPath } from "node:url";
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const root = join(site, "..");
 const chromePath = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const COLS = 104, ROWS = 31, WIDTH = 1000, HEIGHT = 625;
+const COLS = 104, ROWS = 31;
+const WIDE = { name: "demo", width: 1000, height: 625, scale: 1.6 };
+const SMALL = { name: "demo-small", width: 490, height: 660, scale: 2 };
 const dir = mkdtempSync(join(tmpdir(), "demo-"));
 const limit = setTimeout(() => { console.error("took too long"); process.exit(1); }, 300_000);
 let chrome, server;
@@ -88,13 +91,13 @@ const raw = (method, params = {}, sessionId) => new Promise((ok, no) => { waitin
 const { targetId } = await raw("Target.createTarget", { url: "about:blank" });
 const { sessionId } = await raw("Target.attachToTarget", { targetId, flatten: true });
 const send = (m, p) => raw(m, p, sessionId);
-await send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1.6, mobile: false });
 const { frameTree } = await send("Page.getFrameTree");
 await send("Page.setDocumentContent", { frameId: frameTree.frame.id, html: `<!doctype html><meta charset="utf-8"><style>
-  body { margin: 0; background: #0e0e11; color: #d6d4cf; font: 14.6px/19px "SF Mono", Menlo, monospace; height: ${HEIGHT}px; overflow: hidden; }
-  pre { margin: 0; padding: 18px 24px; font: inherit; width: ${COLS}ch; white-space: pre-wrap; word-break: break-all; }
-  .p { color: #f2502e; } .c { color: #f3f1ec; } i { display: inline-block; width: 1ch; height: 17px; vertical-align: -3px; background: #f3f1ec; }
-  .a1 { color: #f3f1ec; font-weight: 700; } .a2 { color: #7d7d87; } .a31 { color: #ff7b6b; } .a32 { color: #7ee2a8; } .a33 { color: #f5c04e; } .a36 { color: #8fc1ee; }
+  body { margin: 0; background: #101013; color: #cfcdc8; font: 14.6px/19px "SF Mono", Menlo, monospace; overflow: hidden; }
+  pre { box-sizing: border-box; margin: 0; padding: 18px 24px; font: inherit; white-space: pre-wrap; word-break: break-all; } div { min-height: 19px; }
+  .demo-small { padding: 17px 16px; word-break: normal; overflow-wrap: anywhere; } .demo-small div { padding-left: 2ch; text-indent: -2ch; } .demo-small .in { padding-left: 4ch; text-indent: 0; }
+  .p { color: #85858f; } .c { color: #f3f1ec; } i { display: inline-block; width: 1ch; height: 17px; vertical-align: -3px; background: #f3f1ec; }
+  .a1 { color: #f3f1ec; font-weight: 700; } .a2 { color: #85858f; } .a31 { color: #ff7a5c; } .a32 { color: #74d99f; } .a33 { color: #eeb24a; } .a36 { color: #9db8d9; }
 </style><pre></pre>` });
 const escape = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 /** Terminal colours to HTML. Each line must stand on its own, because the window cuts off the ones at the top. */
@@ -107,50 +110,66 @@ const html = (line) => {
     return "";
   }).join("");
 };
-const plain = (line) => line.replace(/\x1b\[[\d;]*[mK]/g, "");
 const prompt = '<span class="p">$</span> ';
-const frames = [];
-let lines = [], last = "";
-const draw = async (current, seconds) => {
-  let shown = [...lines, ...(current === null ? [] : [current])];
-  const height = (l) => Math.max(1, Math.ceil(plain(l.text).length / COLS));
-  while (shown.reduce((n, l) => n + height(l), 0) > ROWS) shown = shown.slice(1);
-  const content = shown.map((l) => l.html).join("\n");
-  if (content === last) { frames.at(-1).seconds += seconds; return; }
-  last = content;
-  await send("Runtime.evaluate", { expression: `document.querySelector("pre").innerHTML = ${JSON.stringify(content)}; new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))`, awaitPromise: true });
-  const file = join(dir, `f${frames.length}.png`);
-  writeFileSync(file, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
-  frames.push({ file, seconds });
-};
-let poster;
-for (const [i, { command, output, read }] of session.entries()) {
-  if (i) lines.push({ text: "", html: "" });
-  await draw({ text: "$ ", html: prompt + "<i></i>" }, 0.6);
-  for (let n = 2; n < command.length + 2; n += 2) {
-    const typed = command.slice(0, n);
-    await draw({ text: "$ " + typed, html: `${prompt}<span class="c">${escape(typed)}</span><i></i>` }, /[ /]$/.test(typed) ? 0.1 : 0.05);
+const round = (s) => Math.round(s * 10) / 10;
+/** Draws the session in a window of this size. Returns the pictures, how long to show each, and when the steps start. The
+ *  analyzer wraps its text for a wide terminal; the small window puts those lines together again and wraps them to its width. */
+async function film({ name, width, height, scale }) {
+  const small = name === SMALL.name;
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
+  await send("Runtime.evaluate", { expression: `document.querySelector("pre").className = "${name}"` });
+  const frames = [], starts = [], length = () => round(frames.reduce((n, f) => n + f.seconds, 0));
+  let lines = [], last = "", poster;
+  const draw = async (current, seconds) => {
+    const content = [...lines, ...(current === null ? [] : [current])].map((l) => `<div${l.in ? ' class="in"' : ""}>${l.html}</div>`).join("");
+    if (content === last) { frames.at(-1).seconds += seconds; return; }
+    last = content;
+    await send("Runtime.evaluate", { expression: `{ const pre = document.querySelector("pre"); pre.innerHTML = ${JSON.stringify(content)}; while (pre.offsetHeight > ${height}) pre.firstChild.remove(); } new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))`, awaitPromise: true });
+    const file = join(dir, `${name}-${frames.length}.png`);
+    writeFileSync(file, Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    frames.push({ file, seconds });
+  };
+  for (const [i, { command, output, read }] of session.entries()) {
+    if (i) lines.push({ html: "" });
+    starts.push(length());
+    await draw({ html: prompt + "<i></i>" }, 0.6);
+    for (let n = 4; n < command.length + 4; n += 4) {
+      const typed = command.slice(0, n);
+      await draw({ html: `${prompt}<span class="c">${escape(typed)}</span><i></i>` }, /[ /]$/.test(typed) ? 0.1 : 0.05);
+    }
+    lines.push({ html: `${prompt}<span class="c">${escape(command)}</span>` });
+    await draw(null, 0.4);
+    for (const line of output.split("\n")) {
+      const inner = small && /^(\x1b\[[\d;]*m)? {8}/.test(line), words = line.replace(/^((?:\x1b\[[\d;]*m)*) +/, "$1");
+      if (!inner) lines.push({ html: html(line) });
+      else if (lines.at(-1).in) lines[lines.length - 1] = { in: true, html: lines.at(-1).html + " " + html(words) };
+      else lines.push({ in: true, html: html(words) });
+      await draw(null, 0.05);
+    }
+    await draw(null, read);
+    poster ??= frames.at(-1).file;
   }
-  lines.push({ text: "$ " + command, html: `${prompt}<span class="c">${escape(command)}</span>` });
-  await draw(null, 0.4);
-  for (const line of output.split("\n")) {
-    lines.push({ text: line, html: html(line) });
-    await draw(null, 0.05);
-  }
-  await draw(null, read);
-  poster ??= frames.at(-1).file;
+  return { name, frames, starts, poster, seconds: frames.reduce((n, f) => n + f.seconds, 0) };
 }
+const films = [await film(WIDE), await film(SMALL)];
 ws.close();
 
 // ---------- Encode it ----------
-writeFileSync(join(dir, "list.txt"), frames.map((f) => `file '${f.file}'\nduration ${f.seconds}`).join("\n") + `\nfile '${frames.at(-1).file}'\n`); // or the last one is too short
 const ffmpeg = (...a) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...a]);
-const total = frames.reduce((n, f) => n + f.seconds, 0);
-const input = ["-f", "concat", "-safe", "0", "-t", String(total), "-i", join(dir, "list.txt")];
-ffmpeg(...input, "-vf", "fps=20,format=yuv420p", "-c:v", "libx264", "-preset", "veryslow", "-crf", "25", "-tune", "animation", "-movflags", "+faststart", join(site, "src", "demo.mp4"));
-ffmpeg("-i", poster, "-c:v", "libwebp", "-quality", "86", "-frames:v", "1", join(site, "src", "demo.webp"));
-ffmpeg(...input, "-vf", "fps=10,scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle", join(root, "docs", "demo.gif"));
-for (const f of [join(site, "src", "demo.mp4"), join(site, "src", "demo.webp"), join(root, "docs", "demo.gif")]) console.log(f.slice(root.length + 1), readFileSync(f).length);
-console.log(frames.length + " frames, " + Math.round(total) + " s");
+const input = ({ name, frames, seconds }) => {
+  const list = join(dir, `${name}.txt`);
+  writeFileSync(list, frames.map((f) => `file '${f.file}'\nduration ${f.seconds}`).join("\n") + `\nfile '${frames.at(-1).file}'\n`); // or the last one is too short
+  return ["-f", "concat", "-safe", "0", "-t", String(seconds), "-i", list];
+};
+const wide = films[0];
+const version = execFileSync("java", ["-jar", "hls-analyzer.jar", "--version"], { cwd: work, encoding: "utf8" }).trim().split(" ").at(-1);
+writeFileSync(join(site, "samples", "demo.json"), JSON.stringify({ version, seconds: round(wide.seconds), starts: wide.starts }) + "\n");
+for (const f of films) {
+  ffmpeg(...input(f), "-vf", "fps=20,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:v", "libx264", "-preset", "veryslow", "-crf", "25", "-tune", "animation", "-movflags", "+faststart", join(site, "src", `${f.name}.mp4`));
+  ffmpeg("-i", f.poster, "-c:v", "libwebp", "-quality", "86", "-frames:v", "1", join(site, "src", `${f.name}.webp`));
+}
+ffmpeg(...input(wide), "-vf", "fps=10,scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle", join(root, "docs", "demo.gif"));
+for (const f of [...films.flatMap((f) => [join(site, "src", `${f.name}.mp4`), join(site, "src", `${f.name}.webp`)]), join(root, "docs", "demo.gif")]) console.log(f.slice(root.length + 1), readFileSync(f).length);
+console.log(wide.frames.length + " frames, " + Math.round(wide.seconds) + " s");
 clearTimeout(limit);
 process.exit(0);

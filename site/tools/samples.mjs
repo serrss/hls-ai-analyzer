@@ -19,7 +19,7 @@ function analyze(folder, file, args, pick) {
     json = e.stdout;
   }
   const { version, status, counts, findings } = JSON.parse(json);
-  writeFileSync(join(dir, file.replace(/\.m3u8$/, ".json")), JSON.stringify({ version, status, counts, findings: findings.map(pick) }, null, 2) + "\n");
+  writeFileSync(join(dir, file.replace(/\.(m3u8|har)$/, ".json")), JSON.stringify({ version, status, counts, findings: findings.map(pick) }, null, 2) + "\n");
   console.log(`${folder}/${file}: ${status}, ${findings.length} finding(s)`);
 }
 
@@ -31,6 +31,10 @@ for (const folder of ["single", "game"]) {
   }
 }
 
-// The stream at the top of the home page, with all its variants. Only the file names are kept, not where they were.
+// The example on the home page, with all its variants. Only the file names are kept, not where they were.
 analyze("stream", "master.m3u8", [],
   ({ severity, code, message, source, line, reference }) => ({ severity, code, message, file: basename(source), line, reference }));
+
+// A session of a player, recorded on example.com with three things going wrong.
+analyze("session", "session.har", [],
+  ({ severity, code, message, source, reference }) => ({ severity, code, message, file: basename(source), reference }));

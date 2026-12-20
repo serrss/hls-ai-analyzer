@@ -43,10 +43,10 @@ if ($("#example")) {
   let now = 0;
   const place = () => {
     const its = blocks.filter((b) => about(b).includes(now)), last = its.at(-1);
-    const x = Math.min(...its.map((b) => b.offsetLeft)) - 2;
+    const track = $(".segs", lanes), x = Math.min(...its.map((b) => b.offsetLeft)) - 2;
     line.style.transform = `translateX(${x}px)`;
     line.style.height = `${last.offsetTop + last.offsetHeight}px`;
-    note.style.left = `${Math.min(0, lanes.clientWidth - x - note.offsetWidth)}px`;
+    note.style.left = `${Math.min(0, track.offsetLeft + track.offsetWidth - x - note.offsetWidth)}px`;
   };
   const mark = (i) => {
     now = i;
@@ -57,10 +57,7 @@ if ($("#example")) {
     note.textContent = tabs[i].dataset.note;
     place();
   };
-  list.addEventListener("pick", ({ detail: tab }) => {
-    mark(tabs.indexOf(tab));
-    list.scrollTo({ left: tab.offsetLeft - (list.clientWidth - tab.clientWidth) / 2, behavior: calm ? "auto" : "smooth" }); // a row on small screens
-  });
+  list.addEventListener("pick", ({ detail: tab }) => mark(tabs.indexOf(tab)));
   // A number opens its mistake. Next to it, a segment with several mistakes shows the next one with each click.
   for (const b of blocks) b.addEventListener("click", (e) => {
     const all = about(b), n = e.target.closest(".pin");
@@ -72,7 +69,7 @@ if ($("#example")) {
     new IntersectionObserver(([e], seen) => {
       if (!e.isIntersecting) return;
       seen.disconnect();
-      const from = $(".lane:nth-child(2) .segs", lanes).offsetLeft, end = lanes.clientWidth, time = 1500, height = `${lanes.clientHeight}px`;
+      const track = $(".segs", lanes), from = track.offsetLeft, end = from + track.offsetWidth, time = 1500, height = `${lanes.clientHeight}px`;
       lanes.classList.add("runs");
       for (const x of [...blocks, ...pins]) x.classList.remove("hit", "on");
       for (const p of $$(".pin", lanes)) p.animate([{ opacity: 0, transform: "scale(.4)" }, { opacity: 1, transform: "none" }],
@@ -90,13 +87,13 @@ for (const b of $$("[data-line]")) b.addEventListener("click", () => {
   line.classList.remove("seen"); void line.offsetWidth; line.classList.add("seen");
 });
 
-// The wall of checks says what a block is.
-$("#wall")?.addEventListener("pointerover", (e) => {
+// The chart of checks says what a line is.
+$("#tally")?.addEventListener("pointerover", (e) => {
   const { c, t } = e.target.dataset;
   if (!c) return;
-  const name = document.createElement("b");
-  name.textContent = c;
-  $("#wall-say").replaceChildren(name, t);
+  const name = document.createElement("b"), text = document.createElement("p");
+  name.textContent = c; text.textContent = t;
+  $("#tally-say").replaceChildren(name, text);
 });
 
 // Copy buttons.
@@ -106,18 +103,40 @@ for (const b of $$(".copy")) b.addEventListener("click", async () => {
   setTimeout(() => { b.textContent = "Copy"; }, 1800);
 });
 
-// The demo plays while it is on the screen. Whoever asked for less motion starts it by hand.
-{
-  const demo = $(".demo video");
-  if (demo && !calm && "IntersectionObserver" in window) {
-    let stopped = false; // by hand
-    new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) { if (!demo.paused) { demo.dataset.auto = "1"; demo.pause(); } }
-      else if (!stopped) demo.play().catch(() => { });
-    }, { threshold: 0.4 }).observe(demo);
-    demo.addEventListener("pause", () => { stopped = !demo.dataset.auto; delete demo.dataset.auto; });
-    demo.addEventListener("play", () => { stopped = false; });
-  }
+// The demo plays while it is on the screen, and its steps lead through it. Whoever asked for less motion starts it by hand.
+if ($(".demo")) {
+  const demo = $(".demo video"), play = $("#demo-play"), full = $("#demo-full"), steps = $$(".scenes li");
+  const buttons = steps.map((s) => $("button", s)), times = buttons.map((b) => [+b.dataset.at, +b.dataset.to]);
+  let stopped = calm; // by hand
+  demo.controls = false;
+  if (matchMedia("(max-width: 640px)").matches) demo.poster = "/demo-small.webp";
+  $(".knobs").hidden = false;
+  const show = () => {
+    const t = demo.currentTime;
+    times.forEach(([from, to], i) => {
+      const on = demo.played.length > 0 && t >= from && t < to;
+      steps[i].classList.toggle("now", on);
+      buttons[i].toggleAttribute("aria-current", on);
+      $("i", steps[i]).style.transform = `scaleX(${on ? (t - from) / (to - from) : 0})`;
+    });
+  };
+  const tick = () => { show(); if (!demo.paused) requestAnimationFrame(tick); };
+  const start = () => demo.play().catch(() => { });
+  const toggle = () => { stopped = !demo.paused; if (demo.paused) start(); else demo.pause(); };
+  demo.addEventListener("play", () => { play.textContent = "Pause"; tick(); });
+  demo.addEventListener("pause", () => { play.textContent = "Play"; });
+  demo.addEventListener("seeked", show);
+  demo.addEventListener("click", toggle);
+  play.addEventListener("click", toggle);
+  full.hidden = !(demo.requestFullscreen || demo.webkitEnterFullscreen);
+  full.addEventListener("click", () => (demo.requestFullscreen ?? demo.webkitEnterFullscreen).call(demo));
+  buttons.forEach((b, i) => b.addEventListener("click", () => {
+    const go = () => { demo.currentTime = times[i][0] + 0.01; stopped = false; start(); };
+    if (demo.readyState) go(); else { demo.addEventListener("loadedmetadata", go, { once: true }); demo.load(); }
+  }));
+  if ("IntersectionObserver" in window) new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) demo.pause(); else if (!stopped) start();
+  }, { threshold: 0.4 }).observe(demo);
 }
 
 // Find the bug.
