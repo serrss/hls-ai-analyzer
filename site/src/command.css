@@ -1,0 +1,44 @@
+/* The page that puts a command together. */
+.b-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: start; }
+.b-form fieldset { min-width: 0; margin: 0 0 36px; padding: 0; border: 0; }
+.b-form legend { margin-bottom: 12px; padding: 0; font-size: 18px; font-weight: 600; letter-spacing: -.012em; }
+.b-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.b-cards.b-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.b-cards label { position: relative; display: flex; align-items: center; min-height: 46px; padding: 8px 14px; border: 1px solid var(--line); border-radius: var(--r); color: var(--muted); font-size: 15px; font-weight: 500; line-height: 1.3; cursor: pointer; transition: border-color .15s, color .15s, background-color .15s; }
+.b-cards input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.b-cards label:has(:checked) { border-color: var(--text); background: var(--raised); color: var(--text); }
+.b-cards label:has(:focus-visible) { outline: 2px solid var(--text); outline-offset: 2px; }
+.b-cards label:has(:disabled) { opacity: .45; cursor: not-allowed; }
+.b-text { display: block; margin-top: 14px; }
+.b-text > span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 14.5px; } .b-only { margin-top: 0; }
+.b-text input, .b-text select { width: 100%; height: 46px; padding: 0 14px; border: 1px solid var(--line2); border-radius: var(--r); background-color: var(--panel); color: var(--text); font: 400 15.5px var(--sans); }
+.b-text input { font: 400 13.5px var(--mono); font-stretch: 87.5%; } .b-text input::placeholder { color: #85858f; opacity: 1; }
+.b-text select { padding-right: 40px; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23a9a9b2' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 15px center; }
+.b-text :is(input, select):focus-visible { outline: 2px solid var(--text); outline-offset: -1px; } .b-text select:disabled { opacity: .45; }
+.b-why { margin-top: 8px; color: var(--muted); font-size: 14.5px; }
+.b-list { border-block: 1px solid var(--line); }
+.b-list li + li { border-top: 1px solid var(--line); }
+.b-list li > label:first-child { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 14px; padding: 12px 0 13px; cursor: pointer; }
+.b-list [type="checkbox"] { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--text); cursor: inherit; }
+.b-list b { display: block; font-size: 15.5px; font-weight: 500; line-height: 1.5; }
+.b-list small { display: block; color: var(--muted); font-size: 14.5px; line-height: 1.45; }
+.b-list .off { cursor: not-allowed; } .b-list .off b { color: var(--faint); }
+.b-list .b-text { margin: 0 0 16px 34px; }
+
+.b-out { position: sticky; top: 88px; min-width: 0; }
+.b-out .window + .window { margin-top: 12px; }
+.b-out .code .bar { padding-right: 96px; min-height: 46px; } .b-out .bar .name { overflow-wrap: anywhere; }
+.b-out .copy { top: 6px; right: 8px; height: 34px; }
+.b-out .code pre { padding: 20px 20px 22px; font-size: 12.5px; line-height: 1.8; tab-size: 2; } .b-out pre:focus-visible { outline-offset: -3px; }
+.b-parts { margin-top: 26px; }
+.b-parts div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 24px; padding: 11px 0 12px; border-top: 1px solid var(--line); }
+.b-parts dt { line-height: 1.6; } .b-parts code { font-size: 12.5px; overflow-wrap: anywhere; }
+.b-parts dd { color: var(--muted); font-size: 15px; line-height: 1.5; }
+.b-needs { padding-top: 14px; border-top: 1px solid var(--line); font-size: 15px; }
+.b-note { margin: 24px 0 0; max-width: 62em; color: var(--faint); font-size: 14.5px; }
+
+@media (max-width: 980px) { .b-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } .b-out { position: static; } }
+@media (max-width: 720px) {
+  .b-cards.b-three { grid-template-columns: minmax(0, 1fr); } .b-text input, .b-text select { font-size: 16px; }
+  .b-parts div { grid-template-columns: minmax(0, 1fr); } .b-out .copy { min-height: 34px; } .b-out .code pre { padding: 16px; font-size: 12px; }
+}

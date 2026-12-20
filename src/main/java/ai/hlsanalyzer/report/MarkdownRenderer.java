@@ -2,6 +2,7 @@ package ai.hlsanalyzer.report;
 
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.play.Playback;
@@ -34,13 +35,7 @@ public final class MarkdownRenderer implements ReportRenderer {
     if (r.findings().isEmpty()) {
       md.append("No problems found.\n");
     } else {
-      md.append("| Severity | Code | Where | Message |\n|---|---|---|---|\n");
-      for (Finding f : r.findings()) {
-        String where = ReportRenderer.shortSource(f.source(), r.url()) + (f.line() == null ? "" : ":" + f.line());
-        String msg = f.message() + (f.reference() == null ? "" : " (" + f.reference() + ")");
-        md.append("| ").append(f.severity()).append(" | `").append(f.code()).append("` | `").append(code(where))
-            .append("` | ").append(cell(msg)).append(" |\n");
-      }
+      findings(md, r);
     }
 
     if (r.comparison() != null) {
@@ -71,6 +66,52 @@ public final class MarkdownRenderer implements ReportRenderer {
       }
     }
     return md.toString();
+  }
+
+  @Override
+  public String render(Overview o) {
+    StringBuilder md = new StringBuilder();
+    md.append("# HLS analysis: ").append(o.status()).append("\n\n").append(o.headline()).append(".\n\n");
+    md.append("| Status | Stream | Errors | Warnings | Info | What |\n|---|---|---|---|---|---|\n");
+    for (Overview.Stream s : o.byUrgency()) {
+      var c = s.report() == null ? null : s.report().counts();
+      md.append("| ").append(s.status() == null ? "**GONE**" : s.status() == AnalysisReport.Status.FAIL ? "**FAIL**" : s.status()).append(" | ")
+          .append(cell(s.name())).append(" | ").append(c == null ? "" : c.errors()).append(" | ").append(c == null ? "" : c.warnings()).append(" | ")
+          .append(c == null ? "" : c.info()).append(" | ").append(cell(TextRenderer.brief(s))).append(" |\n");
+    }
+    if (!o.checks().isEmpty()) {
+      md.append("\n## Findings in all streams\n\n| Severity | Code | Where | Example |\n|---|---|---|---|\n");
+    }
+    for (Overview.Check k : o.checks()) {
+      md.append("| ").append(k.severity()).append(" | `").append(k.code()).append("` | ").append(cell(TextRenderer.where(k, o))).append(" | ")
+          .append(cell(k.message())).append(" |\n");
+    }
+    for (Overview.Stream s : o.byUrgency()) {
+      if (s.report() != null && !s.report().findings().isEmpty() && md.length() < MAX_LENGTH) {
+        md.append("\n<details><summary>").append(HtmlRenderer.esc(s.name())).append(": ").append(s.status()).append("</summary>\n\n`")
+            .append(code(s.url())).append("`\n\n");
+        findings(md, s.report());
+        md.append("\n</details>\n");
+      }
+    }
+    if (md.length() >= MAX_LENGTH) {
+      md.append("\n> The findings of the other streams are in the JSON and HTML reports.\n");
+    }
+    o.notes().forEach(note -> md.append("\n> ").append(inline(note)).append('\n'));
+    return md.toString();
+  }
+
+  /** GitHub shows no job summary above 1 MiB, so a long list stops in time. In characters, which take up to three bytes. */
+  private static final int MAX_LENGTH = 250_000;
+
+  private static void findings(StringBuilder md, AnalysisReport r) {
+    md.append("| Severity | Code | Where | Message |\n|---|---|---|---|\n");
+    for (Finding f : r.findings()) {
+      String where = ReportRenderer.shortSource(f.source(), r.url()) + (f.line() == null ? "" : ":" + f.line());
+      String msg = f.message() + (f.reference() == null ? "" : " (" + f.reference() + ")");
+      md.append("| ").append(f.severity()).append(" | `").append(f.code()).append("` | `").append(code(where))
+          .append("` | ").append(cell(msg)).append(" |\n");
+    }
   }
 
   private static void simulated(StringBuilder md, Simulation s) {

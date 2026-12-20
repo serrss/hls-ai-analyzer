@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.report;
 
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.Overview;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
@@ -16,6 +17,15 @@ public final class JsonRenderer implements ReportRenderer {
 
   @Override
   public String render(AnalysisReport report) {
+    return json(report);
+  }
+
+  @Override
+  public String render(Overview overview) {
+    return json(overview);
+  }
+
+  private static String json(Object report) {
     try {
       return JSON.writeValueAsString(report) + System.lineSeparator();
     } catch (JsonProcessingException e) {

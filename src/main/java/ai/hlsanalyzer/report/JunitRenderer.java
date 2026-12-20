@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.report;
 
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
@@ -27,6 +28,46 @@ public final class JunitRenderer implements ReportRenderer {
 
   @Override
   public String render(AnalysisReport report) {
+    StringBuilder body = new StringBuilder();
+    return document(suites(body, report, ""), report.durationMs(), body);
+  }
+
+  @Override
+  public String render(Overview overview) {
+    StringBuilder body = new StringBuilder();
+    Tests all = new Tests(0, 0, 0, 0);
+    for (Overview.Stream s : overview.streams()) {
+      if (s.report() != null) {
+        all = all.plus(suites(body, s.report(), s.name() + ": "));
+        continue;
+      }
+      Tests one = new Tests(1, 0, 1, 0);
+      body.append("  <testsuite").append(attribute("name", s.name())).append(one.attributes()).append(">\n    <testcase")
+          .append(attribute("classname", s.name())).append(attribute("name", "could not be loaded")).append("><error")
+          .append(attribute("message", s.error())).append(">").append(escape(s.url())).append("</error></testcase>\n  </testsuite>\n");
+      all = all.plus(one);
+    }
+    return document(all, overview.durationMs(), body);
+  }
+
+  private static String document(Tests tests, long durationMs, StringBuilder body) {
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites" + attribute("name", "HLS AI Analyzer") + tests.attributes()
+        + attribute("time", String.format(Locale.ROOT, "%.3f", durationMs / 1000.0)) + ">\n" + body + "</testsuites>\n";
+  }
+
+  private record Tests(int count, long failures, int errors, int skipped) {
+    Tests plus(Tests t) {
+      return new Tests(count + t.count, failures + t.failures, errors + t.errors, skipped + t.skipped);
+    }
+
+    String attributes() {
+      return attribute("tests", String.valueOf(count)) + attribute("failures", String.valueOf(failures))
+          + attribute("errors", String.valueOf(errors)) + attribute("skipped", String.valueOf(skipped));
+    }
+  }
+
+  /** @param stream what comes before each file name */
+  private Tests suites(StringBuilder body, AnalysisReport report, String stream) {
     Map<String, List<Finding>> suites = new LinkedHashMap<>();
     Map<String, String> unread = new HashMap<>();
     for (PlaylistReport p : report.playlists()) {
@@ -40,20 +81,17 @@ public final class JunitRenderer implements ReportRenderer {
       suites.computeIfAbsent(ReportRenderer.shortSource(f.source(), report.url()), s -> new ArrayList<>()).add(f);
     }
 
-    StringBuilder body = new StringBuilder();
-    int tests = 0;
-    int skippedTests = 0;
+    Tests all = new Tests(0, 0, 0, 0);
     for (Map.Entry<String, List<Finding>> suite : suites.entrySet()) {
-      String file = suite.getKey().isEmpty() ? "(input)" : suite.getKey();
+      String file = stream + (suite.getKey().isEmpty() ? "(input)" : suite.getKey());
       List<Finding> findings = suite.getValue();
       int count = Math.max(1, findings.size());
-      tests += count;
       // The failure itself belongs to the playlist that has the URI.
       String error = findings.isEmpty() ? unread.get(suite.getKey()) : null;
       int skipped = error == null ? 0 : 1;
-      skippedTests += skipped;
-      body.append("  <testsuite").append(attribute("name", file)).append(counts(count, failures(findings), skipped))
-          .append(">\n");
+      Tests tests = new Tests(count, findings.stream().filter(f -> f.severity().atLeast(failOn)).count(), 0, skipped);
+      all = all.plus(tests);
+      body.append("  <testsuite").append(attribute("name", file)).append(tests.attributes()).append(">\n");
       if (error != null) {
         body.append("    <testcase").append(attribute("classname", file)).append(attribute("name", "not checked"))
             .append("><skipped").append(attribute("message", error)).append("/></testcase>\n");
@@ -66,10 +104,7 @@ public final class JunitRenderer implements ReportRenderer {
       }
       body.append("  </testsuite>\n");
     }
-    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites" + attribute("name", "HLS AI Analyzer")
-        + counts(tests, failures(report.findings()), skippedTests)
-        + attribute("time", String.format(Locale.ROOT, "%.3f", report.durationMs() / 1000.0)) + ">\n" + body
-        + "</testsuites>\n";
+    return all;
   }
 
   private void test(StringBuilder out, String file, Finding f) {
@@ -83,15 +118,6 @@ public final class JunitRenderer implements ReportRenderer {
       out.append("      <system-out>").append(escape(f.severity() + " " + text)).append("</system-out>\n");
     }
     out.append("    </testcase>\n");
-  }
-
-  private long failures(List<Finding> findings) {
-    return findings.stream().filter(f -> f.severity().atLeast(failOn)).count();
-  }
-
-  private static String counts(int tests, long failures, int skipped) {
-    return attribute("tests", String.valueOf(tests)) + attribute("failures", String.valueOf(failures))
-        + attribute("errors", "0") + attribute("skipped", String.valueOf(skipped));
   }
 
   private static String attribute(String name, String value) {

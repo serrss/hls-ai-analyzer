@@ -7,15 +7,11 @@ import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.ai.Explainers;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
-import ai.hlsanalyzer.analysis.Analyzer;
-import ai.hlsanalyzer.analysis.Simulator;
-import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.analysis.Overview;
+import ai.hlsanalyzer.analysis.StreamList;
 import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
 import ai.hlsanalyzer.fetch.FetchException;
-import ai.hlsanalyzer.fetch.Fetcher;
-import ai.hlsanalyzer.fetch.HttpFetcher;
-import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.fetch.RequestHeaders;
 import ai.hlsanalyzer.mcp.AnalyzerTools;
 import ai.hlsanalyzer.mcp.McpServer;
@@ -24,7 +20,6 @@ import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
 import ai.hlsanalyzer.probe.SegmentChecker;
-import ai.hlsanalyzer.report.CorrectedPlaylists;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
 import ai.hlsanalyzer.security.Secrets;
@@ -33,7 +28,6 @@ import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
-import ai.hlsanalyzer.watch.LiveWatcher;
 import ai.hlsanalyzer.watch.RecordedStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,9 +42,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.FutureTask;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import picocli.CommandLine;
@@ -76,7 +69,7 @@ import picocli.CommandLine.Parameters;
         "0:No findings at or above --fail-on",
         "1:Findings at or above --fail-on",
         "2:Invalid usage or configuration",
-        "3:The playlist could not be fetched",
+        "3:The playlist, or one of --streams, could not be fetched",
         "4:Unexpected error"},
     footerHeading = "%nEnvironment:%n",
     footer = {
@@ -102,6 +95,11 @@ public final class Main implements Callable<Integer> {
   @Parameters(index = "0", arity = "0..1", paramLabel = "URL", description = "Playlist URL (http, https or file:), "
       + "a local file path, or a recording of a player's requests (a .har file, as browsers export it).")
   String input;
+
+  @Option(names = "--streams", paramLabel = "FILE",
+      description = "Check all streams of a list in one run, instead of URL: a text file with one URL or path per line and a "
+          + "name behind it if you like, or an M3U channel list. - reads it from stdin.")
+  String streams;
 
   @Option(names = {"-f", "--format"}, defaultValue = "text", paramLabel = "FORMAT",
       description = "Output format: ${COMPLETION-CANDIDATES} (default: ${DEFAULT-VALUE}).")
@@ -198,7 +196,7 @@ public final class Main implements Callable<Integer> {
   String stream;
 
   @Option(names = {"-j", "--jobs"}, defaultValue = "4", paramLabel = "N",
-      description = "Media playlists to check in parallel (default: ${DEFAULT-VALUE}).")
+      description = "Media playlists to check in parallel, or streams with --streams (default: ${DEFAULT-VALUE}).")
   int jobs;
 
   @Option(names = "--fail-on", defaultValue = "error", paramLabel = "LEVEL",
@@ -295,8 +293,13 @@ public final class Main implements Callable<Integer> {
     if (mcp) {
       return serve(err);
     }
-    if (input == null) {
+    if (input == null && streams == null) {
       err.println("hls-analyzer: give a playlist URL or path (--help shows the options)");
+      return EXIT_USAGE;
+    }
+    if (streams != null && (input != null || compare != null || stream != null)) {
+      err.println("hls-analyzer: --streams doesn't go with " + (input != null ? "a URL: put it into the list" : compare != null
+          ? "--compare, which is about one stream" : "--stream, which is about one recording"));
       return EXIT_USAGE;
     }
     IgnoreRules ignored;
@@ -311,9 +314,14 @@ public final class Main implements Callable<Integer> {
       return EXIT_USAGE;
     }
     Baseline known = null;
+    Baseline.Streams knownOfList = null;
     if (baseline != null) {
       try {
-        known = Baseline.read(baseline);
+        if (streams == null) {
+          known = Baseline.read(baseline);
+        } else {
+          knownOfList = Baseline.Streams.read(baseline);
+        }
       } catch (IOException e) {
         err.println("hls-analyzer: --baseline: cannot use " + baseline + ": " + Sanitize.text(firstLine(e)));
         return EXIT_USAGE;
@@ -331,14 +339,6 @@ public final class Main implements Callable<Integer> {
         return EXIT_USAGE;
       }
     }
-    URI uri;
-    try {
-      uri = Uris.ofInput(input, workingDir);
-    } catch (IllegalArgumentException e) {
-      err.println("hls-analyzer: not a valid URL or path: " + Sanitize.text(clean(input)));
-      return EXIT_USAGE;
-    }
-
     List<Network> networks = new ArrayList<>();
     if (simulate != null) {
       try {
@@ -353,6 +353,33 @@ public final class Main implements Callable<Integer> {
         err.println("hls-analyzer: --simulate takes at most " + MAX_CONNECTIONS + " connections");
         return EXIT_USAGE;
       }
+    }
+
+    Duration timeout = Duration.ofSeconds(timeoutSeconds);
+    Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
+    boolean probe = segments > 0 && ffprobe.available();
+    Ffmpeg ffmpeg = new Ffmpeg(ffmpegPath, Duration.ofSeconds(Math.max(60, timeoutSeconds)));
+    Ffmpeg decoder = content && probe && ffmpeg.available() ? ffmpeg : null;
+    if (content && decoder == null) {
+      err.println("hls-analyzer: --content needs " + (probe ? "ffmpeg, which was not found (--ffmpeg"
+          : "ffprobe, which was not found (--ffprobe") + " PATH says where it is)");
+      return EXIT_USAGE;
+    }
+    Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
+    // In a list, the streams are what runs in parallel.
+    int parallel = streams == null ? jobs : Math.min(jobs, 2);
+    StreamCheck check = new StreamCheck(timeout, new AnalysisOptions(variants, segments, parallel, interstitials, profile), sample,
+        probe ? ffprobe : null, decoder, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4, ignored, workingDir);
+    if (streams != null) {
+      return list(check, knownOfList, progress, out, err);
+    }
+
+    URI uri;
+    try {
+      uri = Uris.ofInput(input, workingDir);
+    } catch (IllegalArgumentException e) {
+      err.println("hls-analyzer: not a valid URL or path: " + Sanitize.text(clean(input)));
+      return EXIT_USAGE;
     }
 
     URI referenceUri = null;
@@ -412,92 +439,19 @@ public final class Main implements Callable<Integer> {
       return EXIT_USAGE;
     }
 
-    Duration timeout = Duration.ofSeconds(timeoutSeconds);
-    // file: URIs are only followed when the input itself is a local file, and a public input can't
-    // send requests to private or loopback addresses.
-    boolean localInput = "file".equalsIgnoreCase(uri.getScheme());
-    Fetcher fetcher = recorded != null ? recorded.recording() : new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), localInput,
-        NetworkPolicy.forInput(uri), ownHeaders);
-    Ffprobe ffprobe = new Ffprobe(ffprobePath, Duration.ofSeconds(Math.max(30, timeoutSeconds)));
-    boolean probe = segments > 0 && ffprobe.available();
-    Ffmpeg ffmpeg = new Ffmpeg(ffmpegPath, Duration.ofSeconds(Math.max(60, timeoutSeconds)));
-    Ffmpeg decoder = content && probe && ffmpeg.available() ? ffmpeg : null;
-    if (content && decoder == null) {
-      err.println("hls-analyzer: --content needs " + (probe ? "ffmpeg, which was not found (--ffmpeg"
-          : "ffprobe, which was not found (--ffprobe") + " PATH says where it is)");
-      return EXIT_USAGE;
-    }
-    Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
-    Analyzer analyzer = new Analyzer(fetcher, new SegmentChecker(fetcher, probe ? ffprobe : null, sample, decoder),
-        new AnalysisOptions(variants, segments, jobs, interstitials, profile), progress);
-
-    Analyzer other = null;
-    FutureTask<AnalysisReport> reference = null;
-    if (referenceUri != null) {
-      // The headers only go to the host they are for, so they are sent here when both streams are there.
-      Fetcher otherFetcher = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), "file".equalsIgnoreCase(referenceUri.getScheme()),
-          NetworkPolicy.forInput(referenceUri), ownHeaders);
-      Analyzer a = new Analyzer(otherFetcher, new SegmentChecker(otherFetcher, probe ? ffprobe : null, sample, decoder),
-          new AnalysisOptions(variants, segments, jobs, interstitials, profile), progress);
-      URI with = referenceUri;
-      reference = new FutureTask<>(() -> a.analyze(with));
-      other = a;
-      Thread both = new Thread(reference, "compare"); // at the same time, because a live stream goes on
-      both.setDaemon(true);
-      both.start();
-    }
-
     AnalysisReport report;
     try {
-      report = analyzer.analyze(uri);
-      if (reference != null) {
-        AnalysisReport of = reference.get(); // waits for it, so this comes before its documents
-        report = report.withComparison(StreamComparison.compare(other.documents(), of.without(ignored).findings(),
-            analyzer.documents(), report.without(ignored).findings()));
-      }
+      report = check.run(new StreamCheck.Target(uri, recorded, referenceUri, ownHeaders, fix, known), progress);
     } catch (FetchException e) {
-      return notFetched(e, err);
-    } catch (ExecutionException e) {
-      if (e.getCause() instanceof FetchException f) {
-        return notFetched(f, err);
-      }
-      throw new IllegalStateException(e.getCause());
+      err.println("hls-analyzer: could not fetch " + Sanitize.text(clean(e.uri() + ": " + e.getMessage())));
+      return EXIT_FETCH;
+    } catch (StreamCheck.NotWritten e) {
+      err.println("hls-analyzer: --fix: " + Sanitize.text(clean(firstLine(e.getCause()))));
+      return EXIT_USAGE;
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return EXIT_ERROR;
     }
-
-    if (recorded != null) {
-      report = recorded.check(report);
-    }
-    if (!networks.isEmpty()) {
-      report = new Simulator(fetcher, Math.max(jobs, 8), progress).simulate(report, analyzer.documents(), networks);
-    }
-    if (watchFor != null) {
-      report = new LiveWatcher(fetcher, progress).watch(report, watchFor);
-    }
-    if (fix != null) {
-      try {
-        List<AnalysisReport.Corrected> fixes = new CorrectedPlaylists(workingDir, fix).write(analyzer.playlists());
-        int changes = fixes.stream().mapToInt(f -> f.changes().size()).sum();
-        report = report.withFixes(fixes, fixes.isEmpty() ? "--fix: no file was written, because no mistake here has only one sensible correction."
-            : "--fix: " + changes + " line(s) corrected in " + fixes.size() + " playlist(s), written to " + fix + ". The findings "
-                + "are those of the originals.");
-      } catch (IOException e) {
-        err.println("hls-analyzer: --fix: " + Sanitize.text(clean(firstLine(e))));
-        return EXIT_USAGE;
-      }
-    }
-
-    if (!ownHeaders.isEmpty()) {
-      report = report.withExtra(List.of(), List.of("Sent with every request to " + ownHeaders.host() + " and no other "
-          + "host: " + String.join(", ", ownHeaders.names()) + " (--header)."), null);
-    }
-    report = report.without(ignored);
-    if (known != null) {
-      report = report.without(known);
-    }
-
     if (!noAi) {
       report = addAiReview(report, settings, timeout, err);
     }
@@ -505,14 +459,61 @@ public final class Main implements Callable<Integer> {
       report = report.redacted();
     }
 
+    AnalysisReport finished = report;
+    return finish(r -> r.render(finished), report.hasAtLeast(failOn) ? EXIT_FINDINGS : EXIT_OK, out, err);
+  }
+
+  /** {@code --streams}: every stream of a list, and one report about all. */
+  private int list(StreamCheck check, Baseline.Streams known, Consumer<String> progress, PrintWriter out, PrintWriter err) {
+    StreamList list;
+    try {
+      boolean piped = streams.equals("-");
+      Path file = piped ? null : workingDir.resolve(streams);
+      String text = new String(piped ? stdin.readAllBytes() : Files.readAllBytes(file), StandardCharsets.UTF_8);
+      list = StreamList.parse(text, piped ? workingDir : file.toAbsolutePath().getParent());
+    } catch (IOException | IllegalArgumentException e) {
+      String why = e instanceof IOException io ? "cannot read " + streams + ": " + firstLine(io) : streams + ": " + e.getMessage();
+      err.println("hls-analyzer: --streams: " + Sanitize.text(clean(why)));
+      return EXIT_USAGE;
+    }
+    List<String> lines = new ArrayList<>(env.getOrDefault("HLS_HEADERS", "").lines().filter(l -> !l.isBlank()).toList());
+    lines.addAll(headers);
+    if (!lines.isEmpty()) {
+      List<URI> hosts = list.streams().stream().map(StreamList.Entry::uri).filter(u -> !RecordedStream.isRecording(u)).toList();
+      try {
+        for (URI u : hosts) {
+          RequestHeaders.parse(lines, u);
+        }
+      } catch (IllegalArgumentException e) {
+        err.println("hls-analyzer: --header: " + e.getMessage());
+        return EXIT_USAGE;
+      }
+      if (hosts.stream().map(u -> u.getScheme() + "://" + u.getHost() + ":" + u.getPort()).map(String::toLowerCase).distinct().count() > 1) {
+        err.println("hls-analyzer: --header goes to one host, and the streams in the list are on several. Make a list for each host");
+        return EXIT_USAGE;
+      }
+    }
+    Overview overview;
+    try {
+      overview = new ListCheck(check, lines, fix, known, progress).run(list, jobs);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return EXIT_ERROR;
+    }
+    Overview finished = redact ? overview.redacted() : overview;
+    return finish(r -> r.render(finished), overview.hasAtLeast(failOn) ? EXIT_FINDINGS : overview.totals().notLoaded() > 0 ? EXIT_FETCH
+        : EXIT_OK, out, err);
+  }
+
+  /** Writes the report in all formats that were asked for, and returns the exit code. */
+  private int finish(Function<ReportRenderer, String> report, int exit, PrintWriter out, PrintWriter err) {
     if (!writeExtra(jsonOutput, ReportRenderer.Format.JSON, report, err)
         || !writeExtra(sarifOutput, ReportRenderer.Format.SARIF, report, err)
         || !writeExtra(junitOutput, ReportRenderer.Format.JUNIT, report, err)
         || !writeExtra(htmlOutput, ReportRenderer.Format.HTML, report, err)) {
       return EXIT_ERROR;
     }
-
-    String rendered = ReportRenderer.of(format, useColor(), workingDir, failOn).render(report);
+    String rendered = report.apply(ReportRenderer.of(format, useColor(), workingDir, failOn));
     if (output != null) {
       try {
         write(output, rendered);
@@ -527,16 +528,11 @@ public final class Main implements Callable<Integer> {
       out.print(rendered);
       out.flush();
     }
-    return report.hasAtLeast(failOn) ? EXIT_FINDINGS : EXIT_OK;
-  }
-
-  private int notFetched(FetchException e, PrintWriter err) {
-    err.println("hls-analyzer: could not fetch " + Sanitize.text(clean(e.uri() + ": " + e.getMessage())));
-    return EXIT_FETCH;
+    return exit;
   }
 
   private int serve(PrintWriter err) {
-    if (input != null || !headers.isEmpty() || timeoutSeconds <= 0) {
+    if (input != null || streams != null || !headers.isEmpty() || timeoutSeconds <= 0) {
       err.println("hls-analyzer: --mcp takes no URL and no --header: the assistant gives the URL with each call");
       return EXIT_USAGE;
     }
@@ -582,12 +578,12 @@ public final class Main implements Callable<Integer> {
   }
 
   /** Writes one of the additional report files; false when that failed. */
-  private boolean writeExtra(Path file, ReportRenderer.Format as, AnalysisReport report, PrintWriter err) {
+  private boolean writeExtra(Path file, ReportRenderer.Format as, Function<ReportRenderer, String> report, PrintWriter err) {
     if (file == null) {
       return true;
     }
     try {
-      write(file, ReportRenderer.of(as, false, workingDir, failOn).render(report));
+      write(file, report.apply(ReportRenderer.of(as, false, workingDir, failOn)));
       return true;
     } catch (IOException e) {
       err.println("hls-analyzer: cannot write " + file + ": " + e.getMessage());

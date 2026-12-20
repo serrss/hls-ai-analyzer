@@ -2,6 +2,7 @@ package ai.hlsanalyzer.report;
 
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.play.Playback;
@@ -10,6 +11,7 @@ import ai.hlsanalyzer.probe.Content;
 import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.Finding;
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -48,20 +50,73 @@ public final class HtmlRenderer implements ReportRenderer {
       .sim span{position:absolute;font:11px/1.4 var(--mono);color:var(--muted)}.sim ul{list-style:none;margin:0;padding:0;font:12px/22px var(--mono);color:var(--muted);white-space:nowrap}
       .sim line{stroke:var(--line)}.sim .load{fill:var(--text)}.sim .gone{fill:none;stroke:var(--warn)}\
       .sim .stall{fill:var(--err);opacity:.45}.sim .wait{fill:var(--line)}.sim *{vector-effect:non-scaling-stroke}
+      .stream{padding:12px 18px;margin:0 0 8px}summary{cursor:pointer}summary::after{content:"Open";margin-left:auto;color:var(--muted);font-size:14px}\
+      [open]>summary::after{content:"Close"}.stream[open]{padding-bottom:24px}\
+      .stream .card{background:var(--bg)}.stream h2{font-size:18px;margin:28px 0 12px}.stream b{min-width:3.2em}.stream strong{overflow-wrap:anywhere}.stream summary strong,.stream>strong{min-width:12em}
       footer{margin-top:48px;font-size:14px;color:var(--muted)}@media print{.card{break-inside:avoid}}
       """;
 
   @Override
   public String render(AnalysisReport r) {
     StringBuilder h = new StringBuilder(16_384);
+    start(h, r.status());
+    h.append("<h1>HLS analysis</h1>\n");
+    contents(h, r);
+    end(h, r.version(), r.startedAt());
+    return h.toString();
+  }
+
+  @Override
+  public String render(Overview o) {
+    StringBuilder h = new StringBuilder(65_536);
+    start(h, o.status());
+    h.append("<h1>HLS analysis</h1>\n<p>").append(esc(o.headline())).append(".</p>\n<p class=\"muted\">").append(o.counts().errors())
+        .append(" error(s), ").append(o.counts().warnings()).append(" warning(s), ").append(o.counts().info()).append(" info in ")
+        .append(String.format(Locale.ROOT, "%.1fs", o.durationMs() / 1000.0)).append(".</p>\n<h2>Streams</h2>\n");
+    for (Overview.Stream s : o.byUrgency()) {
+      String status = s.status() == null ? "GONE" : s.status().name();
+      String row = "<b class=\"" + (s.status() == null ? "FAIL" : status) + "\">" + status + "</b><strong>" + esc(s.name()) + "</strong><span class=\"muted\">"
+          + esc(TextRenderer.brief(s)) + "</span>";
+      if (s.report() == null) {
+        h.append("<div class=\"card stream head\">").append(row).append("</div>\n");
+        continue;
+      }
+      h.append("<details class=\"card stream\"><summary class=\"head\">").append(row).append("</summary>\n");
+      contents(h, s.report());
+      h.append("</details>\n");
+    }
+    if (!o.checks().isEmpty()) {
+      h.append("<h2>Findings in all streams</h2>\n");
+    }
+    for (Overview.Check k : o.checks()) {
+      h.append("<div class=\"card\"><div class=\"head\"><b class=\"").append(k.severity()).append("\">").append(k.severity()).append("</b>")
+          .append(check(k.code())).append("<span class=\"muted\">").append(esc(TextRenderer.where(k, o))).append("</span></div><p>")
+          .append(esc(k.message())).append("</p></div>\n");
+    }
+    o.notes().forEach(n -> h.append("<p class=\"muted\">").append(esc(n)).append("</p>\n"));
+    end(h, o.version(), o.startedAt());
+    return h.toString();
+  }
+
+  private static void start(StringBuilder h, AnalysisReport.Status status) {
     h.append("<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n")
         .append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; "
             + "img-src data:\">\n")
         .append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-        .append("<meta name=\"robots\" content=\"noindex\">\n<title>HLS analysis: ").append(r.status())
+        .append("<meta name=\"robots\" content=\"noindex\">\n<title>HLS analysis: ").append(status)
         .append("</title>\n<style>\n").append(CSS).append("</style>\n</head>\n<body>\n<div class=\"bars\"></div>\n<main>\n");
-    h.append("<p><span class=\"status ").append(r.status()).append("\">").append(r.status()).append("</span></p>\n")
-        .append("<h1>HLS analysis</h1>\n<p><code>").append(esc(r.url())).append("</code></p>\n<p class=\"muted\">")
+    h.append("<p><span class=\"status ").append(status).append("\">").append(status).append("</span></p>\n");
+  }
+
+  private static void end(StringBuilder h, String version, Instant startedAt) {
+    h.append("<footer>HLS AI Analyzer ").append(esc(version)).append(", ")
+        .append(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC).format(startedAt))
+        .append(". <a href=\"https://hls-ai-analyzer.com\">hls-ai-analyzer.com</a></footer>\n</main>\n</body>\n</html>\n");
+  }
+
+  /** Everything about one stream. */
+  private static void contents(StringBuilder h, AnalysisReport r) {
+    h.append("<p><code>").append(esc(r.url())).append("</code></p>\n<p class=\"muted\">")
         .append(esc(TextRenderer.overview(r))).append(' ').append(r.counts().errors()).append(" error(s), ")
         .append(r.counts().warnings()).append(" warning(s), ").append(r.counts().info()).append(" info.</p>\n");
 
@@ -88,11 +143,6 @@ public final class HtmlRenderer implements ReportRenderer {
       r.notes().forEach(n -> h.append("<li>").append(esc(n)).append("</li>\n"));
       h.append("</ul>\n");
     }
-    h.append("<footer>HLS AI Analyzer ").append(esc(r.version())).append(", ")
-        .append(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'", Locale.ROOT).withZone(ZoneOffset.UTC)
-            .format(r.startedAt()))
-        .append(". <a href=\"https://hls-ai-analyzer.com\">hls-ai-analyzer.com</a></footer>\n</main>\n</body>\n</html>\n");
-    return h.toString();
   }
 
   private static void review(StringBuilder h, AiSummary ai) {
@@ -113,18 +163,17 @@ public final class HtmlRenderer implements ReportRenderer {
   private static void finding(StringBuilder h, Finding f, String base) {
     String where = ReportRenderer.shortSource(f.source(), base) + (f.line() == null ? "" : ":" + f.line());
     h.append("<div class=\"card\"><div class=\"head\"><b class=\"").append(f.severity()).append("\">").append(f.severity())
-        .append("</b>");
-    String url = CheckCatalog.get().find(f.code()).map(CheckCatalog.Check::url).orElse(null);
-    if (url == null) {
-      h.append("<b>").append(esc(f.code())).append("</b>");
-    } else {
-      h.append("<b><a href=\"").append(esc(url)).append("\">").append(esc(f.code())).append("</a></b>");
-    }
+        .append("</b>").append(check(f.code()));
     h.append("<code class=\"muted\">").append(esc(where)).append("</code></div><p>").append(esc(f.message()));
     if (f.reference() != null) {
       h.append(" <span class=\"muted\">").append(esc(f.reference())).append("</span>");
     }
     h.append("</p></div>\n");
+  }
+
+  /** The code of a check, with a link to what it means. */
+  private static String check(String code) {
+    return CheckCatalog.get().find(code).map(c -> "<b><a href=\"" + esc(c.url()) + "\">" + esc(code) + "</a></b>").orElse("<b>" + esc(code) + "</b>");
   }
 
   private static void simulated(StringBuilder h, Simulation s) {
