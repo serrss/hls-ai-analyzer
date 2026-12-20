@@ -35,7 +35,7 @@ public final class PlaylistParser {
 
     Playlist p = new Playlist(uri, lines);
     p.bom = bom;
-    p.startsWithExtM3u = !lines.isEmpty() && lines.get(0).strip().equals("#EXTM3U");
+    p.startsWithExtM3u = !lines.isEmpty() && Text.strip(lines.get(0)).equals("#EXTM3U");
 
     long mediaSequence = preScanMediaSequence(lines);
     Variables variables = new Variables(uri, imported);
@@ -71,7 +71,7 @@ public final class PlaylistParser {
       if (raw.indexOf('\t') >= 0) {
         p.tabLines.add(lineNo);
       }
-      String line = raw.strip();
+      String line = Text.strip(raw);
       if (line.isEmpty()) {
         continue;
       }
@@ -204,7 +204,7 @@ public final class PlaylistParser {
         extinfLine = pendingExtinf.line();
         String v = pendingExtinf.value() == null ? "" : pendingExtinf.value();
         int comma = v.indexOf(',');
-        durationText = (comma < 0 ? v : v.substring(0, comma)).strip();
+        durationText = Text.strip(comma < 0 ? v : v.substring(0, comma));
         title = comma < 0 ? null : v.substring(comma + 1);
         duration = parseDuration(durationText);
       }
@@ -265,9 +265,9 @@ public final class PlaylistParser {
 
   private static long preScanMediaSequence(List<String> lines) {
     for (String l : lines) {
-      String s = l.strip();
+      String s = Text.strip(l);
       if (s.startsWith("#EXT-X-MEDIA-SEQUENCE:")) {
-        String v = s.substring("#EXT-X-MEDIA-SEQUENCE:".length()).strip();
+        String v = Text.strip(s.substring("#EXT-X-MEDIA-SEQUENCE:".length()));
         if (AttributeList.isDecimalInteger(v)) {
           try {
             return Long.parseLong(v);

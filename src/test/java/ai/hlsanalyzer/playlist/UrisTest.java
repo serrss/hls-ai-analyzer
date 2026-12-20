@@ -2,11 +2,14 @@ package ai.hlsanalyzer.playlist;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** {@link Uris#resolve} claims RFC 3986 reference resolution. */
 class UrisTest {
@@ -112,6 +115,24 @@ class UrisTest {
     assertNull(Uris.resolve(base, "seg 1.ts"));
     assertNull(Uris.resolve(base, "a|b.ts"));
     assertNull(Uris.resolve(base, null));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"seg\u00A01.ts", "seg\u2003.ts", "\u202Fseg.ts", "seg.ts\u3000", "seg\u2028.ts"})
+  void specialSpacesAreNotAllowed(String uri) {
+    assertThrows(URISyntaxException.class, () -> Uris.parse(uri));
+    assertNull(Uris.resolve(RFC_BASE, uri));
+  }
+
+  @Test
+  void otherCharactersAreAllowed() throws Exception {
+    assertEquals(new URI("http://example.com/\u00FC/\u65E5.ts"), Uris.parse("http://example.com/\u00FC/\u65E5.ts"));
+  }
+
+  @Test
+  void aHostMayEndWithADot() throws Exception {
+    assertEquals("example.com.", Uris.parse("http://example.com.:8080/a.ts").getHost());
+    assertEquals(URI.create("http://example.com./a.ts"), Uris.resolve(URI.create("http://example.com./b.m3u8"), "a.ts"));
   }
 
   @ParameterizedTest

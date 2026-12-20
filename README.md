@@ -4,7 +4,7 @@
 [![Java](https://img.shields.io/badge/java-17+-red.svg)](https://jdk.java.net/)
 [![Maven](https://img.shields.io/badge/maven-build-blue.svg)](https://maven.apache.org/)
 
-**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [all checks](https://hls-ai-analyzer.com/checks) · [player](https://hls-ai-analyzer.com/player) · [changelog](CHANGELOG.md)
+**Website: [hls-ai-analyzer.com](https://hls-ai-analyzer.com)** · [check a playlist](https://hls-ai-analyzer.com/check) · [all checks](https://hls-ai-analyzer.com/checks) · [player](https://hls-ai-analyzer.com/player) · [changelog](CHANGELOG.md)
 
 ![The analyzer finds three mistakes in a stream, explains one, and passes the stream once they are fixed](docs/demo.gif)
 
@@ -85,7 +85,7 @@ java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m
 ```
 
 ```
-hls-analyzer 0.9.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 0.10.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -154,6 +154,19 @@ Other assistants take the same command in their list of servers:
 
 Three tools: `analyze_stream` (a URL, a local path or a recording, also with `watch_seconds` for live streams and `profile` for Apple devices), `explain_check` and `list_checks`. They only read. Since the assistant picks the URL, reports are always redacted, a file that isn't a playlist is never quoted, and the addresses where cloud servers keep credentials (link-local and two others) are refused, also when a playlist or a redirect leads there. Local files and your own network can be reached, as from the command line.
 
+### In the browser and in JavaScript
+
+[hls-ai-analyzer.com/check](https://hls-ai-analyzer.com/check) checks the playlists of a stream without an installation. Give it an address, a text or files. You can edit a playlist there and see what changes. Everything stays in your browser.
+
+The checks behind it are a JavaScript module, compiled from the same Java classes. Each release has it as `hls-checker.js`, for your own pages and tools:
+
+```js
+import { check } from "./hls-checker.js";
+const { findings } = check([{ url, text }]);
+```
+
+It sees only the text of playlists. Segments, keys, servers and live updates need the command line. [web/README.md](web/README.md) has the details.
+
 ### Options
 
 | Option | Description |
@@ -204,7 +217,7 @@ Three tools: `analyze_stream` (a URL, a local path or a recording, also with `wa
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.9.0
+- uses: serrss/hls-ai-analyzer@v0.10.0
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -265,7 +278,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.9.0
+- uses: serrss/hls-ai-analyzer@v0.10.0
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
@@ -349,7 +362,7 @@ mvn verify            # build and run the tests (ffprobe-based tests are skipped
 | `report` | Text, JSON, Markdown, HTML, SARIF and JUnit output |
 | `cli` | Command line |
 
-The source of [hls-ai-analyzer.com](https://hls-ai-analyzer.com) is in [`site/`](site/README.md). [`evaluation/`](evaluation/README.md) has what the analyzer finds in 41 public test streams, and the script to measure it again.
+[`web/`](web/README.md) compiles the checks to a JavaScript module. Code in `playlist` and `validate` runs there too, and a test compares both. The source of [hls-ai-analyzer.com](https://hls-ai-analyzer.com) is in [`site/`](site/README.md). [`evaluation/`](evaluation/README.md) has what the analyzer finds in 41 public test streams, and the script to measure it again.
 
 ---
 

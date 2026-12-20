@@ -1,0 +1,44 @@
+// What the module offers to other programs, see web/README.md.  node --test web/test/*.mjs
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+const { check, links } = await import(new URL("../target/hls-checker.js", import.meta.url));
+const MASTER = '#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="English",URI="audio/en.m3u8"\n#EXT-X-STREAM-INF:BANDWIDTH=800000,AUDIO="a"\nlow.m3u8?token=1\n';
+const MEDIA = "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:9,\na.ts\n#EXT-X-ENDLIST\n";
+const codes = (report) => report.findings.map((f) => f.code);
+
+test("links() lists the media playlists with their addresses", () => {
+  const url = "https://example.com/a/master.m3u8";
+  assert.deepEqual(links({ url, text: MASTER }).map((l) => [l.role, l.url]), [["variant", "https://example.com/a/low.m3u8?token=1"], ["audio", "https://example.com/a/audio/en.m3u8"]]);
+  assert.equal(links({ url, finalUrl: "https://cdn.example.com/master.m3u8", text: MASTER })[0].url, "https://cdn.example.com/low.m3u8?token=1");
+  assert.deepEqual(links({ url, text: MEDIA }), []);
+  assert.deepEqual(links({ text: "something else" }), []);
+});
+
+test("check() names the line and the rule", () => {
+  const report = check([{ url: "https://example.com/a.m3u8", text: MEDIA }]);
+  assert.equal(report.status, "FAIL");
+  const long = report.findings.find((f) => f.code === "EXTINF_EXCEEDS_TARGET");
+  assert.deepEqual([long.severity, long.source, long.line, long.reference], ["ERROR", "https://example.com/a.m3u8", 3, "RFC 8216 §4.3.3.1"]);
+});
+
+test("a playlist without an address", () => assert.ok(codes(check([{ text: MEDIA }])).includes("EXTINF_EXCEEDS_TARGET")));
+
+test("a playlist that the server didn't send", () => {
+  const url = "https://example.com/master.m3u8";
+  const report = check([{ url, text: MASTER }, { url: "https://example.com/low.m3u8?token=1", problem: "HTTP 404" }]);
+  assert.ok(report.findings.some((f) => f.code === "PLAYLIST_UNREACHABLE" && f.message.includes("HTTP 404")));
+  assert.equal(report.notes.length, 1, "the audio playlist wasn't given, which is a note and not a mistake");
+});
+
+test("the profile for Apple devices", () => {
+  const its = (profile) => codes(check([{ text: MASTER }], { profile })).filter((c) => c.startsWith("APPLE_"));
+  assert.equal(its("none").length, 0);
+  assert.ok(its("apple").length > 0);
+});
+
+test("wrong arguments", () => {
+  assert.throws(() => check([]), /at least one playlist/);
+  assert.throws(() => check([{ text: MEDIA }], { profile: "android" }), /Unknown profile android/);
+  assert.throws(() => check([{ url: "no t", text: MEDIA }]), /Not a valid URL/);
+});

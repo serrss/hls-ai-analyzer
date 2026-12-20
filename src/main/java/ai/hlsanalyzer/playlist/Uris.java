@@ -21,7 +21,7 @@ public final class Uris {
     }
     URI r;
     try {
-      r = new URI(ref.trim());
+      r = parse(Text.trim(ref));
     } catch (URISyntaxException e) {
       return null;
     }
@@ -72,9 +72,26 @@ public final class Uris {
       out.append('#').append(r.getRawFragment());
     }
     try {
-      return new URI(out.toString());
+      return parse(out.toString());
     } catch (URISyntaxException e) {
       return null;
+    }
+  }
+
+  /**
+   * {@code new URI(s)}, with the same result in Java and when it is compiled to JavaScript. The class there accepts
+   * non-breaking and other special spaces, and fails on a host name that ends with a dot.
+   */
+  public static URI parse(String s) throws URISyntaxException {
+    for (int i = 0; i < s.length(); i++) {
+      if (s.charAt(i) > 127 && Character.isSpaceChar(s.charAt(i))) {
+        throw new URISyntaxException(s, "Illegal character", i);
+      }
+    }
+    try {
+      return new URI(s);
+    } catch (IndexOutOfBoundsException e) {
+      return new URI(s.replaceFirst("^((?:[^:/?#]+:)?//[^/?#]*?)\\.(?=:|[/?#]|$)", "$1"));
     }
   }
 

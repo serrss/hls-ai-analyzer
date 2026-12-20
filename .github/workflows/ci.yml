@@ -100,22 +100,36 @@ jobs:
           jq -e '.runs[0].results | map(.ruleId) | index("EXTINF_EXCEEDS_TARGET")' "$SARIF"
 
   site:
-    name: Website
+    name: JavaScript module and website
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
 
+      - name: Compile the checks to JavaScript
+        run: |
+          mvn -B -q install -DskipTests
+          mvn -B -q -f web/pom.xml package
+
+      - name: Compare them with the Java classes
+        run: node --test web/test/*.test.mjs
+
       - name: Build the site
         run: node site/tools/build.mjs
 
-      - name: Test the worker
-        run: node --test site/tools/worker.test.mjs
+      - name: Test its scripts
+        run: node --test site/tools/*.test.mjs
 
   docker:
     name: Docker image

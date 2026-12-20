@@ -20,7 +20,7 @@ public record ByteRange(long length, Long offset, Long resolvedOffset, String ra
     if (raw == null) {
       return Optional.empty();
     }
-    Matcher m = FORMAT.matcher(raw.trim());
+    Matcher m = FORMAT.matcher(Text.trim(raw));
     if (!m.matches()) {
       return Optional.empty();
     }

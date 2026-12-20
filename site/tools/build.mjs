@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
@@ -280,11 +280,18 @@ const values = {
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
 
+// ---- the checker: the analyzer's checks as a JavaScript module, which web/ builds from the same classes
+const module = join(repo, "web", "target", "hls-checker.js");
+const checker = await import(pathToFileURL(module)).catch(() => fail("web/target/hls-checker.js is missing. Build it with: mvn -q install -DskipTests && mvn -q -f web package"));
+if (checker.version() !== version) fail(`web/target/hls-checker.js is version ${checker.version()}, not ${version}. Build it again`);
+
 // ---- write dist
 const dist = join(site, "dist");
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 cpSync(join(site, "src"), dist, { recursive: true });
+cpSync(module, join(dist, "hls-checker.js"));
+for (const f of readdirSync(join(site, "samples", "stream")).filter((f) => f.endsWith(".m3u8"))) cpSync(join(site, "samples", "stream", f), join(dist, "example", f));
 const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_top.html"), foot: read(site, "src", "_foot.html") };
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }

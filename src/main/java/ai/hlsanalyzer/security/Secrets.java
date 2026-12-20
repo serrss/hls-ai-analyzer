@@ -1,8 +1,10 @@
 package ai.hlsanalyzer.security;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -102,8 +104,8 @@ public final class Secrets {
       out = hide(DEFINE_VALUE_FIRST, out, name -> "VALUE=\"" + REDACTED + "\",NAME=\"" + name + "\"");
     }
     if (out.indexOf('%') >= 0) {
-      out = ENCODED_PARAM.matcher(out).replaceAll(m -> Matcher.quoteReplacement(
-          anyMayBeCredential(m.group(1), m.group(2)) ? m.group(1) + m.group(2) + m.group(3) + REDACTED : m.group()));
+      out = replaceEach(ENCODED_PARAM, out, m -> anyMayBeCredential(m.group(1), m.group(2))
+          ? m.group(1) + m.group(2) + m.group(3) + REDACTED : m.group());
       out = ENCODED_USER_INFO.matcher(out).replaceAll(REDACTED);
     }
     return out.contains("//") ? USER_INFO.matcher(out).replaceAll(REDACTED) : out;
@@ -127,7 +129,7 @@ public final class Secrets {
 
   private static boolean anyMayBeCredential(String name, String inBrackets) {
     return mayBeCredential(name) || (!inBrackets.isEmpty()
-        && BRACKET.splitAsStream(inBrackets).anyMatch(Secrets::mayBeCredential));
+        && Arrays.stream(BRACKET.split(inBrackets)).anyMatch(Secrets::mayBeCredential));
   }
 
   private static boolean mayBeCredential(String anyCase) {
@@ -138,7 +140,17 @@ public final class Secrets {
 
   /** Replaces the matches whose first group names a possible credential. */
   private static String hide(Pattern pattern, String text, UnaryOperator<String> replacement) {
-    return pattern.matcher(text).replaceAll(m -> Matcher.quoteReplacement(
-        mayBeCredential(m.group(1)) ? replacement.apply(m.group(1)) : m.group()));
+    return replaceEach(pattern, text, m -> mayBeCredential(m.group(1)) ? replacement.apply(m.group(1)) : m.group());
+  }
+
+  private static String replaceEach(Pattern pattern, String text, Function<Matcher, String> replacement) {
+    Matcher m = pattern.matcher(text);
+    StringBuilder out = new StringBuilder();
+    int done = 0;
+    while (m.find()) {
+      out.append(text, done, m.start()).append(replacement.apply(m));
+      done = m.end();
+    }
+    return done == 0 ? text : out.append(text, done, text.length()).toString();
   }
 }

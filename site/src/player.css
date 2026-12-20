@@ -66,7 +66,7 @@
 .p-check input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--text); }
 .p-cta { margin-top: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .p-note { max-width: 100ch; color: var(--faint) !important; font-size: 14.5px; line-height: 1.6; }
-.p-save + .p-note { margin-top: 14px; }
+.p-save + .p-note, .p-more { margin-top: 14px; }
 .p-save .p-note { grid-column: 1 / -1; margin: 0; }
 
 @media (max-width: 1020px) {

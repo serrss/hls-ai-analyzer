@@ -25,28 +25,43 @@ jobs:
       - name: Install FFmpeg (for ffprobe-based tests)
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
       - name: Build and test
-        run: mvn -B verify
+        run: mvn -B install
 
-      - name: Write the checksum
-        working-directory: target
-        run: sha256sum hls-analyzer.jar > hls-analyzer.jar.sha256
+      - name: Build and test the JavaScript module
+        run: |
+          mvn -B -q -f web/pom.xml package
+          node --test web/test/*.test.mjs
 
-      - name: Attest which commit and workflow built the jar
+      - name: Collect the files and write the checksums
+        run: |
+          mkdir release
+          cp target/hls-analyzer.jar web/target/hls-checker.js web/hls-checker.d.ts release/
+          cd release
+          sha256sum hls-analyzer.jar > hls-analyzer.jar.sha256
+          sha256sum hls-checker.js > hls-checker.js.sha256
+
+      - name: Attest which commit and workflow built them
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: target/hls-analyzer.jar
+          subject-path: |
+            release/hls-analyzer.jar
+            release/hls-checker.js
 
       - name: Take the notes from the changelog
         env:
           TAG: ${{ github.ref_name }}
         run: |
           awk -v v="${TAG#v}" '/^## /{f=($2==v);next} f' CHANGELOG.md \
-            | sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/#g; s#](evaluation/#](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/evaluation/#g" > notes.md
+            | sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/#g; s#](evaluation/#](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/evaluation/#g; s#](web/#](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/web/#g" > notes.md
           test -s notes.md
 
-      - name: Publish the release with the jar
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" target/hls-analyzer.jar target/hls-analyzer.jar.sha256 --title "$TAG" --notes-file notes.md
+        run: gh release create "$TAG" release/* --title "$TAG" --notes-file notes.md

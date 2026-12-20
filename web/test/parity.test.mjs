@@ -1,0 +1,81 @@
+// The module has to say exactly what the Java classes say. This breaks the sample playlists in thousands of ways and compares
+// both reports. After building both:  node --test web/test/*.mjs
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+const repo = fileURLToPath(new URL("../..", import.meta.url));
+const { check, version } = await import(new URL("../target/hls-checker.js", import.meta.url));
+const samples = join(repo, "site", "samples");
+const NOW = 1797780000000, EACH = Number(process.env.MUTATIONS ?? 60);
+
+const read = (f) => readFileSync(join(samples, f), "utf8");
+const files = ["game", "single", "stream"].flatMap((d) => readdirSync(join(samples, d)).filter((f) => f.endsWith(".m3u8")).map((f) => `${d}/${f}`));
+const every = files.flatMap((f) => read(f).split("\n"));
+
+let seed = 7; // the same playlists on each run
+const pick = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+const one = (list) => list[pick(list.length)];
+const HOSTS = ["http://10.0.0.1", "https://user:pw@h.example.com", "http://[::1]", "//x.local", "file:///etc", "https://h.example.com:99999", "http://999.1.1.1", "https://h.example.com."];
+const ENDS = [" ", "\t", "\r", "\u00a0", "\u3000", "é", "😀", "\u0000", ",X=1"];
+const CHANGES = [
+  (lines, i) => lines.splice(i, 1),
+  (lines, i) => lines.splice(i, 0, one(every)),
+  (lines, i) => { lines[i] = lines[i].slice(0, pick(lines[i].length + 1)); },
+  (lines, i) => { lines[i] = lines[i].replace(/\d+(\.\d+)?/, () => String(one([0, -1, 1e10, 3.5, 99999999999999999999n, 7]))); },
+  (lines, i) => { const k = lines[i].indexOf('"'); if (k >= 0) lines[i] = lines[i].slice(0, k) + lines[i].slice(k + 1); },
+  (lines, i) => { lines[i] = lines[i].replace(",", ",,"); },
+  (lines, i) => { lines[i] += one(ENDS); },
+  (lines, i) => { const k = pick(lines.length); [lines[i], lines[k]] = [lines[k], lines[i]]; },
+  (lines, i) => { lines[i] = lines[i].replace(/https?:\/\/[^/"]+/, () => one(HOSTS)); },
+];
+const broken = (text) => {
+  const lines = text.split("\n");
+  for (let k = 1 + pick(4); k-- && lines.length;) one(CHANGES)(lines, pick(lines.length));
+  return lines.join("\n");
+};
+
+const cases = [];
+const add = (playlists) => { for (const profile of ["none", "apple"]) cases.push({ playlists, profile, now: NOW }); };
+for (const f of files) {
+  const url = `https://cdn.example.com/${f}`, text = read(f);
+  add([{ url, text }]);
+  for (let k = 0; k < EACH; k++) add([{ url, text: broken(text) }]);
+}
+for (let k = 0; k <= EACH * 5; k++) { // whole streams
+  const all = ["master", "1080p", "720p", "360p", "audio", "subs"].map((f) => ({ url: `https://cdn.example.com/${f}.m3u8`, text: read(`stream/${f}.m3u8`) }));
+  if (k) {
+    for (const p of all) if (!pick(3)) p.text = broken(p.text);
+    if (!pick(5)) { const p = all[1 + pick(5)]; delete p.text; p.problem = "HTTP 404"; }
+    if (!pick(5)) all.splice(1 + pick(5), 1);
+    if (!pick(6)) all[1].finalUrl = "http://other.example.com/x/y.m3u8?token=abc";
+  }
+  add(all);
+}
+
+const dir = mkdtempSync(join(tmpdir(), "parity-"));
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+test("the version is the one of the analyzer", () => {
+  assert.equal(version(), readFileSync(join(repo, "pom.xml"), "utf8").match(/<artifactId>hls-analyzer<\/artifactId>\s*<version>([^<]+)/)[1]);
+});
+
+test(`the same reports as in Java for ${cases.length} cases`, () => {
+  const input = join(dir, "cases.jsonl"), output = join(dir, "reports.jsonl");
+  writeFileSync(input, cases.map((c) => JSON.stringify(c)).join("\n"));
+  execFileSync("java", ["-cp", join(repo, "target", "hls-analyzer.jar"), fileURLToPath(new URL("Reference.java", import.meta.url)), input, output, version()]);
+  const reports = readFileSync(output, "utf8").trim().split("\n"), codes = new Set();
+  assert.equal(reports.length, cases.length);
+  cases.forEach(({ playlists, ...options }, i) => {
+    const java = JSON.parse(reports[i]);
+    delete java.durationMs;
+    for (const p of java.playlists) delete p.segments;
+    for (const f of java.findings) codes.add(f.code);
+    assert.deepEqual(check(playlists, options), java, `case ${i}: ${JSON.stringify(playlists)}`);
+  });
+  assert.ok(codes.size > 90, `only ${codes.size} checks found something`);
+});

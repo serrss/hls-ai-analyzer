@@ -60,14 +60,14 @@ public final class AttributeList {
       int comma = text.indexOf(',', i);
       if (eq == n || (comma >= 0 && comma < eq)) {
         int end = comma < 0 ? n : comma;
-        String junk = text.substring(i, end).trim();
+        String junk = Text.trim(text.substring(i, end));
         if (!junk.isEmpty()) {
           problems.add("attribute without a value: '" + junk + "'");
         }
         i = end + 1;
         continue;
       }
-      String name = text.substring(i, eq).trim();
+      String name = Text.trim(text.substring(i, eq));
       if (!NAME.matcher(name).matches()) {
         problems.add("invalid attribute name '" + name + "' (only A-Z, 0-9 and '-' are allowed)");
       }
