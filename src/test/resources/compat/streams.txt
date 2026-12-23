@@ -1,0 +1,3 @@
+../media/valid-master.m3u8 good
+../playlists/media-broken.m3u8 broken
+nowhere.m3u8 missing

@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** The variables of one playlist (EXT-X-DEFINE, RFC 8216bis §4.3) while it is being parsed. */
 final class Variables {
@@ -37,9 +38,16 @@ final class Variables {
 
   /** Reads one EXT-X-DEFINE tag. */
   void define(AttributeList a, int line) {
+    long kinds = Stream.of("NAME", "IMPORT", "QUERYPARAM").filter(a::has).count();
+    if (kinds != 1) {
+      problems.put(line, "EXT-X-DEFINE has " + (kinds == 0 ? "none" : "more than one") + " of NAME, IMPORT and QUERYPARAM.");
+    }
     String name = a.getOrNull("NAME");
     if (name != null) {
       values.putIfAbsent(name, a.get("VALUE").orElse(""));
+      if (!a.has("VALUE")) {
+        problems.put(line, "EXT-X-DEFINE gives the variable " + name + " no VALUE.");
+      }
       return;
     }
     name = a.getOrNull("IMPORT");

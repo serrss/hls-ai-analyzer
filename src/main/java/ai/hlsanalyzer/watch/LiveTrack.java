@@ -200,12 +200,16 @@ public final class LiveTrack {
     }
   }
 
+  /** Their messages have names, positions or sums of the current window, so the same mistake reads differently in each load. */
+  private static final Set<String> MOVING = Set.of("SCTE35_CHECKSUM_WRONG", "MAP_MISSING", "BYTERANGE_OVERLAP", "BYTERANGE_MISSING",
+      "LL_HOLD_BACK_TOO_LONG", "START_NEAR_LIVE_EDGE", "START_OUTSIDE_PLAYLIST", "TARGETDURATION_TOO_LONG");
+
   /** New validator findings that were not present at the start. */
   private void appeared(Playlist cur) {
     Set<String> keys = new HashSet<>();
     for (Finding f : PlaylistValidator.validate(cur)) {
       // Lines move with the window, and so does the number of messages that one finding is about.
-      String key = f.code() + (f.code().equals("SCTE35_CHECKSUM_WRONG") ? "" : "|" + f.message().replaceAll("\\(line \\d+\\)", ""));
+      String key = f.code() + (MOVING.contains(f.code()) ? "" : "|" + f.message().replaceAll("\\((?:line \\d+|\\d+x)\\)", ""));
       keys.add(key);
       if (initialFindingKeys != null && !initialFindingKeys.contains(key) && reported.add("validator|" + f.code())) {
         findings.add(new Finding(f.severity(), f.code(), "Appeared while watching: " + f.message(), source,

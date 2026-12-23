@@ -58,7 +58,7 @@
     <div>
       <h2 id="h-more">Check the whole stream</h2>
       <p>The command line does this for every quality and language: it loads the init segments, compares each with its keys, and checks timing, codecs and bitrate of encrypted segments without decrypting them. It also finds media that should be encrypted and isn't.</p>
-      <p class="p-cta"><a class="btn" href="/#start">Get the command line</a><a class="btn" href="/checks/DRM_KEY_ID_MISMATCH">See the DRM checks</a></p>
+      <p class="p-cta"><a class="btn" href="/install">Get the command line</a><a class="btn" href="/checks/DRM_KEY_ID_MISMATCH">See the DRM checks</a></p>
     </div>
     <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai https://example.com/master.m3u8</code></pre></div>
     <p class="p-note">A pssh box names keys but never contains them, so it isn't secret. Whether a license server really answers can only be seen with a player that has a license.</p>

@@ -22,7 +22,8 @@ final class ReviewPrompt {
       The deterministic findings are authoritative: never contradict them, and never invent problems that the \
       findings, playlist excerpts or ffprobe data don't support.
       Explain what matters in plain language, most serious playback impact first, merging findings that share a \
-      root cause. Give one concrete fix per issue. You may add observations that are clearly visible in the \
+      root cause. In "codes", list the code of every finding the issue is about, exactly as given. An issue without a \
+      finding has an empty list. Give one concrete fix per issue. You may add observations that are clearly visible in the \
       excerpts or probe data, marked as severity "info".
       A "comparison" lists what differs from a reference stream that should be alike, from before to after. Say which \
       of these differences viewers will notice, as severity "info", and not that they are mistakes.
@@ -36,7 +37,7 @@ final class ReviewPrompt {
   /** Spells out the JSON shape for models that can't be given a schema. */
   static final String SYSTEM_WITHOUT_SCHEMA = SYSTEM + "\nRespond with a JSON object with keys status "
       + "(OK|WARN|FAIL), summary (string) and issues (array of {severity: error|warning|info, title, explanation, "
-      + "recommendation}).";
+      + "recommendation, codes: array of finding codes}).";
 
   private static final int MAX_FINDINGS = 80;
   /** Longer strings are cut. Real URLs and messages are shorter, and so are excerpts as a whole. */
@@ -141,12 +142,13 @@ final class ReviewPrompt {
     ObjectNode issue = JSON.createObjectNode();
     issue.put("type", "object");
     issue.put("additionalProperties", false);
-    issue.putArray("required").add("severity").add("title").add("explanation").add("recommendation");
+    issue.putArray("required").add("severity").add("title").add("explanation").add("recommendation").add("codes");
     ObjectNode ip = issue.putObject("properties");
     ip.putObject("severity").put("type", "string").putArray("enum").add("error").add("warning").add("info");
     ip.putObject("title").put("type", "string");
     ip.putObject("explanation").put("type", "string");
     ip.putObject("recommendation").put("type", "string");
+    ip.putObject("codes").put("type", "array").putObject("items").put("type", "string");
 
     ObjectNode s = JSON.createObjectNode();
     s.put("type", "object");
@@ -171,8 +173,10 @@ final class ReviewPrompt {
     }
     List<AiSummary.Issue> issues = new ArrayList<>();
     for (JsonNode i : r.path("issues")) {
+      List<String> codes = new ArrayList<>();
+      i.path("codes").forEach(c -> codes.add(c.asText()));
       issues.add(new AiSummary.Issue(i.path("severity").asText("info"), i.path("title").asText(""),
-          i.path("explanation").asText(""), i.path("recommendation").asText("")));
+          i.path("explanation").asText(""), i.path("recommendation").asText(""), List.copyOf(codes)));
     }
     return new AiSummary(model, r.path("status").asText("WARN"), r.path("summary").asText(""), List.copyOf(issues),
         tokens);

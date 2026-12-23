@@ -89,6 +89,7 @@ public final class TextRenderer implements ReportRenderer {
         if (!i.recommendation().isBlank()) {
           out.append(lines("Fix: " + Sanitize.text(i.recommendation()), "     ", null)).append(nl);
         }
+        out.append(dimmed(Sanitize.text(i.basis()), "     ")).append(nl);
       }
     }
     if (r.notes() != null && !r.notes().isEmpty()) {

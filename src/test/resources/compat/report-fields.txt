@@ -1,0 +1,199 @@
+AiSummary.issues array of AiSummaryIssue
+AiSummary.model string
+AiSummary.status string
+AiSummary.summary string
+AiSummary.totalTokens integer
+AiSummaryIssue.codes array? of string
+AiSummaryIssue.explanation string?
+AiSummaryIssue.recommendation string?
+AiSummaryIssue.severity string?
+AiSummaryIssue.title string?
+AnalysisReport.ai AiSummary
+AnalysisReport.comparison StreamComparisonResult
+AnalysisReport.counts AnalysisReportCounts
+AnalysisReport.durationMs integer
+AnalysisReport.findings array of Finding
+AnalysisReport.fixes array of AnalysisReportCorrected
+AnalysisReport.notes array of string
+AnalysisReport.playlistType string
+AnalysisReport.playlists array of PlaylistReport
+AnalysisReport.simulation Simulation
+AnalysisReport.startedAt string
+AnalysisReport.status string
+AnalysisReport.tool string
+AnalysisReport.url string
+AnalysisReport.version string
+AnalysisReport.watch AnalysisReportWatchSummary
+AnalysisReportCorrected.changes array? of FixerChange
+AnalysisReportCorrected.file string?
+AnalysisReportCorrected.source string?
+AnalysisReportCounts.errors integer
+AnalysisReportCounts.info integer
+AnalysisReportCounts.warnings integer
+AnalysisReportWatchSummary.averageUpdateSeconds number
+AnalysisReportWatchSummary.ended boolean
+AnalysisReportWatchSummary.failedReloads integer
+AnalysisReportWatchSummary.firstMediaSequence integer
+AnalysisReportWatchSummary.lastMediaSequence integer
+AnalysisReportWatchSummary.newSeconds number
+AnalysisReportWatchSummary.newSegments integer
+AnalysisReportWatchSummary.others array of AnalysisReportWatchSummary
+AnalysisReportWatchSummary.reloads integer
+AnalysisReportWatchSummary.seconds number
+AnalysisReportWatchSummary.uri string
+Content.black number
+Content.damage integer
+Content.firstError string
+Content.frozen number
+Content.loudness number
+Content.peak number
+Content.seconds number
+Content.silent boolean
+DrmData.contentId string
+DrmData.format string
+DrmData.keyIds array of string
+DrmData.licenseUrl string
+DrmData.provider string
+DrmData.scheme string
+DrmData.system string
+DrmData.systemId string
+Finding.alsoIn array of string
+Finding.code string
+Finding.line integer
+Finding.message string
+Finding.reference string
+Finding.severity string
+Finding.source string
+FixerChange.after string
+FixerChange.before string
+FixerChange.codes array of string
+FixerChange.line integer
+FixerChange.newLine integer
+Overview.checks array of OverviewCheck
+Overview.counts AnalysisReportCounts
+Overview.durationMs integer
+Overview.notes array of string
+Overview.startedAt string
+Overview.status string
+Overview.streams array of OverviewStream
+Overview.tool string
+Overview.totals OverviewTotals
+Overview.version string
+OverviewCheck.code string?
+OverviewCheck.findings integer
+OverviewCheck.message string?
+OverviewCheck.severity string?
+OverviewCheck.streams array? of string
+OverviewStream.error string
+OverviewStream.name string
+OverviewStream.report AnalysisReport
+OverviewStream.url string
+OverviewTotals.fail integer
+OverviewTotals.notLoaded integer
+OverviewTotals.ok integer
+OverviewTotals.streams integer
+OverviewTotals.warn integer
+Playback.finished boolean
+Playback.kbps number
+Playback.loads array of PlaybackLoad
+Playback.network string
+Playback.seconds number
+Playback.stalls array of PlaybackStall
+Playback.startup number
+Playback.switches integer
+Playback.wastedKb number
+Playback.watched array of PlaybackWatched
+PlaybackLoad.abandoned boolean
+PlaybackLoad.at number
+PlaybackLoad.bytes integer
+PlaybackLoad.from number
+PlaybackLoad.quality string?
+PlaybackLoad.seconds number
+PlaybackLoad.to number
+PlaybackStall.at number
+PlaybackStall.seconds number
+PlaybackWatched.quality string?
+PlaybackWatched.seconds number
+PlaylistReport.drm array of string
+PlaylistReport.error string
+PlaylistReport.label string
+PlaylistReport.live boolean
+PlaylistReport.partTarget number
+PlaylistReport.playlistType string
+PlaylistReport.renditionCount integer
+PlaylistReport.role string
+PlaylistReport.segmentCount integer
+PlaylistReport.segments array of SegmentReport
+PlaylistReport.targetDuration integer
+PlaylistReport.totalDuration number
+PlaylistReport.type string
+PlaylistReport.uri string
+PlaylistReport.variantCount integer
+PlaylistReport.version integer
+ProbeResult.avOffset number
+ProbeResult.duration number
+ProbeResult.formatName string
+ProbeResult.keyFrames ProbeResultKeyFrames
+ProbeResult.mediaDuration number
+ProbeResult.startTime number
+ProbeResult.streams array of ProbeResultStreamInfo
+ProbeResultKeyFrames.atStart boolean
+ProbeResultKeyFrames.longestGap number
+ProbeResultStreamInfo.channels integer
+ProbeResultStreamInfo.codec string
+ProbeResultStreamInfo.frameRate string
+ProbeResultStreamInfo.height integer
+ProbeResultStreamInfo.profile string
+ProbeResultStreamInfo.sampleRate integer
+ProbeResultStreamInfo.type string
+ProbeResultStreamInfo.width integer
+Protection.drm array of DrmData
+Protection.tracks array of ProtectionTrack
+ProtectionTrack.encrypted boolean
+ProtectionTrack.format string
+ProtectionTrack.keyId string
+ProtectionTrack.pattern string
+ProtectionTrack.scheme string
+ProtectionTrack.type string
+SegmentReport.bitrateKbps number
+SegmentReport.bytes integer
+SegmentReport.content Content
+SegmentReport.contentType string
+SegmentReport.cues WebVttCues
+SegmentReport.encrypted boolean
+SegmentReport.error string
+SegmentReport.extinf number
+SegmentReport.httpStatus integer
+SegmentReport.probe ProbeResult
+SegmentReport.protection Protection
+SegmentReport.redirectedTo string
+SegmentReport.sequence integer
+SegmentReport.uri string
+Simulation.connections array of Playback
+Simulation.first string
+Simulation.qualities array of SimulationQuality
+Simulation.seconds number
+SimulationQuality.averageKbps integer
+SimulationQuality.kbps integer
+SimulationQuality.name string?
+StreamComparisonDifference.after string
+StreamComparisonDifference.area string
+StreamComparisonDifference.before string
+StreamComparisonDifference.change string
+StreamComparisonDifference.effect string
+StreamComparisonDifference.everywhere boolean
+StreamComparisonDifference.what string
+StreamComparisonDifference.where array of string
+StreamComparisonMistake.after integer
+StreamComparisonMistake.before integer
+StreamComparisonMistake.code string?
+StreamComparisonMistake.message string?
+StreamComparisonMistake.severity string?
+StreamComparisonResult.differences array? of StreamComparisonDifference
+StreamComparisonResult.mistakes array? of StreamComparisonMistake
+StreamComparisonResult.notes array? of string
+StreamComparisonResult.playlists integer
+StreamComparisonResult.reference string?
+WebVttCues.count integer
+WebVttCues.end number
+WebVttCues.start number

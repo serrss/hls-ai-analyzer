@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<title>More than the rules · HLS AI Analyzer</title>
+<meta name="description" content="Look at the picture, simulate slow connections, compare two streams, replay a browser session and correct playlists, with real results of the analyzer.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/features">
+<meta property="og:title" content="More than the rules">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-features">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main">
+<div class="wrap ck-head">
+  <h1>More than the rules</h1>
+  <p class="lede">The specification says how a playlist is written. These options look at what viewers get. Everything shown here is real output.</p>
+</div>
+<section class="sec" id="picture">
+  <div class="wrap">
+    <div class="title"><h2>It looks at the picture, too</h2><p>A stream can follow every rule and still show a black screen. With <code>--content</code>, the analyzer decodes the segments, compares the pictures of all qualities, and measures how loud they are.</p></div>
+    <figure>
+      <div class="window sheet">{{sheet}}
+      </div>
+      <figcaption class="same">Four qualities of one stream, with the same time in the same column. The playlists have no mistakes. <a href="/example/report">Open the whole report</a>. Pictures: Big Buck Bunny, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="sec" id="slow">
+  <div class="wrap">
+    <div class="title"><h2>It plays on your connection. And in a train?</h2><p>One scene that is too large for its quality, and playback stops for everyone with a slow connection. With <code>--simulate</code>, the analyzer plays the stream on 3G, in a train or on any connection you describe. It only asks for the size of each segment.</p></div>
+    <figure>
+      <div class="window runs">{{runs}}
+      </div>
+      <figcaption class="same">One stream on three connections. Each block is a segment while it loads, in the row of its quality. Where it's red, playback has stopped. <a href="/simulate">Try it with your stream and draw the connection yourself</a>.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="sec" id="compare">
+  <div class="wrap">
+    <div class="title"><h2>Is it still the same stream?</h2><p>A new encoder or a second CDN should change nothing for viewers. With <code>--compare</code>, the analyzer reads both streams and lists what is different.</p></div>
+    <div class="window">
+      <table class="diff">
+        <thead><tr><th scope="col">Where</th><th scope="col">What</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+        <tbody>{{compareRows}}</tbody>
+      </table>
+    </div>
+    <p class="same">{{compareSame}} <a href="/compare">Compare two of your own in the browser</a></p>
+  </div>
+</section>
+
+<section class="sec" id="replay">
+  <div class="wrap split">
+    <figure class="window session">
+      <p class="bar"><span class="name">session.har</span><span>{{sessionSummary}}</span></p>
+      <div class="falls" role="img" aria-label="The requests of a player over {{sessionSeconds}} seconds. One segment failed, two took longer than they play, and one reload got an older playlist.">{{sessionRows}}</div>
+      <ul class="found">{{sessionFindings}}</ul>
+    </figure>
+    <div class="title"><h2>It works for you. What did they get?</h2><p>Every browser can save what a page loaded as a HAR file. Pass that file in, and the analyzer checks what the player really received: each reload of the live playlist, each failed request, each segment that came too late. Nothing is requested from the network.</p>
+      <ol class="three"><li>Play the stream in <a href="/player">the player on this site</a>, or in any page with the developer tools open.</li><li>When the problem shows, save the session as a HAR file.</li><li>Run <code>hls-analyzer session.har</code></li></ol>
+      <p class="small">A HAR file can hold cookies and tokens, so treat it like a password.</p>
+      <p><a class="btn" href="/player">Open the player</a></p></div>
+  </div>
+</section>
+
+<section class="sec" id="fix">
+  <div class="wrap split">
+    <div class="title"><h2>Some of it corrects itself</h2><p>A missing quote, a version number that is too low, a space in a file name: such mistakes have only one sensible correction. With <code>--fix</code>, the analyzer writes corrected copies to a folder and leaves the originals alone.</p>
+      <p>Each correction is checked again, and one that would bring a new problem is dropped. What needs a decision stays in the report for you.</p>
+      <p><a class="btn" href="/check#/example/broken.m3u8">Try it on this playlist</a></p></div>
+    <figure class="window mend">
+      <p class="bar"><span class="name">broken.m3u8</span><span>{{fixSummary}}</span></p>
+      <ol class="pl" tabindex="0" aria-label="The corrected playlist, with the lines it replaces crossed out">{{fixRows}}</ol>
+    </figure>
+  </div>
+</section>
+
+<section class="sec" id="play">
+  <div class="wrap">
+    <div class="title"><h2>Find the bug</h2><p>{{roundCount}} playlists, one wrong line in each. Click the one you suspect.</p></div>
+  <div class="window game" id="game">
+    <div class="g-top"><span id="g-round">Playlist 1 of {{roundCount}}</span><span id="g-score">0 found</span></div>
+    <div class="g-body">{{rounds}}
+      <div class="g-end" hidden><p class="big" id="g-total"></p><p>The analyzer takes less than a second for each of them, and it doesn't get tired at playlist nine hundred.</p></div>
+    </div>
+    <div class="g-bot"><p id="g-say" aria-live="polite">Every playlist here has exactly one wrong line.</p><button class="btn" type="button" id="g-next" hidden>Next playlist</button><button class="btn ghost" type="button" id="g-show">Show me</button><a class="btn primary" href="#start" id="g-done" hidden>Check your own stream</a></div>
+  </div>
+  </div>
+</section>
+</main>
+{{foot}}
+</body>
+</html>

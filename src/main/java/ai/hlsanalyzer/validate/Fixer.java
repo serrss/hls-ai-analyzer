@@ -493,12 +493,12 @@ public final class Fixer {
     private boolean quotes(boolean add) {
       boolean changed = false;
       for (Tag t : playlist.tags()) {
-        if (PlaylistValidator.ATTRIBUTE_LIST_TAGS.contains(t.name())) {
+        if (AttributeRules.hasAttributes(t.name())) {
           changed |= edit(t, attributes -> {
             boolean any = false;
             for (Map.Entry<String, String> a : attributes.entrySet()) {
-              boolean wrong = add ? !quoted(a.getValue()) && PlaylistValidator.mustBeQuoted(t.name(), a.getKey(), a.getValue())
-                  : quoted(a.getValue()) && PlaylistValidator.UNQUOTED_ATTRIBUTES.contains(a.getKey());
+              boolean wrong = add ? !quoted(a.getValue()) && AttributeRules.mustBeQuoted(t.name(), a.getKey(), a.getValue())
+                  : quoted(a.getValue()) && AttributeRules.mustNotBeQuoted(t.name(), a.getKey());
               if (wrong) {
                 // The only value of CLOSED-CAPTIONS without quotes is NONE, so "none" isn't the name of a group.
                 a.setValue(!add ? unquoted(a.getValue()) : a.getKey().equals("CLOSED-CAPTIONS")
@@ -548,7 +548,7 @@ public final class Fixer {
         }
       }
       for (Tag t : playlist.tags()) {
-        if (invalid.contains(t.line()) && PlaylistValidator.ATTRIBUTE_LIST_TAGS.contains(t.name())) {
+        if (invalid.contains(t.line()) && AttributeRules.hasAttributes(t.name())) {
           changed |= edit(t, a -> {
             String value = a.get("URI");
             String encoded = value == null ? null : encode(value);

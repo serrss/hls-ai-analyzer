@@ -1,0 +1,61 @@
+/* How the analyzer is tested. One scale for every bar: noticed, still valid, missed. */
+.page-tested { --seen: #d9d7d1; --valid: #4a4a54; --lost: var(--red); }
+.page-tested .sec { padding-top: clamp(80px, 9vw, 128px); }
+.t-sum { margin-bottom: 40px; }
+#broken { padding-top: 40px; }
+.t-bar { display: flex; gap: 2px; height: 28px; }
+.t-bar i, .t-way i { flex: 1 1 0; min-width: 2px; border-radius: 3px; }
+.t-seen { --tone: var(--seen); } .t-valid { --tone: var(--valid); } .t-lost { --tone: var(--lost); }
+.t-bar i, .t-way i { background: var(--tone); }
+.t-key { display: flex; flex-wrap: wrap; gap: 8px 36px; margin: 18px 0 14px; color: var(--muted); font-size: 15px; }
+.t-key li { display: flex; align-items: baseline; gap: 8px; }
+.t-key li::before { content: ""; align-self: center; width: 10px; height: 10px; border-radius: 2px; background: var(--tone); }
+.t-key b { color: var(--text); font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.t-sum figcaption { max-width: 44em; color: var(--muted); font-size: 15px; }
+
+.t-cols { display: flex; }
+.t-cols span { width: 76px; text-align: right; }
+.t-cols { padding-right: 34px; }
+.t-way { border-top: 1px solid var(--line); }
+.bar + .t-way { border-top: 0; }
+.t-way summary { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 76px 76px 34px; align-items: center; min-height: 48px; padding: 0 20px; cursor: pointer; list-style: none; font-size: 15px; transition: background .15s; }
+.t-way summary::-webkit-details-marker { display: none; }
+.t-way summary:focus-visible { outline-offset: -3px; }
+.t-way summary > span:nth-child(n+3) { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.t-way summary > span.some { color: var(--err-text); }
+.t-way .t-row { display: flex; gap: 2px; height: 8px; margin-right: 12px; }
+.t-way summary::after { content: ""; justify-self: end; width: 7px; height: 7px; margin-right: 3px; border: solid var(--faint); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); transition: transform .18s var(--out); }
+.t-way[open] summary::after { transform: translateY(1px) rotate(225deg); }
+.t-way[open] summary { background: var(--raised); }
+.t-case { padding: 18px 20px 22px; background: var(--raised); }
+.t-case ol { font: 400 13px/1.7 var(--mono); font-stretch: 87.5%; }
+.t-case li { display: grid; grid-template-columns: 62px minmax(0, 1fr); color: var(--muted); overflow-wrap: anywhere; }
+.t-case li::before { content: attr(data-k); color: var(--faint); font: 400 14px/1.6 var(--sans); }
+.t-case li code { font-size: 1em; white-space: pre-wrap; color: inherit; }
+.t-case li:last-child { color: var(--text); }
+.t-case p { margin-top: 12px; padding-left: 62px; color: var(--muted); font-size: 15px; }
+.t-case p a { color: var(--text); }
+@media (hover: hover) { .t-way summary:hover { background: var(--hover); } }
+@media (prefers-reduced-motion: reduce) { .t-way summary::after { transition: none; } }
+
+.t-streams { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px 72px; align-items: start; }
+.t-streams .tried { display: block; margin: 0; padding: 0; border: 0; }
+.t-top li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 46px; padding: 0 20px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.t-top li:first-child { border-top: 0; }
+.t-top a { font: 400 12.5px/1.5 var(--mono); font-stretch: 87.5%; overflow-wrap: anywhere; }
+.page-tested .cta { margin-top: 36px; }
+@media (max-width: 860px) {
+  .t-streams { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .t-bar { height: 22px; }
+  .t-key { gap: 6px 24px; }
+  .t-cols { padding-right: 26px; } .t-cols span { width: 56px; }
+  .t-way summary { grid-template-columns: minmax(0, 1fr) 56px 56px 26px; padding: 12px 16px 14px; row-gap: 10px; line-height: 1.35; }
+  .t-way .t-row { grid-row: 2; grid-column: 1 / -1; margin: 0; }
+  .page-tested .bar { padding: 0 16px; }
+  .t-case { padding: 14px 16px 18px; }
+  .t-case li { grid-template-columns: minmax(0, 1fr); }
+  .t-case li + li { margin-top: 8px; }
+  .t-case p { padding-left: 0; }
+}

@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-23",
+  "version": "1.0.0-rc.1",
+  "provider": "ollama",
+  "model": "llama2",
+  "playlists": 30,
+  "valid": 6,
+  "answered": 24,
+  "validSentToTheModel": 0,
+  "medianSeconds": 18.6,
+  "modelAlone": {
+    "statusRight": 22,
+    "errors": 50,
+    "errorsNamed": 49,
+    "codes": 74,
+    "codesInvented": 2,
+    "issues": 75,
+    "severitiesRight": 73,
+    "alarms": 2
+  },
+  "shown": {
+    "statusRight": 24,
+    "errors": 50,
+    "errorsNamed": 49,
+    "codes": 72,
+    "codesInvented": 0,
+    "issues": 75,
+    "severitiesRight": 75,
+    "alarms": 0
+  }
+}

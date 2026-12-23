@@ -28,4 +28,10 @@ GitHub Actions builds each release from its tag, with actions pinned to a commit
 gh attestation verify hls-analyzer.jar --repo serrss/hls-ai-analyzer
 ```
 
+The Docker image has one, too, from 1.0.0 on:
+
+```sh
+gh attestation verify oci://ghcr.io/serrss/hls-ai-analyzer:1 --repo serrss/hls-ai-analyzer
+```
+
 CodeQL checks every pull request, and Dependabot proposes dependency updates once a month.

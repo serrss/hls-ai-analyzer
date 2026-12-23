@@ -18,7 +18,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 
 ## What it checks
 
-Every check has a page with what it means, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET). 168 of them have [an example](docs/EXAMPLES.md): a playlist with the mistake, and the same playlist without it. `--explain` prints it:
+Every check has a page with what it means, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET). 187 of them have [an example](docs/EXAMPLES.md): a playlist with the mistake, and the same playlist without it. `--explain` prints it:
 
 ```
 $ java -jar hls-analyzer.jar --explain MEDIA_DEFAULT_WITHOUT_AUTOSELECT
@@ -55,45 +55,33 @@ Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as 
 
 ---
 
-## Installation & Setup
+## Installation
 
-### Requirements
+| | |
+|---|---|
+| **Homebrew** (macOS, Linux) | `brew install serrss/tap/hls-analyzer`, then `hls-analyzer <url>` |
+| **Docker** | `docker run --rm ghcr.io/serrss/hls-ai-analyzer:1 --no-ai <url>` |
+| **Jar** (Java 17+) | `curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar`, then `java -jar hls-analyzer.jar <url>` |
+| **GitHub Actions** | `uses: serrss/hls-ai-analyzer@v1`, [see below](#in-ci) |
 
-- **Java 17+**, and **Maven** if you build it yourself.
-- **FFmpeg** (`ffprobe`) for segment media checks. Without it, segments are still downloaded and checked for reachability and MPEG-TS structure.
+Homebrew and Docker bring **FFmpeg** along. With the jar, install it yourself (`brew install ffmpeg` or `sudo apt install ffmpeg`). Without it, segments are still downloaded and checked for reachability and MPEG-TS structure.
+
+To check files with Docker, share their folder:
 
 ```sh
-brew install ffmpeg            # macOS
-sudo apt install ffmpeg        # Ubuntu / Debian
+docker run --rm -v "$PWD:/data:ro" ghcr.io/serrss/hls-ai-analyzer:1 --no-ai /data/out/master.m3u8
 ```
 
-### Download
+[SECURITY.md](SECURITY.md#how-releases-are-built) shows how to check where a jar or an image comes from.
 
-```sh
-curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
-java -jar hls-analyzer.jar --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
-```
+**What stays the same**: check codes, options, exit codes and the JSON report keep working until 2.0. [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) has the details, and [a schema](docs/report.schema.json) describes the report.
 
-[SECURITY.md](SECURITY.md#how-releases-are-built) shows how to check where a jar comes from.
-
-### Build
+### Build it yourself
 
 ```sh
 git clone https://github.com/serrss/hls-ai-analyzer.git
 cd hls-ai-analyzer
-mvn clean package
-```
-
-This produces one runnable jar with all dependencies: `target/hls-analyzer.jar`.
-
-### Docker
-
-The image includes FFmpeg:
-
-```sh
-docker build -t hls-analyzer .
-docker run --rm hls-analyzer --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
-docker run --rm -v "$PWD:/data:ro" hls-analyzer --no-ai /data/out/master.m3u8
+mvn clean package        # makes target/hls-analyzer.jar, with all dependencies
 ```
 
 ---
@@ -101,11 +89,11 @@ docker run --rm -v "$PWD:/data:ro" hls-analyzer --no-ai /data/out/master.m3u8
 ## Usage
 
 ```sh
-java -jar target/hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+java -jar hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```
-hls-analyzer 0.18.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.0.0-rc.1  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -122,7 +110,7 @@ Findings
 Result: WARN — 0 error(s), 1 warning(s), 1 info
 ```
 
-Local files work too, including their segments: `java -jar target/hls-analyzer.jar ./out/master.m3u8`.
+Local files work too, including their segments: `java -jar hls-analyzer.jar ./out/master.m3u8`.
 
 ### Correct what is obvious
 
@@ -181,7 +169,7 @@ java -jar hls-analyzer.jar --no-ai --streams channels.txt --html report.html
 ```
 
 ```
-hls-analyzer 0.18.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+hls-analyzer 1.0.0-rc.1  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
 
 Streams
   GONE  Music   not loaded: HTTP 404
@@ -269,7 +257,7 @@ The player is a model. It starts with the first variant, keeps 30 seconds in the
 A stream can be fine now and still have failed for a viewer an hour ago. Browsers save what a page loaded as a HAR file, and the analyzer checks that:
 
 ```sh
-java -jar target/hls-analyzer.jar --no-ai --redact session.har
+java -jar hls-analyzer.jar --no-ai --redact session.har
 ```
 
 1. Open the developer tools on the *Network* tab, then load the page and play until the problem shows.
@@ -392,7 +380,7 @@ const { findings } = check([{ url, text }]);
 As a GitHub Action (it installs FFmpeg if needed and writes the report to the job summary):
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.18.0
+- uses: serrss/hls-ai-analyzer@v1
   id: hls
   with:
     url: out/master.m3u8          # or an https:// URL
@@ -409,7 +397,7 @@ As a GitHub Action (it installs FFmpeg if needed and writes the report to the jo
 To check many streams in one job, give the action a list in place of `url`, or the name of a file with one:
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.18.0
+- uses: serrss/hls-ai-analyzer@v1
   with:
     streams: |
       https://example.com/news/master.m3u8    News
@@ -465,7 +453,7 @@ The second run reports, and fails on, only what wasn't there before. A finding i
 #### Streams behind a login
 
 ```yaml
-- uses: serrss/hls-ai-analyzer@v0.18.0
+- uses: serrss/hls-ai-analyzer@v1
   with:
     url: https://example.com/live/master.m3u8
     headers: "Authorization: Bearer ${{ secrets.STREAM_TOKEN }}"
@@ -490,10 +478,12 @@ The AI review works with four providers:
 
 ```sh
 export ANTHROPIC_API_KEY=...
-java -jar target/hls-analyzer.jar <url>                                       # Claude
-java -jar target/hls-analyzer.jar --model claude-haiku-5-5 <url>              # a cheaper Claude model
-java -jar target/hls-analyzer.jar --ai-provider ollama --model qwen3 <url>    # local, no key
+java -jar hls-analyzer.jar <url>                                       # Claude
+java -jar hls-analyzer.jar --model claude-haiku-5-5 <url>              # a cheaper Claude model
+java -jar hls-analyzer.jar --ai-provider ollama --model qwen3 <url>    # local, no key
 ```
+
+Each point of the review names the findings it is based on. The analyzer holds the model to them: a severity comes from the checks, a code that no check reported is dropped, and what no check confirms is marked as an observation. Errors that the review leaves out are listed. A stream without findings isn't sent at all, because models asked about it tend to make problems up ([measured](evaluation/README.md#the-ai-review)).
 
 The analyzer sends the findings, short playlist excerpts (the first 80 lines of the master and 40 of one variant) and the ffprobe results to the model, and prints a prioritized review with a fix per issue. The answer is constrained to a JSON schema. Without a key, the review is skipped with a note; use `--no-ai` to skip it explicitly.
 
@@ -513,7 +503,7 @@ Each setting is taken from the command line first, then the environment, then a 
 
 ```sh
 cp config.properties.example my-ai.properties   # fill in, keep it out of git
-java -jar target/hls-analyzer.jar --config my-ai.properties <url>
+java -jar hls-analyzer.jar --config my-ai.properties <url>
 ```
 
 ### Safety with untrusted streams
@@ -565,13 +555,7 @@ See [LICENSE](https://opensource.org/licenses/Apache-2.0) for details.
 
 Found a security problem? See [SECURITY.md](SECURITY.md).
 
-**Contributions are welcome!** If you find a bug or have a feature request:
-
-1. **Fork the repository** on GitHub.
-2. **Create a feature branch** (`git checkout -b feature-new`).
-3. **Commit your changes** (`git commit -m "Add new feature"`).
-4. **Push to GitHub** (`git push origin feature-new`).
-5. **Open a Pull Request**.
+Bug reports, wrong findings and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says what helps, how to build and test, and what a new check needs.
 
 ---
 

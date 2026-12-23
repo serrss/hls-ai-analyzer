@@ -98,6 +98,25 @@ class LiveWatcherEdgeCasesTest {
     assertTrue(r.message().contains("Segment " + gone + ".ts (media sequence " + removed + ")"), describe(f));
   }
 
+  /**
+   * the message has the name of a segment or a place in the file, so the same mistake looks new as soon as the window moves.
+   * The report then has it twice, the second time with "Appeared while watching".
+   */
+  @ParameterizedTest
+  @ValueSource(strings = {"#EXTINF:6,\n%d.m4s\n", "#EXTINF:6,\n#EXT-X-BYTERANGE:1500@%d000\nall.ts\n"})
+  void aMistakeFromTheStartDoesNotAppearLater(String segment) {
+    String[] loads = new String[3];
+    for (int first = 0; first < loads.length; first++) {
+      StringBuilder s = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:6\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:" + (first + 1) + "\n");
+      for (int i = first + 1; i < first + 6; i++) {
+        s.append(segment.formatted(i));
+      }
+      loads[first] = s.toString();
+    }
+    List<Finding> f = replay(6, loads).findings();
+    assertTrue(f.stream().noneMatch(x -> x.message().startsWith("Appeared while watching")), describe(f));
+  }
+
   // ---------------------------------------------------------------- byte ranges
 
   /** Segments of 1000 bytes in one file. Only the first range has an offset, the others go on from there. */

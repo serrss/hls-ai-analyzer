@@ -1,0 +1,898 @@
+{
+  "$schema" : "https://json-schema.org/draft/2020-12/schema",
+  "$id" : "https://hls-ai-analyzer.com/report.schema.json",
+  "title" : "Report of HLS AI Analyzer",
+  "description" : "What --format json writes. With --streams it is the overview of all streams. New fields can come with any version, so ignore those you don't know.",
+  "type" : "object",
+  "required" : [ "schemaVersion" ],
+  "properties" : {
+    "schemaVersion" : {
+      "const" : 1
+    }
+  },
+  "anyOf" : [ {
+    "$ref" : "#/$defs/AnalysisReport"
+  }, {
+    "$ref" : "#/$defs/Overview"
+  } ],
+  "$defs" : {
+    "AiSummary" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "model" : {
+          "type" : "string"
+        },
+        "status" : {
+          "type" : "string"
+        },
+        "summary" : {
+          "type" : "string"
+        },
+        "issues" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/AiSummaryIssue"
+          }
+        },
+        "totalTokens" : {
+          "type" : "integer"
+        }
+      }
+    },
+    "AiSummaryIssue" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "severity" : {
+          "type" : [ "string", "null" ]
+        },
+        "title" : {
+          "type" : [ "string", "null" ]
+        },
+        "explanation" : {
+          "type" : [ "string", "null" ]
+        },
+        "recommendation" : {
+          "type" : [ "string", "null" ]
+        },
+        "codes" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "type" : "string"
+          }
+        }
+      }
+    },
+    "AnalysisReport" : {
+      "type" : "object",
+      "required" : [ "durationMs" ],
+      "properties" : {
+        "tool" : {
+          "type" : "string"
+        },
+        "version" : {
+          "type" : "string"
+        },
+        "url" : {
+          "type" : "string"
+        },
+        "playlistType" : {
+          "type" : "string"
+        },
+        "startedAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "durationMs" : {
+          "type" : "integer"
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "OK", "WARN", "FAIL" ]
+        },
+        "counts" : {
+          "$ref" : "#/$defs/AnalysisReportCounts"
+        },
+        "playlists" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/PlaylistReport"
+          }
+        },
+        "findings" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/Finding"
+          }
+        },
+        "watch" : {
+          "$ref" : "#/$defs/AnalysisReportWatchSummary"
+        },
+        "ai" : {
+          "$ref" : "#/$defs/AiSummary"
+        },
+        "fixes" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/AnalysisReportCorrected"
+          }
+        },
+        "comparison" : {
+          "$ref" : "#/$defs/StreamComparisonResult"
+        },
+        "simulation" : {
+          "$ref" : "#/$defs/Simulation"
+        },
+        "notes" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        }
+      }
+    },
+    "AnalysisReportCorrected" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "source" : {
+          "type" : [ "string", "null" ]
+        },
+        "file" : {
+          "type" : [ "string", "null" ]
+        },
+        "changes" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/FixerChange"
+          }
+        }
+      }
+    },
+    "AnalysisReportCounts" : {
+      "type" : "object",
+      "required" : [ "errors", "warnings", "info" ],
+      "properties" : {
+        "errors" : {
+          "type" : "integer"
+        },
+        "warnings" : {
+          "type" : "integer"
+        },
+        "info" : {
+          "type" : "integer"
+        }
+      }
+    },
+    "AnalysisReportWatchSummary" : {
+      "type" : "object",
+      "required" : [ "seconds", "reloads", "failedReloads", "newSegments", "ended" ],
+      "properties" : {
+        "uri" : {
+          "type" : "string"
+        },
+        "seconds" : {
+          "type" : "number"
+        },
+        "reloads" : {
+          "type" : "integer"
+        },
+        "failedReloads" : {
+          "type" : "integer"
+        },
+        "newSegments" : {
+          "type" : "integer"
+        },
+        "firstMediaSequence" : {
+          "type" : "integer"
+        },
+        "lastMediaSequence" : {
+          "type" : "integer"
+        },
+        "averageUpdateSeconds" : {
+          "type" : "number"
+        },
+        "ended" : {
+          "type" : "boolean"
+        },
+        "newSeconds" : {
+          "type" : "number"
+        },
+        "others" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/AnalysisReportWatchSummary"
+          }
+        }
+      }
+    },
+    "Content" : {
+      "type" : "object",
+      "required" : [ "seconds", "damage" ],
+      "properties" : {
+        "seconds" : {
+          "type" : "number"
+        },
+        "black" : {
+          "type" : "number"
+        },
+        "frozen" : {
+          "type" : "number"
+        },
+        "loudness" : {
+          "type" : "number"
+        },
+        "peak" : {
+          "type" : "number"
+        },
+        "silent" : {
+          "type" : "boolean"
+        },
+        "damage" : {
+          "type" : "integer"
+        },
+        "firstError" : {
+          "type" : "string"
+        }
+      }
+    },
+    "DrmData" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "system" : {
+          "type" : "string"
+        },
+        "systemId" : {
+          "type" : "string"
+        },
+        "format" : {
+          "type" : "string"
+        },
+        "keyIds" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "scheme" : {
+          "type" : "string"
+        },
+        "provider" : {
+          "type" : "string"
+        },
+        "contentId" : {
+          "type" : "string"
+        },
+        "licenseUrl" : {
+          "type" : "string"
+        }
+      }
+    },
+    "Finding" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "severity" : {
+          "type" : "string",
+          "enum" : [ "ERROR", "WARNING", "INFO" ]
+        },
+        "code" : {
+          "type" : "string"
+        },
+        "message" : {
+          "type" : "string"
+        },
+        "source" : {
+          "type" : "string"
+        },
+        "line" : {
+          "type" : "integer"
+        },
+        "reference" : {
+          "type" : "string"
+        },
+        "alsoIn" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        }
+      }
+    },
+    "FixerChange" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "codes" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "line" : {
+          "type" : "integer"
+        },
+        "newLine" : {
+          "type" : "integer"
+        },
+        "before" : {
+          "type" : "string"
+        },
+        "after" : {
+          "type" : "string"
+        }
+      }
+    },
+    "Overview" : {
+      "type" : "object",
+      "required" : [ "durationMs" ],
+      "properties" : {
+        "tool" : {
+          "type" : "string"
+        },
+        "version" : {
+          "type" : "string"
+        },
+        "startedAt" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "durationMs" : {
+          "type" : "integer"
+        },
+        "status" : {
+          "type" : "string",
+          "enum" : [ "OK", "WARN", "FAIL" ]
+        },
+        "counts" : {
+          "$ref" : "#/$defs/AnalysisReportCounts"
+        },
+        "totals" : {
+          "$ref" : "#/$defs/OverviewTotals"
+        },
+        "checks" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/OverviewCheck"
+          }
+        },
+        "streams" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/OverviewStream"
+          }
+        },
+        "notes" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        }
+      }
+    },
+    "OverviewCheck" : {
+      "type" : "object",
+      "required" : [ "findings" ],
+      "properties" : {
+        "severity" : {
+          "type" : [ "string", "null" ],
+          "enum" : [ "ERROR", "WARNING", "INFO", null ]
+        },
+        "code" : {
+          "type" : [ "string", "null" ]
+        },
+        "findings" : {
+          "type" : "integer"
+        },
+        "streams" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "message" : {
+          "type" : [ "string", "null" ]
+        }
+      }
+    },
+    "OverviewStream" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "name" : {
+          "type" : "string"
+        },
+        "url" : {
+          "type" : "string"
+        },
+        "error" : {
+          "type" : "string"
+        },
+        "report" : {
+          "$ref" : "#/$defs/AnalysisReport"
+        }
+      }
+    },
+    "OverviewTotals" : {
+      "type" : "object",
+      "required" : [ "streams", "ok", "warn", "fail", "notLoaded" ],
+      "properties" : {
+        "streams" : {
+          "type" : "integer"
+        },
+        "ok" : {
+          "type" : "integer"
+        },
+        "warn" : {
+          "type" : "integer"
+        },
+        "fail" : {
+          "type" : "integer"
+        },
+        "notLoaded" : {
+          "type" : "integer"
+        }
+      }
+    },
+    "Playback" : {
+      "type" : "object",
+      "required" : [ "seconds", "kbps", "switches", "wastedKb", "finished" ],
+      "properties" : {
+        "network" : {
+          "type" : "string"
+        },
+        "startup" : {
+          "type" : "number"
+        },
+        "stalls" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/PlaybackStall"
+          }
+        },
+        "seconds" : {
+          "type" : "number"
+        },
+        "kbps" : {
+          "type" : "number"
+        },
+        "switches" : {
+          "type" : "integer"
+        },
+        "watched" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/PlaybackWatched"
+          }
+        },
+        "wastedKb" : {
+          "type" : "number"
+        },
+        "loads" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/PlaybackLoad"
+          }
+        },
+        "finished" : {
+          "type" : "boolean"
+        }
+      }
+    },
+    "PlaybackLoad" : {
+      "type" : "object",
+      "required" : [ "from", "to", "at", "seconds", "bytes", "abandoned" ],
+      "properties" : {
+        "quality" : {
+          "type" : [ "string", "null" ]
+        },
+        "from" : {
+          "type" : "number"
+        },
+        "to" : {
+          "type" : "number"
+        },
+        "at" : {
+          "type" : "number"
+        },
+        "seconds" : {
+          "type" : "number"
+        },
+        "bytes" : {
+          "type" : "integer"
+        },
+        "abandoned" : {
+          "type" : "boolean"
+        }
+      }
+    },
+    "PlaybackStall" : {
+      "type" : "object",
+      "required" : [ "at", "seconds" ],
+      "properties" : {
+        "at" : {
+          "type" : "number"
+        },
+        "seconds" : {
+          "type" : "number"
+        }
+      }
+    },
+    "PlaybackWatched" : {
+      "type" : "object",
+      "required" : [ "seconds" ],
+      "properties" : {
+        "quality" : {
+          "type" : [ "string", "null" ]
+        },
+        "seconds" : {
+          "type" : "number"
+        }
+      }
+    },
+    "PlaylistReport" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "role" : {
+          "type" : "string"
+        },
+        "uri" : {
+          "type" : "string"
+        },
+        "label" : {
+          "type" : "string"
+        },
+        "type" : {
+          "type" : "string"
+        },
+        "version" : {
+          "type" : "integer"
+        },
+        "targetDuration" : {
+          "type" : "integer"
+        },
+        "segmentCount" : {
+          "type" : "integer"
+        },
+        "totalDuration" : {
+          "type" : "number"
+        },
+        "live" : {
+          "type" : "boolean"
+        },
+        "playlistType" : {
+          "type" : "string"
+        },
+        "variantCount" : {
+          "type" : "integer"
+        },
+        "renditionCount" : {
+          "type" : "integer"
+        },
+        "segments" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/SegmentReport"
+          }
+        },
+        "error" : {
+          "type" : "string"
+        },
+        "partTarget" : {
+          "type" : "number"
+        },
+        "drm" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        }
+      }
+    },
+    "ProbeResult" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "formatName" : {
+          "type" : "string"
+        },
+        "duration" : {
+          "type" : "number"
+        },
+        "startTime" : {
+          "type" : "number"
+        },
+        "streams" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/ProbeResultStreamInfo"
+          }
+        },
+        "mediaDuration" : {
+          "type" : "number"
+        },
+        "avOffset" : {
+          "type" : "number"
+        },
+        "keyFrames" : {
+          "$ref" : "#/$defs/ProbeResultKeyFrames"
+        }
+      }
+    },
+    "ProbeResultKeyFrames" : {
+      "type" : "object",
+      "required" : [ "atStart" ],
+      "properties" : {
+        "atStart" : {
+          "type" : "boolean"
+        },
+        "longestGap" : {
+          "type" : "number"
+        }
+      }
+    },
+    "ProbeResultStreamInfo" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "type" : {
+          "type" : "string"
+        },
+        "codec" : {
+          "type" : "string"
+        },
+        "profile" : {
+          "type" : "string"
+        },
+        "width" : {
+          "type" : "integer"
+        },
+        "height" : {
+          "type" : "integer"
+        },
+        "frameRate" : {
+          "type" : "string"
+        },
+        "channels" : {
+          "type" : "integer"
+        },
+        "sampleRate" : {
+          "type" : "integer"
+        }
+      }
+    },
+    "Protection" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "tracks" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/ProtectionTrack"
+          }
+        },
+        "drm" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/DrmData"
+          }
+        }
+      }
+    },
+    "ProtectionTrack" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "type" : {
+          "type" : "string"
+        },
+        "format" : {
+          "type" : "string"
+        },
+        "scheme" : {
+          "type" : "string"
+        },
+        "keyId" : {
+          "type" : "string"
+        },
+        "pattern" : {
+          "type" : "string"
+        },
+        "encrypted" : {
+          "type" : "boolean"
+        }
+      }
+    },
+    "SegmentReport" : {
+      "type" : "object",
+      "required" : [ "sequence", "encrypted" ],
+      "properties" : {
+        "sequence" : {
+          "type" : "integer"
+        },
+        "uri" : {
+          "type" : "string"
+        },
+        "httpStatus" : {
+          "type" : "integer"
+        },
+        "bytes" : {
+          "type" : "integer"
+        },
+        "extinf" : {
+          "type" : "number"
+        },
+        "bitrateKbps" : {
+          "type" : "number"
+        },
+        "encrypted" : {
+          "type" : "boolean"
+        },
+        "probe" : {
+          "$ref" : "#/$defs/ProbeResult"
+        },
+        "error" : {
+          "type" : "string"
+        },
+        "contentType" : {
+          "type" : "string"
+        },
+        "redirectedTo" : {
+          "type" : "string"
+        },
+        "cues" : {
+          "$ref" : "#/$defs/WebVttCues"
+        },
+        "protection" : {
+          "$ref" : "#/$defs/Protection"
+        },
+        "content" : {
+          "$ref" : "#/$defs/Content"
+        }
+      }
+    },
+    "Simulation" : {
+      "type" : "object",
+      "required" : [ "seconds" ],
+      "properties" : {
+        "qualities" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/SimulationQuality"
+          }
+        },
+        "first" : {
+          "type" : "string"
+        },
+        "seconds" : {
+          "type" : "number"
+        },
+        "connections" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/Playback"
+          }
+        }
+      }
+    },
+    "SimulationQuality" : {
+      "type" : "object",
+      "required" : [ "kbps", "averageKbps" ],
+      "properties" : {
+        "name" : {
+          "type" : [ "string", "null" ]
+        },
+        "kbps" : {
+          "type" : "integer"
+        },
+        "averageKbps" : {
+          "type" : "integer"
+        }
+      }
+    },
+    "StreamComparisonDifference" : {
+      "type" : "object",
+      "required" : [ "everywhere" ],
+      "properties" : {
+        "change" : {
+          "type" : "string",
+          "enum" : [ "ADDED", "REMOVED", "CHANGED" ]
+        },
+        "area" : {
+          "type" : "string"
+        },
+        "where" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "everywhere" : {
+          "type" : "boolean"
+        },
+        "what" : {
+          "type" : "string"
+        },
+        "before" : {
+          "type" : "string"
+        },
+        "after" : {
+          "type" : "string"
+        },
+        "effect" : {
+          "type" : "string"
+        }
+      }
+    },
+    "StreamComparisonMistake" : {
+      "type" : "object",
+      "required" : [ "before", "after" ],
+      "properties" : {
+        "severity" : {
+          "type" : [ "string", "null" ],
+          "enum" : [ "ERROR", "WARNING", "INFO", null ]
+        },
+        "code" : {
+          "type" : [ "string", "null" ]
+        },
+        "before" : {
+          "type" : "integer"
+        },
+        "after" : {
+          "type" : "integer"
+        },
+        "message" : {
+          "type" : [ "string", "null" ]
+        }
+      }
+    },
+    "StreamComparisonResult" : {
+      "type" : "object",
+      "required" : [ "playlists" ],
+      "properties" : {
+        "reference" : {
+          "type" : [ "string", "null" ]
+        },
+        "playlists" : {
+          "type" : "integer"
+        },
+        "differences" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/StreamComparisonDifference"
+          }
+        },
+        "mistakes" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/StreamComparisonMistake"
+          }
+        },
+        "notes" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "type" : "string"
+          }
+        }
+      }
+    },
+    "WebVttCues" : {
+      "type" : "object",
+      "required" : [ "count", "start", "end" ],
+      "properties" : {
+        "count" : {
+          "type" : "integer"
+        },
+        "start" : {
+          "type" : "number"
+        },
+        "end" : {
+          "type" : "number"
+        }
+      }
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { WAYS, own } from "../../evaluation/mutate.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
@@ -243,11 +244,18 @@ if (versions.size !== 1) fail(`samples come from different versions: ${[...versi
 
 // ---- the latest evaluation
 const results = join(repo, "evaluation", "results");
-const run = JSON.parse(read(results, readdirSync(results).filter((f) => f.endsWith(".json")).sort().at(-1)));
+const run = JSON.parse(read(results, readdirSync(results).filter((f) => /^\d{4}-.*\.json$/.test(f)).sort().at(-1)));
 
 const strip = [["fail", run.status.FAIL], ["warn", run.status.WARN], ["ok", run.status.OK], ["gone", run.notFetched]]
   .map(([kind, n]) => `<i class="${kind}"></i>`.repeat(n)).join("");
 if (run.status.FAIL + run.status.WARN + run.status.OK + run.notFetched !== run.streams) fail("the numbers of the evaluation don't add up");
+
+const evalTop = Object.entries(run.codes).filter(([, c]) => c.severity !== "INFO").sort((a, b) => b[1].streams - a[1].streams).slice(0, 6)
+  .map(([code, c]) => `<li><a href="/checks/${code}">${code}</a><span>${c.streams}</span></li>`).join("");
+
+// ---- what a model made of known findings, from evaluation/review.mjs
+const ai = JSON.parse(read(results, "review-llama2.json")), alone = ai.modelAlone, held = ai.shown;
+if (held.statusRight !== ai.answered || held.severitiesRight !== held.issues || held.codesInvented || ai.validSentToTheModel || held.issues !== alone.issues) fail("evaluation/results/review-llama2.json isn't what /tested says");
 
 // ---- the demo: where each step of the recording starts, as tools/demo.mjs wrote it down
 const demo = JSON.parse(read(site, "samples", "demo.json"));
@@ -265,6 +273,38 @@ const scenes = SCENES.map(([title, text], i) => `
 const module = join(repo, "web", "target", "hls-checker.js");
 const checker = await import(pathToFileURL(module)).catch(() => fail("web/target/hls-checker.js is missing. Build it with: mvn -q install -DskipTests && mvn -q -f web package"));
 if (checker.version() !== version) fail(`web/target/hls-checker.js is version ${checker.version()}, not ${version}. Build it again`);
+
+// ---- the playlists that evaluation/mutate.mjs broke, with one of them for each way
+const damage = JSON.parse(read(results, "mutations.json")), sets = Object.values(damage.sets), sum = (list, key) => list.reduce((n, x) => n + x[key], 0);
+const num = (n) => n.toLocaleString("en-US");
+if (damage.version !== version) fail(`evaluation/results/mutations.json is from ${damage.version}. Run node evaluation/mutate.mjs`);
+const weight = (n, all) => Math.max(1, Math.round(n / all * 200)); // a class instead of a style, which the CSP blocks
+const bar = (r) => [["t-seen", r.noticed], ["t-valid", r.valid], ["t-lost", r.missed]].filter(([, n]) => n).map(([kind, n]) => `<i class="${kind} g${weight(n, r.tried)}"></i>`).join("");
+const brokenSum = Object.fromEntries(["playlists", "tried", "noticed", "valid", "missed"].map((k) => [k, sum(sets, k)]));
+if (brokenSum.noticed + brokenSum.valid + brokenSum.missed !== brokenSum.tried) fail("the numbers of the broken playlists don't add up");
+// Which line shows a way best.
+const SHOW = {
+  "a line is missing": ["vod", /^#EXTINF/], "a line is there twice": ["vod", /^#EXT-X-TARGET/], "two lines are swapped": ["master", /^#EXT-X-STREAM-INF/], "a letter of a tag is wrong": ["vod", /^#EXT-X-TARGET/],
+  "the value of a tag is missing": ["vod", /^#EXT-X-TARGET/], "an attribute is missing": ["master", /^#EXT-X-STREAM-INF/], "an attribute is there twice": ["master", /^#EXT-X-STREAM-INF/], "a letter of an attribute's name is wrong": ["vod", /^#EXT-X-START/],
+  "the value of an attribute is missing": ["encrypted", /^#EXT-X-KEY/], "a text is empty": ["encrypted", /^#EXT-X-KEY/], "quotes are missing or too many": ["encrypted", /^#EXT-X-KEY/], "a number is negative": ["low-latency", /^#EXT-X-PART-INF/],
+  "a number is zero": ["low-latency", /^#EXT-X-PART-INF/], "a number is a thousand times as large": ["low-latency", /^#EXT-X-SERVER/], "a number has a unit": ["low-latency", /^#EXT-X-PART-INF/], "a word is unknown": ["encrypted", /^#EXT-X-KEY/],
+  "the value of a tag is a word": ["vod", /^#EXT-X-TARGET/], "the value of a tag is negative": ["live", /^#EXT-X-MEDIA-SEQ/], "the value of a tag is a thousand times as large": ["vod", /^#EXT-X-TARGET/], "the file is cut off": ["vod", /^#EXTINF/],
+};
+const brokenRows = Object.keys(WAYS).map((way) => {
+  const all = sets.map((s) => s.ways[way]).filter(Boolean), r = Object.fromEntries(["tried", "noticed", "valid", "missed"].map((k) => [k, sum(all, k)]));
+  const [name, pattern] = SHOW[way] ?? fail(`no example for playlists where ${way}`), lines = own.find(([n]) => n === `${name}.m3u8`)[1];
+  const cut = way === "the file is cut off";
+  for (const [i, damaged] of WAYS[way](lines)) {
+    if (!pattern.test(lines[cut ? i - 1 : i])) continue;
+    const f = checker.check([{ url: "https://example.com/stream/playlist.m3u8", text: `${damaged.join("\n")}\n` }], { now: Date.parse("2026-01-01T12:00:00Z") }).findings[0];
+    if (!f) continue;
+    const was = lines[i], is = way === "a line is missing" ? "" : way === "a line is there twice" ? `${was}\n${was}` : way === "two lines are swapped" ? `${lines[i + 1]}\n${was}` : cut ? "" : damaged[i];
+    const shown = [["Before", way === "two lines are swapped" ? `${was}\n${lines[i + 1]}` : cut ? `${lines[i - 1]}\n${was}` : was], ["After", cut ? lines[i - 1] : is]];
+    return `<details class="t-way"><summary><span>${esc(way[0].toUpperCase() + way.slice(1))}</span><span class="t-row" aria-hidden="true">${bar(r)}</span><span>${num(r.tried)}</span><span${r.missed ? ' class="some"' : ""}>${num(r.missed)}</span></summary>
+      <div class="t-case"><ol>${shown.map(([k, text]) => `<li data-k="${k}"><code>${text ? esc(text) : "(nothing)"}</code></li>`).join("")}</ol><p><a href="/checks/${f.code}">${f.code}</a> ${esc(f.message)}</p></div></details>`;
+  }
+  return fail(`the analyzer doesn't notice the example where ${way}`);
+}).join("\n      ");
 
 // ---- a playlist that corrects itself, with the same code as on the page
 const { replaced, visible } = await import(pathToFileURL(join(site, "src", "playlists.js")));
@@ -400,7 +440,9 @@ const rulePage = (c, group) => {
 };
 
 const values = {
-  examples: examples.size,
+  aiPlaylists: ai.answered, aiStatus: alone.statusRight, aiSeverity: alone.severitiesRight, aiIssues: alone.issues, aiInvented: alone.codesInvented, aiNamed: held.errorsNamed, aiErrors: held.errors,
+  examples: examples.size, evalTop, brokenRows, brokenBar: bar(brokenSum), brokenWays: Object.keys(WAYS).length, brokenBefore: damage.before.version,
+  brokenMissedBefore: num(damage.before.missed), ...Object.fromEntries(Object.entries(brokenSum).map(([k, n]) => [`broken${k[0].toUpperCase()}${k.slice(1)}`, num(n)])),
   hlsjs: HLSJS,
   evalStreams: run.streams, evalFail: run.status.FAIL, evalWarn: run.status.WARN, evalClean: run.status.OK, evalGone: run.notFetched, strip,
   evalSeconds: run.medianSeconds, evalVersion: run.version,
@@ -419,6 +461,7 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 cpSync(join(site, "src"), dist, { recursive: true });
 cpSync(module, join(dist, "hls-checker.js"));
+cpSync(join(repo, "docs", "report.schema.json"), join(dist, "report.schema.json"));
 for (const f of readdirSync(join(site, "samples", "stream")).filter((f) => f.endsWith(".m3u8"))) cpSync(join(site, "samples", "stream", f), join(dist, "example", f));
 cpSync(join(site, "samples", "fix", "broken.m3u8"), join(dist, "example", "broken.m3u8"));
 for (const f of readdirSync(join(site, "samples", "drm"))) cpSync(join(site, "samples", "drm", f), join(dist, "example", `drm-${f}`));
@@ -431,6 +474,7 @@ for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
   if (f === "player.js") writeFileSync(join(dist, f), read(dist, f).replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`)));
   if (f === "sitemap.xml") writeFileSync(join(dist, f), read(dist, f).replace("</urlset>", `${checks.filter((c) => examples.has(c.code)).map((c) => `  <url><loc>https://hls-ai-analyzer.com/checks/${c.code}</loc></url>\n`).join("")}</urlset>`));
+  if (f === "tested.css") writeFileSync(join(dist, f), `${read(dist, f)}${[...new Set(brokenRows.concat(values.brokenBar).match(/(?<= g)\d+(?=")/g))].map((n) => `i.g${n}{flex-grow:${n}}`).join("")}\n`);
   if (f === "style.css") writeFileSync(join(dist, f), `${read(dist, f)}${drawn}\n`);
   if (!f.endsWith(".html")) continue;
   const here = `<a href="/${f.replace(".html", "")}"`;

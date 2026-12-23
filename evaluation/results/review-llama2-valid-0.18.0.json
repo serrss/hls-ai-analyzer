@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-23",
+  "version": "0.18.0",
+  "provider": "ollama",
+  "model": "llama2",
+  "playlists": 6,
+  "valid": 6,
+  "answered": 6,
+  "validSentToTheModel": 6,
+  "saidFail": 5,
+  "saidWarn": 1,
+  "saidOk": 0,
+  "madeUpErrors": 9
+}

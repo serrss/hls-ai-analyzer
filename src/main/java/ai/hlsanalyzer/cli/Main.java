@@ -3,8 +3,8 @@ package ai.hlsanalyzer.cli;
 import ai.hlsanalyzer.Version;
 import ai.hlsanalyzer.ai.AiException;
 import ai.hlsanalyzer.ai.AiExplainer;
-import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.ai.Explainers;
+import ai.hlsanalyzer.ai.ReviewGuard;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Overview;
@@ -560,13 +560,21 @@ public final class Main implements Callable<Integer> {
           ? "OPENAI_API_KEY, ANTHROPIC_API_KEY or GEMINI_API_KEY" : settings.provider().env("API_KEY")) + " (or use a --config file), or pass --no-ai.");
       return report.withAi(null, List.copyOf(notes));
     }
+    if (report.findings().isEmpty() && report.comparison() == null) {
+      // Asked about a stream without problems, models tend to make some up.
+      notes.add("AI review skipped: the checks found nothing to explain.");
+      return report.withAi(null, List.copyOf(notes));
+    }
     AiExplainer explainer = Explainers.create(settings, AI_TIMEOUT.compareTo(timeout) > 0 ? AI_TIMEOUT : timeout);
     if (!quiet) {
       err.println("· Asking " + explainer.model() + " to review the findings");
     }
     try {
-      AiSummary summary = explainer.explain(report);
-      return report.withAi(summary, List.copyOf(notes));
+      ReviewGuard.Held held = ReviewGuard.hold(explainer.explain(report), report);
+      if (!held.silent().isEmpty()) {
+        notes.add("The AI review doesn't mention these errors: " + String.join(", ", held.silent()));
+      }
+      return report.withAi(held.review(), List.copyOf(notes));
     } catch (AiException e) {
       notes.add("AI review failed: " + e.getMessage());
       return report.withAi(null, List.copyOf(notes));

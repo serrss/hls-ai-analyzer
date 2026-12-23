@@ -55,7 +55,7 @@ class UrisTest {
   }
 
   /**
-   * APP BUG: java.net.URI.resolve implements RFC 2396, and these RFC 3986 §5.4 examples resolve
+   * java.net.URI.resolve implements RFC 2396, and these RFC 3986 §5.4 examples resolve
    * differently (query-only and empty references drop the last path segment; dot-segments above the
    * root are kept). {@link Uris#resolve} documents RFC 3986 behaviour.
    */

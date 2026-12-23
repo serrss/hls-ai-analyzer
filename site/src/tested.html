@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/tested.css">
+<title>How it's tested · HLS AI Analyzer</title>
+<meta name="description" content="{{brokenTried}} playlists broken on purpose, an example for {{examples}} checks that runs with every build, and public test streams: how HLS AI Analyzer is tested, and what it still misses.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/tested">
+<meta property="og:title" content="How HLS AI Analyzer is tested">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-tested">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    <h1>How it's tested</h1>
+    <p class="lede">A tool that checks streams has to notice what is wrong, and to say nothing about what is right. These are the measurements for both, with what it still misses. Everything here is in the repository, so you can run it yourself.</p>
+  </div>
+
+  <section id="broken">
+    <div class="title">
+      <h2>{{brokenTried}} playlists, broken on purpose</h2>
+      <p>A script takes {{brokenPlaylists}} playlists without a mistake and damages every line of them in {{brokenWays}} ways. The ways come from how files break, not from the list of checks.</p>
+    </div>
+    <figure class="t-sum">
+      <div class="t-bar" role="img" aria-label="Of {{brokenTried}} broken playlists, {{brokenNoticed}} were noticed, {{brokenValid}} were still valid and {{brokenMissed}} were missed">{{brokenBar}}</div>
+      <ul class="t-key">
+        <li class="t-seen"><b>{{brokenNoticed}}</b> noticed</li>
+        <li class="t-valid"><b>{{brokenValid}}</b> still valid</li>
+        <li class="t-lost"><b>{{brokenMissed}}</b> missed</li>
+      </ul>
+      <figcaption>Some damage does no harm. Most tags can stand in any order, and many are optional, so the playlist that is left has no mistake to find.</figcaption>
+    </figure>
+    <div class="window t-ways">
+      <p class="bar"><span>What was broken</span><span class="t-cols"><span>Tried</span><span>Missed</span></span></p>
+      {{brokenRows}}
+    </div>
+  </section>
+
+  <section class="sec" id="missed">
+    <div class="title">
+      <h2>What it misses</h2>
+      <p>These playlists are wrong, but a correct one could look exactly the same. Nothing in the text gives the mistake away.</p>
+    </div>
+    <dl class="t-list">
+      <div><dt>A missing or misplaced <code>EXT-X-DISCONTINUITY</code></dt><dd>Only the media shows that the encoder started anew. With segments downloaded, <a href="/checks/TIMESTAMPS_JUMP">TIMESTAMPS_JUMP</a> can find it.</dd></div>
+      <div><dt>A missing <code>EXT-X-KEY</code></dt><dd>The segments after it are still encrypted, and the playlist no longer says so.</dd></div>
+      <div><dt>Partial segments in the wrong order</dt><dd>Their names are free to choose, so they don't have to count up.</dd></div>
+      <div><dt>A number that is wrong, but possible</dt><dd>A byte range or a bitrate can be a thousand times too large and still belong to a very good picture.</dd></div>
+    </dl>
+    <p class="t-note">Version {{brokenBefore}} missed {{brokenMissedBefore}} of the same playlists. The 19 checks that are new in 1.0 come from looking at them. That makes this a way to find gaps, and no score to compare tools with: the analyzer has now seen the questions.</p>
+  </section>
+
+  <section class="sec" id="examples">
+    <div class="title">
+      <h2>{{examples}} examples that run with every build</h2>
+      <p>A check that finds nothing is as bad as one that finds too much, so each example is tested both ways.</p>
+    </div>
+    <dl class="t-list">
+      <div><dt>The wrong playlist</dt><dd>The analyzer has to find the mistake, with the right check.</dd></div>
+      <div><dt>The corrected playlist</dt><dd>It has to find nothing, with any of its {{total}} checks.</dd></div>
+      <div><dt>The same examples on this site</dt><dd>The text next to each one is what the analyzer said when the site was built. See <a href="/checks/EXTINF_EXCEEDS_TARGET">EXTINF_EXCEEDS_TARGET</a>, or pick another from <a href="/checks">all checks</a>.</dd></div>
+    </dl>
+    <p class="t-note">The other checks need more than a playlist, such as segments, response headers or a live stream over time. They have tests with a small server that sends exactly that. All tests run on every change, with Java 17 and 21, and <a href="https://github.com/serrss/hls-ai-analyzer/actions/workflows/ci.yml">the runs are public</a>.</p>
+  </section>
+
+  <section class="sec" id="review">
+    <div class="title">
+      <h2>What a model makes of it</h2>
+      <p>The AI review explains the findings, and models get things wrong. So the analyzer holds each answer to what the checks found. This is how much there was to correct.</p>
+    </div>
+    <div class="window">
+      <table class="diff t-review">
+        <thead><tr><th scope="col">{{aiPlaylists}} playlists with planted mistakes</th><th scope="col">The model alone</th><th scope="col">In the report</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Right status</th><td data-side="The model alone">{{aiStatus}} of {{aiPlaylists}}</td><td data-side="In the report">{{aiPlaylists}} of {{aiPlaylists}}</td></tr>
+          <tr><th scope="row">Points with the right severity</th><td data-side="The model alone">{{aiSeverity}} of {{aiIssues}}</td><td data-side="In the report">{{aiIssues}} of {{aiIssues}}</td></tr>
+          <tr><th scope="row">Checks that it made up</th><td data-side="The model alone">{{aiInvented}}</td><td data-side="In the report">0</td></tr>
+          <tr><th scope="row">Errors it explains</th><td data-side="The model alone">{{aiNamed}} of {{aiErrors}}</td><td data-side="In the report">{{aiNamed}} of {{aiErrors}}, and it says which are missing</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="t-note">Asked about six playlists without any mistake, the same model called five of them broken. Since version 1.0, a stream without findings isn't sent to a model at all.</p>
+    <p class="t-note">This is Llama 2, a small model from 2023 that runs on a laptop. Newer ones are likely to do better, but that isn't measured here, and nobody has rated how good the explanations are.</p>
+  </section>
+
+  <section class="sec" id="streams">
+    <div class="title">
+      <h2>{{evalStreams}} public test streams</h2>
+      <p>The list that hls.js uses for its own tests, and Apple's examples. This is where a new check shows whether it bothers people for nothing.</p>
+    </div>
+    <div class="t-streams">
+      <figure class="tried">
+        <div class="strip" role="img" aria-label="{{evalStreams}} streams: {{evalFail}} with errors, {{evalWarn}} with warnings, {{evalClean}} without either, {{evalGone}} not reachable">{{strip}}</div>
+        <ul class="key"><li class="fail">{{evalFail}} with errors</li><li class="warn">{{evalWarn}} with warnings</li><li class="ok">{{evalClean}} clean, or with hints only</li><li class="gone">{{evalGone}} no longer reachable</li></ul>
+        <figcaption>Version {{evalVersion}}, {{evalDate}}. The median stream took {{evalSeconds}} seconds on one laptop, with three segments per playlist measured.</figcaption>
+      </figure>
+      <div class="window">
+        <p class="bar"><span>Found most often</span><span>Streams</span></p>
+        <ul class="t-top">{{evalTop}}</ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="limits">
+    <div class="title">
+      <h2>What these numbers don't say</h2>
+    </div>
+    <dl class="t-list">
+      <div><dt>How common mistakes are in production</dt><dd>Test streams are often broken on purpose, to see how a player copes.</dd></div>
+      <div><dt>How often it's wrong about real streams</dt><dd>Nobody has written down which problems the public streams really have, so there is nothing to compare the findings with.</dd></div>
+      <div><dt>How good every model is</dt><dd>One small model was measured. The checks don't use any, and find the same every time.</dd></div>
+    </dl>
+    <p class="cta"><a class="btn primary" href="/check">Try it with your playlist</a><a class="btn" href="https://github.com/serrss/hls-ai-analyzer/tree/main/evaluation">Run the measurements yourself</a></p>
+  </section>
+</main>
+{{foot}}
+</body>
+</html>

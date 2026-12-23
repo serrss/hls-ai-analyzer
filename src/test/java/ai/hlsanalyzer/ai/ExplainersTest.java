@@ -225,7 +225,7 @@ class ExplainersTest {
   }
 
   /**
-   * APP BUG: a key with a character that isn't allowed in a header (a pasted curly quote, a line
+   * a key with a character that isn't allowed in a header (a pasted curly quote, a line
    * break) makes HttpRequest throw IllegalArgumentException with the key in its message.
    */
   @Test

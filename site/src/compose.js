@@ -58,7 +58,7 @@ const LOGIN = "export HLS_HEADERS='Authorization: Bearer ...'";
  *          parts  the options in it, each with what it does
  *          needs  what else it takes
  */
-export function compose(choice, version) {
+export function compose(choice) {
   const c = settle(choice), target = path(word(c.target, TARGETS[c.what])), other = path(word(c.other, OTHER));
   if (c.where === "assistant") return assistant(c, target, other);
   const parts = [], options = []; // each option is a list of words
@@ -87,7 +87,7 @@ export function compose(choice, version) {
     files.push({ name: "Terminal", text: [`curl -LO ${JAR}`, env, known && `# once, to save what is known today\n${known}`, `${known ? "# from then on\n" : ""}${command([...options, report])}`].filter(Boolean).join("\n\n") });
     parts.push({ code: report.join(" "), text: "Writes the report as one page, to open or to send." });
   } else if (c.where === "github") {
-    files.push({ name: ".github/workflows/stream.yml", text: github(c, target, [...options, report], key, version) });
+    files.push({ name: ".github/workflows/stream.yml", text: github(c, target, [...options, report], key) });
     parts.push({ code: report.join(" "), text: "Writes the report as one page. It's at the bottom of the run, under Artifacts." });
   } else {
     files.push({ name: ".gitlab-ci.yml", text: gitlab(c, command([...options, ["--junit", "findings.xml"], report])) });
@@ -109,7 +109,7 @@ export function compose(choice, version) {
 
 const local = (c) => c.what === "files" || c.what === "har";
 
-function github(c, target, options, key, version) {
+function github(c, target, options, key) {
   const inputs = [`${c.what === "list" ? "streams" : "url"}: ${JSON.stringify(target)}`]; // a string in JSON is one in YAML, too
   for (const [name, value] of options) if (INPUTS[name]) inputs.push(`${INPUTS[name]}: ${value}`);
   inputs.push(`args: ${JSON.stringify(options.filter(([name]) => !INPUTS[name]).flat().map(inArgs).join(" "))}`);
@@ -126,7 +126,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-${checkout ? "      - uses: actions/checkout@v7\n" : ""}      - uses: serrss/hls-ai-analyzer@v${version}
+${checkout ? "      - uses: actions/checkout@v7\n" : ""}      - uses: serrss/hls-ai-analyzer@v1
         with:
           ${inputs.join("\n          ")}
       - uses: actions/upload-artifact@v7

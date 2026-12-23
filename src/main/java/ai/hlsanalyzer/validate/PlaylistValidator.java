@@ -34,17 +34,9 @@ import java.util.stream.Collectors;
 public final class PlaylistValidator {
 
   private static final String RFC = "RFC 8216 ";
-  static final Set<String> ATTRIBUTE_LIST_TAGS = Set.of(
-      "EXT-X-KEY", "EXT-X-MAP", "EXT-X-DATERANGE", "EXT-X-MEDIA", "EXT-X-STREAM-INF",
-      "EXT-X-I-FRAME-STREAM-INF", "EXT-X-SESSION-DATA", "EXT-X-SESSION-KEY", "EXT-X-START",
-      "EXT-X-PART", "EXT-X-PART-INF", "EXT-X-SERVER-CONTROL", "EXT-X-PRELOAD-HINT", "EXT-X-RENDITION-REPORT",
-      "EXT-X-SKIP");
   static final Set<String> DEPRECATED_TAGS = Set.of("EXT-X-ALLOW-CACHE");
-  private static final List<String> QUOTED_ATTRIBUTES = List.of("URI", "CODECS", "GROUP-ID", "NAME", "LANGUAGE",
-      "ASSOC-LANGUAGE", "AUDIO", "VIDEO", "SUBTITLES", "INSTREAM-ID", "CHARACTERISTICS", "KEYFORMAT", "KEYFORMATVERSIONS",
-      "ID", "CLASS", "START-DATE", "END-DATE", "DATA-ID", "VALUE", "BYTERANGE");
-  static final List<String> UNQUOTED_ATTRIBUTES = List.of("METHOD", "TYPE", "DEFAULT", "AUTOSELECT", "FORCED",
-      "HDCP-LEVEL", "END-ON-NEXT", "PRECISE", "INDEPENDENT", "GAP", "CAN-BLOCK-RELOAD", "CAN-SKIP-DATERANGES");
+  /** The newest version that RFC 8216bis describes. */
+  private static final int NEWEST_VERSION = 13;
   private static final Set<String> KEY_METHODS = Set.of("NONE", "AES-128", "SAMPLE-AES");
   /** Methods the RFC 8216bis draft adds; clients MAY support them, and they MUST NOT carry an IV. */
   private static final Set<String> BIS_KEY_METHODS = Set.of("SAMPLE-AES-CTR", "AES-256-GCM");
@@ -76,7 +68,8 @@ public final class PlaylistValidator {
 
   private void run() {
     checkFileLevel();
-    checkAttributeLists();
+    findings.addAll(AttributeRules.check(p, source));
+    checkRepeatedTags();
     checkVersion();
     checkStart();
     checkUnknownTags();
@@ -140,36 +133,6 @@ public final class PlaylistValidator {
     });
   }
 
-  /** Whether an attribute without quotes needs them. */
-  static boolean mustBeQuoted(String tag, String name, String value) {
-    return QUOTED_ATTRIBUTES.contains(name) && !(name.equals("VALUE") && tag.equals("EXT-X-DATERANGE"))
-        || name.equals("CLOSED-CAPTIONS") && tag.equals("EXT-X-STREAM-INF") && !value.equals("NONE");
-  }
-
-  private void checkAttributeLists() {
-    for (Tag t : p.tags()) {
-      if (!ATTRIBUTE_LIST_TAGS.contains(t.name())) {
-        continue;
-      }
-      AttributeList a = t.attributes();
-      for (String problem : a.problems()) {
-        add(Severity.ERROR, "ATTRIBUTE_LIST_MALFORMED", t.name() + ": " + problem + ".", t.line(), "§4.2");
-      }
-      for (String name : QUOTED_ATTRIBUTES) {
-        if (a.has(name) && !a.isQuoted(name) && !(name.equals("VALUE") && t.name().equals("EXT-X-DATERANGE"))) {
-          add(Severity.ERROR, "ATTRIBUTE_NOT_QUOTED", t.name() + ": " + name + " must be a quoted-string.",
-              t.line(), "§4.2");
-        }
-      }
-      for (String name : UNQUOTED_ATTRIBUTES) {
-        if (a.isQuoted(name)) {
-          add(Severity.ERROR, "ATTRIBUTE_QUOTED", t.name() + ": " + name
-              + " is an enumerated-string and must not be quoted.", t.line(), "§4.2");
-        }
-      }
-    }
-  }
-
   /** RFC 8216 §7: the features of the playlist that need a minimum protocol version, by that version. */
   static TreeMap<Integer, List<String>> versionNeeds(Playlist p) {
     TreeMap<Integer, List<String>> needs = new TreeMap<>();
@@ -201,6 +164,22 @@ public final class PlaylistValidator {
         needs.computeIfAbsent(7, k -> new ArrayList<>()).add("INSTREAM-ID " + id + " (line " + r.line() + ")");
       }
     }
+    // Section 8 of RFC 8216bis, which adds these.
+    p.first("EXT-X-DEFINE").ifPresent(t -> needs.computeIfAbsent(8, k -> new ArrayList<>()).add("EXT-X-DEFINE (line " + t.line() + ")"));
+    p.first("EXT-X-SKIP").ifPresent(t -> {
+      boolean dates = t.attributes().has("RECENTLY-REMOVED-DATERANGES");
+      needs.computeIfAbsent(dates ? 10 : 9, k -> new ArrayList<>()).add("EXT-X-SKIP" + (dates ? " with RECENTLY-REMOVED-DATERANGES" : "")
+          + " (line " + t.line() + ")");
+    });
+    p.tags("EXT-X-DEFINE").stream().filter(t -> t.attributes().has("QUERYPARAM")).findFirst().ifPresent(t ->
+        needs.computeIfAbsent(11, k -> new ArrayList<>()).add("QUERYPARAM (line " + t.line() + ")"));
+    // Version 13 is for INSTREAM-ID outside of closed captions, see MEDIA_INSTREAM_ID_NOT_CC.
+    p.tags().stream().filter(t -> AttributeRules.hasAttributes(t.name())).forEach(t -> t.attributes().asMap().keySet().stream()
+        .filter(name -> name.startsWith("REQ-")).findFirst().ifPresent(name -> {
+          if (!needs.containsKey(12)) {
+            needs.computeIfAbsent(12, k -> new ArrayList<>()).add(name + " (line " + t.line() + ")");
+          }
+        }));
     return needs;
   }
 
@@ -215,6 +194,11 @@ public final class PlaylistValidator {
           "§4.3.1.2");
     }
 
+    if (p.version() != null && p.version() > NEWEST_VERSION) {
+      addBis(Severity.WARNING, "VERSION_UNKNOWN", "EXT-X-VERSION is " + p.version() + ", but the newest version is " + NEWEST_VERSION
+          + ". Players must not play a version that they don't know.", versions.get(0).line(), "Protocol Version Compatibility");
+    }
+
     TreeMap<Integer, List<String>> needs = versionNeeds(p);
     if (!needs.isEmpty()) {
       int required = needs.lastKey();
@@ -222,12 +206,12 @@ public final class PlaylistValidator {
       if (declared < required) {
         List<String> reasons = needs.tailMap(declared + 1).values().stream().flatMap(List::stream).toList();
         Integer line = versions.isEmpty() ? 1 : versions.get(0).line();
-        add(Severity.ERROR, "VERSION_TOO_LOW",
+        findings.add(new Finding(Severity.ERROR, "VERSION_TOO_LOW",
             "Uses features that need EXT-X-VERSION " + required + " but declares "
                 + (p.version() != null ? String.valueOf(declared)
                     : versions.isEmpty() ? "none (version 1)" : "an invalid version (treated as 1)") + ": "
                 + String.join(", ", reasons) + ".",
-            line, "§7");
+            source, line, required <= 7 ? RFC + "§7" : "RFC 8216bis §8"));
       }
     }
 
@@ -257,8 +241,80 @@ public final class PlaylistValidator {
         add(Severity.ERROR, "START_INVALID_TIME_OFFSET", "TIME-OFFSET must be a signed decimal number.", t.line(),
             "§4.3.5.2");
       }
+      checkStartIsInside(t, offset);
       a.get("PRECISE").filter(v -> !v.equals("YES") && !v.equals("NO")).ifPresent(v ->
           add(Severity.ERROR, "START_INVALID_PRECISE", "PRECISE must be YES or NO.", t.line(), "§4.3.5.2"));
+    }
+  }
+
+  /** Where to start has to be in the playlist, and not so close to the live edge that there is nothing to load ahead. */
+  private void checkStartIsInside(Tag t, String text) {
+    Long target = p.targetDuration();
+    if (text == null || !SIGNED_FLOAT.matcher(text).matches() || p.segments().isEmpty() || p.skippedSegments() > 0) {
+      return;
+    }
+    double offset = Double.parseDouble(text);
+    double total = p.totalDuration();
+    if (Math.abs(offset) > total + 1) { // the sum of rounded durations isn't exact
+      add(Severity.WARNING, "START_OUTSIDE_PLAYLIST", "TIME-OFFSET is " + trim(offset) + "s, but the playlist lasts only "
+          + trim(total) + "s. Players start at the " + (offset > 0 ? "end" : "beginning") + ".", t.line(), "§4.3.5.2");
+    } else if (!p.hasEndList() && p.parts().isEmpty() && target != null && !targetTooLong(target)
+        && !(isEvent() && offset >= 0)) { // from the beginning of an event is what viewers may want
+      double behind = offset < 0 ? -offset : total - offset;
+      if (behind < 3.0 * target - EPSILON) {
+        add(Severity.WARNING, "START_NEAR_LIVE_EDGE", "TIME-OFFSET starts playback " + trim(behind) + "s before the end of a live "
+            + "playlist. It should be at least 3 x the target duration (" + 3 * target + "s), or players stall more easily.", t.line(),
+            "§4.3.5.2");
+      }
+    }
+  }
+
+  /** Tags that belong to the whole playlist or to one segment, so there can be only one. Some have their own check. */
+  private void checkRepeatedTags() {
+    for (String name : List.of("EXT-X-INDEPENDENT-SEGMENTS", "EXT-X-START", "EXT-X-I-FRAMES-ONLY")) {
+      List<Tag> tags = p.tags(name);
+      if (tags.size() > 1) {
+        add(Severity.ERROR, "TAG_DUPLICATE", name + " appears " + tags.size() + " times; at most once is allowed.", tags.get(1).line(),
+            name.equals("EXT-X-I-FRAMES-ONLY") ? "§4.3.3" : "§4.3.5");
+      }
+    }
+    List<Tag> starts = p.tags("EXTM3U");
+    if (starts.size() > 1) {
+      add(Severity.WARNING, "TAG_DUPLICATE", "#EXTM3U, the first line of a playlist, appears " + starts.size() + " times. Are these "
+          + "several playlists in one file?", starts.get(1).line(), "§4.3.1.1");
+    }
+    for (String name : List.of("EXT-X-BYTERANGE", "EXT-X-PROGRAM-DATE-TIME")) {
+      int segment = 0;
+      int last = -1;
+      for (Tag t : p.tags(name)) {
+        while (segment < p.segments().size() && p.segments().get(segment).line() < t.line()) {
+          segment++;
+        }
+        if (segment == last) {
+          add(Severity.WARNING, "SEGMENT_TAG_DUPLICATE", name + " is there twice for the same segment. Players use one of them.",
+              t.line(), name.equals("EXT-X-BYTERANGE") ? "§4.3.2.2" : "§4.3.2.6");
+        }
+        last = segment;
+      }
+    }
+    Set<String> seen = new HashSet<>();
+    for (Tag t : p.tags()) {
+      boolean one = t.name().equals("EXT-X-I-FRAME-STREAM-INF") || t.name().equals("EXT-X-RENDITION-REPORT")
+          || t.name().equals("EXT-X-PART") && !"YES".equals(t.attributes().getOrNull("GAP")) && t.attributes().get("BYTERANGE").map(b -> b.contains("@")).orElse(true);
+      if (one && !seen.add(t.name() + t.value())) {
+        add(Severity.WARNING, "TAG_DUPLICATE", "The same " + t.name() + " is there twice.", t.line(), "§4.3");
+      }
+    }
+    Set<String> defined = new HashSet<>();
+    for (Tag t : p.tags("EXT-X-DEFINE")) {
+      Set<String> names = new java.util.TreeSet<>(); // a tag with two kinds has its own finding
+      List.of("NAME", "IMPORT", "QUERYPARAM").forEach(by -> t.attributes().get(by).ifPresent(names::add));
+      for (String name : names) {
+        if (!defined.add(name)) {
+          addBis(Severity.ERROR, "DEFINE_DUPLICATE",
+              "The variable " + name + " is defined more than once. Players must refuse the playlist.", t.line(), "EXT-X-DEFINE");
+        }
+      }
     }
   }
 
@@ -295,6 +351,7 @@ public final class PlaylistValidator {
     }
 
     checkSegments(target);
+    checkTargetIsNeeded(target, targets);
     checkSequenceTags();
 
     String type = p.playlistType();
@@ -318,7 +375,7 @@ public final class PlaylistValidator {
     if (p.segments().isEmpty()) {
       add(Severity.WARNING, "NO_SEGMENTS", "Media playlist contains no segments.", null, "§4.3.2");
     } else if (p.isLive() && !"EVENT".equals(type) && p.skippedSegments() == 0 && target != null
-        && p.totalDuration() < 3.0 * target) {
+        && p.totalDuration() < 3.0 * target && !targetTooLong(target)) {
       add(Severity.WARNING, "LIVE_WINDOW_TOO_SHORT", String.format(
           "Live playlist holds %.1fs of media, less than 3 x target duration (%ds); servers must not shrink a live "
               + "playlist below that.", p.totalDuration(), 3 * target), null, "§6.2.2");
@@ -490,6 +547,14 @@ public final class PlaylistValidator {
             "EXT-X-SERVER-CONTROL");
       }
     }
+    // An event has all of its media, so it is short at first.
+    if (p.isLive() && !isEvent() && target != null && p.skippedSegments() == 0 && p.totalDuration() >= 3.0 * target) {
+      for (String name : List.of("HOLD-BACK", "PART-HOLD-BACK")) {
+        sc.decimal(name).filter(d -> d > p.totalDuration() + target).ifPresent(d -> addBis(Severity.WARNING, "LL_HOLD_BACK_TOO_LONG",
+            name + " keeps players " + trim(d) + "s behind the live edge, but the playlist lasts only " + trim(p.totalDuration()) + "s.",
+            anchor, "EXT-X-SERVER-CONTROL"));
+      }
+    }
     Double skipUntil = sc.decimal("CAN-SKIP-UNTIL").orElse(null);
     if (skipUntil != null && target != null && skipUntil < 6.0 * target - EPSILON) {
       addBis(Severity.ERROR, "LL_CAN_SKIP_UNTIL_TOO_SMALL", "CAN-SKIP-UNTIL (" + trim(skipUntil) + "s) must be at "
@@ -599,6 +664,31 @@ public final class PlaylistValidator {
     }
   }
 
+  /** Such as milliseconds instead of seconds. */
+  private void checkTargetIsNeeded(Long target, List<Tag> targets) {
+    if (!targetTooLong(target)) {
+      return;
+    }
+    add(p.isLive() ? Severity.WARNING : Severity.INFO, "TARGETDURATION_TOO_LONG", "EXT-X-TARGETDURATION is " + target + "s, but no "
+        + "segment is longer than " + trim(longestSegment()) + "s." + (p.isLive() ? " Players look for new segments only every " + target
+            + "s and stay " + 3 * target + "s behind the live edge." : ""), targets.get(0).line(), "§4.3.3.1");
+  }
+
+  private double longestSegment() {
+    return p.segments().stream().mapToDouble(s -> s.duration() == null ? 0 : s.duration()).max().orElse(0);
+  }
+
+  private boolean isEvent() {
+    return p.tags("EXT-X-PLAYLIST-TYPE").stream().anyMatch(t -> t.value().trim().equals("EVENT"));
+  }
+
+  private boolean targetTooLong(Long target) {
+    double longest = longestSegment();
+    // Of a stream that has just started, the next segments could be longer, but not longer than a minute.
+    long least = p.segments().size() < 3 ? 60 : 10;
+    return target != null && target >= least && !p.iFramesOnly() && longest > 0 && target >= 5 * longest;
+  }
+
   private void checkSequenceTags() {
     Integer firstSegment = p.firstSegmentLine().orElse(null);
     List<Tag> seq = p.tags("EXT-X-MEDIA-SEQUENCE");
@@ -668,7 +758,15 @@ public final class PlaylistValidator {
             key.line(), ref));
   }
 
+  private static final Pattern FMP4_NAME = Pattern.compile("(?i)[^?#]*\\.(?:m4[sva]|mp4|cmf[vatm])(?:[?#].*)?");
+
   private void checkMaps() {
+    List<MediaSegment> without = p.segments().stream().filter(s -> s.map() == null && !s.gap() && FMP4_NAME.matcher(s.uri()).matches()).toList();
+    if (!without.isEmpty() && p.tags("EXT-X-SKIP").isEmpty()) {
+      add(Severity.WARNING, "MAP_MISSING", without.size() + " segment(s) have names of fragmented MP4, such as "
+          + without.get(0).uri() + ", but no EXT-X-MAP applies to them. Players can't decode them without the init section.",
+          without.get(0).line(), "§3.3");
+    }
     for (Tag t : p.tags("EXT-X-MAP")) {
       AttributeList a = t.attributes();
       if (!a.has("URI")) {
@@ -686,12 +784,39 @@ public final class PlaylistValidator {
         add(Severity.ERROR, "BYTERANGE_INVALID", "EXT-X-BYTERANGE must be <n>[@<o>].", t.line(), "§4.3.2.2");
       }
     }
+    boolean allReadable = p.tags("EXT-X-BYTERANGE").stream().allMatch(t -> ByteRange.parse(t.value()).isPresent());
+    MediaSegment before = null;
+    MediaSegment reported = null;
     for (MediaSegment s : p.segments()) {
       ByteRange br = s.byteRange();
       if (br != null && br.offset() == null && br.resolvedOffset() == null) {
         add(Severity.ERROR, "BYTERANGE_MISSING_OFFSET", "EXT-X-BYTERANGE has no offset, but the previous segment "
             + "is not a sub-range of the same resource.", s.line(), "§4.3.2.2");
       }
+      // After a discontinuity, the same file can start again, and a gap isn't loaded.
+      if (before != null && before.uri().equals(s.uri()) && !s.discontinuity() && !before.gap() && !s.gap()) {
+        MediaSegment whole = br == null ? s : before;
+        if ((before.byteRange() == null) == (br == null)) {
+          checkOverlap(before, s);
+        } else if (allReadable && whole != reported && (br == null || br.resolvedOffset() != null)) {
+          reported = whole;
+          add(Severity.WARNING, "BYTERANGE_MISSING", "This segment is all of " + whole.uri() + ", and the one "
+              + (whole == before ? "after" : "before") + " it is a part of the same file. It probably lacks its EXT-X-BYTERANGE.",
+              whole.line(), "§4.3.2.2");
+        }
+      }
+      before = s;
+    }
+  }
+
+  /** Two segments in a row from the same file. */
+  private void checkOverlap(MediaSegment before, MediaSegment s) {
+    ByteRange a = before.byteRange();
+    ByteRange b = s.byteRange();
+    if (a != null && a.resolvedOffset() != null && b.resolvedOffset() != null && b.resolvedOffset() > a.resolvedOffset()
+        && b.resolvedOffset() - a.resolvedOffset() < a.length()) {
+      add(Severity.WARNING, "BYTERANGE_OVERLAP", "The range starts at " + b.resolvedOffset() + ", but the one before it ends at "
+          + (a.resolvedOffset() + a.length()) + ", so both segments have some of the same bytes.", s.line(), "§4.3.2.2");
     }
   }
 
@@ -790,32 +915,15 @@ public final class PlaylistValidator {
       }
       if (!a.has("BANDWIDTH")) {
         add(Severity.ERROR, "BANDWIDTH_MISSING", "EXT-X-STREAM-INF requires BANDWIDTH.", line, "§4.3.4.2");
-      } else if (v.bandwidth() == null) {
-        add(Severity.ERROR, "BANDWIDTH_INVALID", "BANDWIDTH must be a decimal integer (bits per second).", line,
-            "§4.3.4.2");
       }
-      if (a.has("AVERAGE-BANDWIDTH")) {
-        if (v.averageBandwidth() == null) {
-          add(Severity.ERROR, "AVERAGE_BANDWIDTH_INVALID", "AVERAGE-BANDWIDTH must be a decimal integer.", line,
-              "§4.3.4.2");
-        } else if (v.bandwidth() != null && v.averageBandwidth() > v.bandwidth()) {
-          add(Severity.WARNING, "AVERAGE_BANDWIDTH_ABOVE_PEAK", "AVERAGE-BANDWIDTH (" + v.averageBandwidth()
-              + ") is higher than the peak BANDWIDTH (" + v.bandwidth() + ").", line, "§4.3.4.2");
-        }
-      }
+      checkNumbers(a, line);
       if (!a.has("CODECS")) {
         add(Severity.WARNING, "CODECS_MISSING", "EXT-X-STREAM-INF should include CODECS so players can skip "
             + "variants they cannot decode.", line, "§4.3.4.2");
       }
-      if (a.has("RESOLUTION")) {
-        if (!AttributeList.isResolution(a.getOrNull("RESOLUTION"))) {
-          add(Severity.ERROR, "RESOLUTION_INVALID", "RESOLUTION must be <width>x<height>.", line, "§4.3.4.2");
-        }
-      } else if (v.codecs().stream().anyMatch(PlaylistValidator::isVideoCodec)) {
+      if (!a.has("RESOLUTION") && v.codecs().stream().anyMatch(PlaylistValidator::isVideoCodec)) {
         add(Severity.WARNING, "RESOLUTION_MISSING", "Video variant should include RESOLUTION.", line, "§4.3.4.2");
       }
-      a.get("FRAME-RATE").filter(f -> !DECIMAL_FLOAT.matcher(f).matches()).ifPresent(f ->
-          add(Severity.ERROR, "FRAME_RATE_INVALID", "FRAME-RATE must be a decimal number.", line, "§4.3.4.2"));
       a.get("HDCP-LEVEL").filter(h -> !Set.of("TYPE-0", "TYPE-1", "NONE").contains(h)).ifPresent(h ->
           add(Severity.ERROR, "HDCP_LEVEL_INVALID", "HDCP-LEVEL must be TYPE-0 or NONE (TYPE-1 from RFC 8216bis is also accepted).", line, "§4.3.4.2"));
 
@@ -834,7 +942,7 @@ public final class PlaylistValidator {
               + "the enumerated value NONE.", line, "§4.3.4.2");
         }
         String group = a.getOrNull(attr);
-        if (!groups.getOrDefault(ref[1], Set.of()).contains(group)) {
+        if (!group.isEmpty() && !groups.getOrDefault(ref[1], Set.of()).contains(group)) {
           add(Severity.ERROR, "GROUP_NOT_FOUND", attr + "=\"" + group + "\" does not match the GROUP-ID of any "
               + "EXT-X-MEDIA tag with TYPE=" + ref[1] + ".", line, "§4.3.4.2");
         }
@@ -846,6 +954,44 @@ public final class PlaylistValidator {
     if (anyCcNone && !allCcNone) {
       add(Severity.ERROR, "CLOSED_CAPTIONS_NONE_INCONSISTENT", "CLOSED-CAPTIONS=NONE is used on some variants; when "
           + "it is used, every EXT-X-STREAM-INF must have CLOSED-CAPTIONS=NONE.", null, "§4.3.4.2");
+    }
+  }
+
+  /** The numbers that variants and I-frame variants have. */
+  private void checkNumbers(AttributeList a, int line) {
+    Long peak = Playlist.parseLong(a.getOrNull("BANDWIDTH"));
+    Long average = Playlist.parseLong(a.getOrNull("AVERAGE-BANDWIDTH"));
+    if (a.has("BANDWIDTH") && peak == null) {
+      add(Severity.ERROR, "BANDWIDTH_INVALID", "BANDWIDTH must be a decimal integer (bits per second).", line, "§4.3.4.2");
+    }
+    if (a.has("AVERAGE-BANDWIDTH") && average == null) {
+      add(Severity.ERROR, "AVERAGE_BANDWIDTH_INVALID", "AVERAGE-BANDWIDTH must be a decimal integer.", line, "§4.3.4.2");
+    } else if (average != null && peak != null && average > peak) {
+      add(Severity.WARNING, "AVERAGE_BANDWIDTH_ABOVE_PEAK", "AVERAGE-BANDWIDTH (" + average + ") is higher than the peak BANDWIDTH ("
+          + peak + ").", line, "§4.3.4.2");
+    }
+    a.get("RESOLUTION").filter(r -> !AttributeList.isResolution(r)).ifPresent(r ->
+        add(Severity.ERROR, "RESOLUTION_INVALID", "RESOLUTION must be <width>x<height>.", line, "§4.3.4.2"));
+    a.get("FRAME-RATE").filter(f -> !DECIMAL_FLOAT.matcher(f).matches()).ifPresent(f ->
+        add(Severity.ERROR, "FRAME_RATE_INVALID", "FRAME-RATE must be a decimal number.", line, "§4.3.4.2"));
+    if (a.has("SCORE") && a.decimal("SCORE").filter(s -> s > 0).isEmpty()) {
+      addBis(Severity.ERROR, "SCORE_INVALID", "SCORE must be a positive decimal number.", line, "EXT-X-STREAM-INF");
+    }
+    // 12 bits for each pixel, and room for any sound.
+    Double uncompressed = a.resolution("RESOLUTION").map(r -> 12.0 * r[0] * r[1] * a.decimal("FRAME-RATE").filter(f -> f >= 1).orElse(60.0)
+        + 10_000_000).orElse(null);
+    List<String> odd = new ArrayList<>();
+    for (String name : List.of("BANDWIDTH", "AVERAGE-BANDWIDTH")) {
+      Long bits = name.equals("BANDWIDTH") ? peak : average;
+      if (bits != null && (bits < 1000 || bits > 1_000_000_000L)) {
+        odd.add(name + " is " + bits + " bits per second" + (bits > 0 && bits < 1000 ? ". Are these kilobits?" : "."));
+      } else if (bits != null && uncompressed != null && bits > uncompressed) {
+        odd.add(name + " is " + bits + " bits per second, more than video of this size has without any compression.");
+      }
+    }
+    a.decimal("FRAME-RATE").filter(f -> f < 1 || f > 300).ifPresent(f -> odd.add("FRAME-RATE is " + trim(f) + " pictures per second."));
+    if (!odd.isEmpty()) {
+      add(Severity.WARNING, "VALUE_IMPLAUSIBLE", String.join(" ", odd) + " Players choose the variant by these numbers.", line, "§4.3.4.2");
     }
   }
 
@@ -879,11 +1025,11 @@ public final class PlaylistValidator {
           add(Severity.ERROR, "MEDIA_MISSING_INSTREAM_ID", "CLOSED-CAPTIONS renditions require INSTREAM-ID.", line,
               "§4.3.4.1");
         }
-      } else if (a.has("INSTREAM-ID")) {
-        add(Severity.ERROR, "MEDIA_INSTREAM_ID_NOT_CC", "INSTREAM-ID is only allowed when TYPE is CLOSED-CAPTIONS.",
-            line, "§4.3.4.1");
+      } else if (a.has("INSTREAM-ID") && p.effectiveVersion() < 13) {
+        add(Severity.ERROR, "MEDIA_INSTREAM_ID_NOT_CC", "INSTREAM-ID is only allowed when TYPE is CLOSED-CAPTIONS, or from "
+            + "EXT-X-VERSION 13 on.", line, "§4.3.4.1");
       }
-      a.get("INSTREAM-ID").filter(id -> !INSTREAM_ID.matcher(id).matches()).ifPresent(id ->
+      a.get("INSTREAM-ID").filter(id -> ("CLOSED-CAPTIONS".equals(type) || p.effectiveVersion() < 13) && !INSTREAM_ID.matcher(id).matches()).ifPresent(id ->
           add(Severity.ERROR, "MEDIA_INVALID_INSTREAM_ID", "INSTREAM-ID must be CC1-CC4 or SERVICE1-SERVICE63, got '"
               + id + "'.", line, "§4.3.4.1"));
       for (String yesNo : List.of("DEFAULT", "AUTOSELECT", "FORCED")) {
@@ -927,6 +1073,7 @@ public final class PlaylistValidator {
         add(Severity.ERROR, "IFRAME_BANDWIDTH_MISSING", "EXT-X-I-FRAME-STREAM-INF requires BANDWIDTH.", v.line(),
             "§4.3.4.3");
       }
+      checkNumbers(a, v.line());
       if (!a.has("URI")) {
         add(Severity.ERROR, "IFRAME_URI_MISSING", "EXT-X-I-FRAME-STREAM-INF requires URI.", v.line(), "§4.3.4.3");
       }
@@ -934,8 +1081,19 @@ public final class PlaylistValidator {
   }
 
   private void checkSessionData() {
+    Set<List<String>> seen = new HashSet<>();
+    for (Key k : p.sessionKeys()) {
+      AttributeList a = k.attributes();
+      if (!seen.add(java.util.stream.Stream.of("METHOD", "URI", "IV", "KEYFORMAT", "KEYFORMATVERSIONS").map(n -> a.get(n).orElse("")).toList())) {
+        add(Severity.ERROR, "SESSION_KEY_DUPLICATE", "The same EXT-X-SESSION-KEY is there more than once.", k.line(), "§4.3.4.5");
+      }
+    }
     for (Tag t : p.tags("EXT-X-SESSION-DATA")) {
       AttributeList a = t.attributes();
+      if (a.has("DATA-ID") && !seen.add(List.of(a.getOrNull("DATA-ID"), a.get("LANGUAGE").orElse("")))) {
+        add(Severity.ERROR, "SESSION_DATA_DUPLICATE", "There is more than one EXT-X-SESSION-DATA with the DATA-ID "
+            + a.getOrNull("DATA-ID") + a.get("LANGUAGE").map(l -> " and the LANGUAGE " + l).orElse("") + ".", t.line(), "§4.3.4.4");
+      }
       if (!a.has("DATA-ID")) {
         add(Severity.ERROR, "SESSION_DATA_MISSING_DATA_ID", "EXT-X-SESSION-DATA requires DATA-ID.", t.line(),
             "§4.3.4.4");

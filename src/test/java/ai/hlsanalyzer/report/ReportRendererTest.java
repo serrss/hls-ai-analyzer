@@ -41,6 +41,11 @@ class ReportRendererTest {
         notes);
   }
 
+  private static AiSummary twoIssues() {
+    return new AiSummary("m", "FAIL", "s", List.of(new AiSummary.Issue("error", "A", "E", "R", List.of("E1", "W1")),
+        new AiSummary.Issue("info", "B", "E", " ")), 1);
+  }
+
   /** A report where every playlist-, server- and AI-derived string carries terminal escapes. */
   private static AnalysisReport hostile() {
     Finding f = new Finding(Severity.WARNING, "UNKNOWN_TAG", "Unrecognized tag EXT-X-" + INJECTED + " (1x).",
@@ -51,7 +56,7 @@ class ReportRendererTest {
         null, null, null, null, null, null, null, "server said " + INJECTED);
     AiSummary ai = new AiSummary("model" + INJECTED, "WARN" + INJECTED, "Summary " + INJECTED,
         List.of(new AiSummary.Issue("warning" + INJECTED, "Title" + INJECTED, "Explanation " + INJECTED,
-            "Fix " + INJECTED)), 1);
+            "Fix " + INJECTED, List.of("CODE" + INJECTED))), 1);
     return Reports.report(List.of(f), List.of(Reports.master(), p, failed), ai, List.of("AI review failed: " + INJECTED));
   }
 
@@ -104,6 +109,13 @@ class ReportRendererTest {
       AiSummary noFix = new AiSummary("m", "OK", "", List.of(new AiSummary.Issue("info", "T", "E", " ")), null);
       String bare = new TextRenderer(false).render(sample(noFix, List.of()));
       assertFalse(bare.contains("Fix:"), bare);
+    }
+
+    @Test
+    void whatAnIssueIsBasedOn() {
+      String text = new TextRenderer(false).render(sample(twoIssues(), List.of()));
+      assertTrue(text.contains("     Fix: R" + NL + "     Based on E1, W1" + NL), text);
+      assertTrue(text.contains("     An observation of the model that no check confirms." + NL), text);
     }
 
     @Test
@@ -216,6 +228,7 @@ class ReportRendererTest {
       assertFalse(plain.contains("\u0007"), plain);
       assertTrue(plain.contains(INJECTED_SHOWN), plain);
       assertTrue(plain.contains("Title" + INJECTED_SHOWN), plain);
+      assertTrue(plain.contains("Based on CODE" + INJECTED_SHOWN), plain);
       assertTrue(plain.contains("note: AI review failed: " + INJECTED_SHOWN), plain);
       assertTrue(plain.contains("not fetched: server said " + INJECTED_SHOWN), plain);
 
@@ -241,8 +254,24 @@ class ReportRendererTest {
           + "(RFC 8216 §4.3.3.1) |\n"), md);
       assertTrue(md.contains("| INFO | `UNKNOWN_TAG` | `master.m3u8` | Unrecognized tag X (1x). |\n"), md);
       assertTrue(md.contains("## AI review (test-model): WARN\n\nSummary.\n\n"), md);
-      assertTrue(md.contains("1. **Short title** _(warning)_  \n   An explanation.  \n   Fix: A recommendation.\n"), md);
+      assertTrue(md.contains("1. **Short title** _(warning)_  \n   An explanation.  \n   Fix: A recommendation.  \n"
+          + "   An observation of the model that no check confirms.\n"), md);
       assertTrue(md.endsWith("\n> a note\n"), md);
+    }
+
+    @Test
+    void whatAnIssueIsBasedOn() {
+      String out = new MarkdownRenderer().render(sample(twoIssues(), List.of()));
+      assertTrue(out.contains("   Fix: R  \n   Based on E1, W1\n"), out);
+      assertTrue(out.contains("   E  \n   An observation of the model that no check confirms.\n"), out);
+    }
+
+    @Test
+    void codesCantAddLinksOrHtml() {
+      AiSummary ai = new AiSummary("m", "WARN", "s", List.of(new AiSummary.Issue("info", "T", "E", "R",
+          List.of("[a](http://evil)", "<img src=x>\n# b"))), 1);
+      String out = new MarkdownRenderer().render(sample(ai, List.of()));
+      assertTrue(out.contains("Based on [a]\\(http://evil), &lt;img src=x> # b\n"), out);
     }
 
     @Test
@@ -276,6 +305,7 @@ class ReportRendererTest {
       assertFalse(out.contains(ESC), out);
       assertFalse(out.contains("\u0007"), out);
       assertTrue(out.contains("Summary " + INJECTED_SHOWN), out);
+      assertTrue(out.contains("Based on CODE" + INJECTED_SHOWN), out);
       assertTrue(out.contains("> AI review failed: " + INJECTED_SHOWN), out);
     }
   }
