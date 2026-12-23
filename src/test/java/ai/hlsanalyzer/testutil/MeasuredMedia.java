@@ -121,15 +121,20 @@ public final class MeasuredMedia {
     return list;
   }
 
+  /** With the same line ends on every system, so that tests can replace whole lines. */
+  private static String text(List<String> lines) {
+    return String.join("\n", lines) + "\n";
+  }
+
   /** Writes a master playlist, the playlists of its qualities, and their segments. */
   public MeasuredMedia stream(String name, int segments, Quality... qualities) throws IOException {
     for (Quality q : qualities) {
       for (int i = 0; i < segments; i++) {
         Files.write(dir.resolve(q.name() + i + ".seg"), segment(q, i));
       }
-      Files.write(dir.resolve(q.name() + ".m3u8"), playlist(q, segments));
+      Files.writeString(dir.resolve(q.name() + ".m3u8"), text(playlist(q, segments)));
     }
-    Files.write(dir.resolve(name), master(qualities));
+    Files.writeString(dir.resolve(name), text(master(qualities)));
     return this;
   }
 }
