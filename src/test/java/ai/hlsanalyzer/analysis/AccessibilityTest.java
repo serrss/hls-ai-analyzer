@@ -41,7 +41,7 @@ class AccessibilityTest {
   }
 
   private static String render(Format format, AnalysisReport r) {
-    return ReportRenderer.of(format, false, Path.of("/work")).render(r);
+    return ReportRenderer.of(format, false, Path.of("/work")).render(r).replace("\r\n", "\n");
   }
 
   @Test

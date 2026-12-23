@@ -33,6 +33,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -286,6 +288,7 @@ class ImscTest {
 
   /** ffprobe says that a file with nothing but subtitles ends with its last text. */
   @Test
+  @DisabledOnOs(OS.WINDOWS) // the stand-in for ffprobe is a shell script
   void theDurationOfSubtitlesIsNotCompared(@TempDir Path dir) throws IOException {
     Path script = Files.writeString(dir.resolve("ffprobe"), "#!/bin/sh\necho '{\"format\":{\"format_name\":\"mov,mp4\",\"start_time\":\"100\",\"duration\":\"1.5\"},"
         + "\"streams\":[{\"index\":0,\"codec_type\":\"subtitle\",\"codec_name\":\"ttml\"}],\"packets\":[]}'\n");
