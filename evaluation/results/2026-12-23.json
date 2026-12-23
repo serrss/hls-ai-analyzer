@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "arguments": "--no-ai -q --redact --segments 3 --sample spread",
   "streams": 41,
   "analyzed": 36,
@@ -15,9 +15,9 @@
   "findings": {
     "ERROR": 7,
     "WARNING": 80,
-    "INFO": 73
+    "INFO": 66
   },
-  "medianSeconds": 4.4,
+  "medianSeconds": 3.4,
   "codes": {
     "DEPRECATED_TAG": {
       "severity": "INFO",
@@ -123,11 +123,6 @@
       "severity": "INFO",
       "streams": 1,
       "findings": 1
-    },
-    "SEC_TOKEN_LONG_LIVED": {
-      "severity": "INFO",
-      "streams": 1,
-      "findings": 7
     },
     "SEGMENT_TAG_DUPLICATE": {
       "severity": "WARNING",

@@ -3,7 +3,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>ai.hls-analyzer</groupId>
   <artifactId>hls-analyzer-web</artifactId>
-  <version>1.0.0-rc.1</version>
+  <version>1.0.0</version>
   <packaging>jar</packaging>
 
   <name>HLS AI Analyzer for JavaScript</name>

@@ -93,7 +93,7 @@ java -jar hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```
-hls-analyzer 1.0.0-rc.1  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.0.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -169,7 +169,7 @@ java -jar hls-analyzer.jar --no-ai --streams channels.txt --html report.html
 ```
 
 ```
-hls-analyzer 1.0.0-rc.1  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+hls-analyzer 1.0.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
 
 Streams
   GONE  Music   not loaded: HTTP 404
