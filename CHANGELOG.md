@@ -16,7 +16,7 @@ The first two work with `--watch`, in recorded sessions and on the live page of 
 - Each change is tested on Windows and macOS, too, not only on Linux.
 
 ### Fixed
-- `--redact` with `--fix` showed a token that is part of a path in the names of the corrected files on Windows.
+- `--redact` with `--fix` showed a token that is part of a path in the names of the corrected files on Windows. These names are written with `/` there now.
 - Output to a file or a pipe is UTF-8 on every system. On Windows and in containers without a locale, characters such as § were wrong in reports that were redirected to a file.
 
 ## 1.0.0 (2026-12-22)

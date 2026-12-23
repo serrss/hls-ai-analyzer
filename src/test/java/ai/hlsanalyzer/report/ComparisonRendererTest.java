@@ -24,7 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** The section about another stream in text, Markdown and HTML. Names in it come from both streams, so they can be anything. */
 class ComparisonRendererTest {
 
-  private static final String NL = System.lineSeparator();
+  private static final String NL = "\n";
   private static final String OTHER = "https://example.com/old.m3u8";
   private static final Pattern TAG = Pattern.compile("<[^>]*>");
 
