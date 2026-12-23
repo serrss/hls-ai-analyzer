@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Maven Central answers 429 to some of GitHub's machines. This waits up to 5 minutes in all.
+  MAVEN_OPTS: -Daether.connector.http.retryHandler.count=8 -Daether.connector.http.retryHandler.interval=8000
+
 jobs:
   build:
     name: Build and test (Java ${{ matrix.java }})
@@ -47,6 +51,39 @@ jobs:
           name: hls-analyzer-jar
           path: target/hls-analyzer.jar
           if-no-files-found: error
+
+  systems:
+    name: Build and test (${{ matrix.os }})
+    needs: build # it fills the Maven cache
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Install FFmpeg on Windows
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg --no-progress -y
+
+      - name: Install FFmpeg on macOS
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg
+
+      - name: Build and test
+        run: mvn -B verify
+
+      - name: Check a stream
+        run: java -jar target/hls-analyzer.jar --no-ai --fail-on warning src/test/resources/media/valid-master.m3u8
 
   action:
     name: GitHub Action

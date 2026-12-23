@@ -36,7 +36,7 @@ class ComparisonRendererTest {
           "A tag.")), List.of("A note."));
 
   private static String render(ReportRenderer renderer, Result comparison) {
-    return renderer.render(Reports.report().withComparison(comparison));
+    return renderer.render(Reports.report().withComparison(comparison)).replace(System.lineSeparator(), "\n");
   }
 
   // ---------------------------------------------------------------- content

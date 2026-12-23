@@ -1,6 +1,6 @@
 # Examples
 
-A playlist with the mistake and how it is right, for 187 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
+A playlist with the mistake and how it is right, for 188 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
 
 The tests run every example through the analyzer: the check finds the mistake, and the corrected playlist has none. For the other checks, a playlist alone isn't enough, for example because they look into the segments.
 
@@ -1647,6 +1647,18 @@ The tests run every example through the analyzer: the check finds the mistake, a
 -#EXT-X-STREAM-INF:PROGRAM-ID=1,BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
 +#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
  360p.m3u8
+```
+
+### `RESERVED_QUERY_PARAMETER`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:3
+ #EXT-X-TARGETDURATION:6
+ #EXTINF:6.0,
+-1.ts?_HLS_user=42
++1.ts?user=42
+ #EXT-X-ENDLIST
 ```
 
 ### `RESOLUTION_INVALID`

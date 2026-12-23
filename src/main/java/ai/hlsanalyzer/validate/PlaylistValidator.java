@@ -119,6 +119,7 @@ public final class PlaylistValidator {
       add(Severity.ERROR, "INVALID_URI", "Not a valid URI (characters such as spaces must be percent-encoded).",
           line, "§4.1");
     }
+    checkReservedParameters();
     p.undefinedVariables().forEach((name, at) -> addBis(Severity.ERROR, "UNDEFINED_VARIABLE", "{$" + name + "} is used "
         + "on " + at.size() + " line(s), but no EXT-X-DEFINE before them defines it. Players must refuse the "
         + "playlist.", at.get(0), "EXT-X-DEFINE"));
@@ -314,6 +315,48 @@ public final class PlaylistValidator {
           addBis(Severity.ERROR, "DEFINE_DUPLICATE",
               "The variable " + name + " is defined more than once. Players must refuse the playlist.", t.line(), "EXT-X-DEFINE");
         }
+      }
+    }
+  }
+
+  /** What the specification defines itself. A server may add these, too, for example to the address of an ad. */
+  private static final Set<String> DEFINED = Set.of("_HLS_msn", "_HLS_part", "_HLS_skip", "_HLS_pathway", "_HLS_throughput",
+      "_HLS_interstitial_id", "_HLS_primary_id", "_HLS_start_offset");
+
+  private void checkReservedParameters() {
+    Map<String, Integer> found = new TreeMap<>();
+    for (Tag t : p.tags()) {
+      if (t.value() != null && t.value().contains("_HLS_")) {
+        t.attributes().asMap().forEach((name, value) -> {
+          if (name.endsWith("URI") || name.equals("X-ASSET-LIST")) {
+            reserved(value.raw(), t.line(), found);
+          }
+        });
+      }
+    }
+    p.segments().forEach(s -> reserved(s.uri(), s.line(), found));
+    p.variants().forEach(v -> reserved(v.uri(), v.line(), found));
+    if (!found.isEmpty()) {
+      List<String> names = found.keySet().stream().limit(5).map(n -> n.length() <= 40 ? n : n.substring(0, 37) + "...").toList();
+      addBis(Severity.WARNING, "RESERVED_QUERY_PARAMETER", "Addresses have the query parameter" + (names.size() > 1 ? "s " : " ")
+          + String.join(", ", names) + ". Names that begin with _HLS_ are reserved for the specification, which could give "
+          + "them a meaning.", found.values().stream().min(Integer::compare).orElseThrow(), "Delivery Directives Interface");
+    }
+  }
+
+  private static void reserved(String uri, int line, Map<String, Integer> found) {
+    if (uri == null || !uri.contains("_HLS_")) {
+      return;
+    }
+    String address = uri.split("#", 2)[0];
+    int query = address.indexOf('?');
+    if (query < 0) {
+      return;
+    }
+    for (String parameter : address.substring(query + 1).split("&")) {
+      String name = parameter.split("=", 2)[0];
+      if (name.startsWith("_HLS_") && !DEFINED.contains(name)) {
+        found.merge(name, line, Math::min);
       }
     }
   }

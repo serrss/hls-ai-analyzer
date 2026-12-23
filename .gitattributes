@@ -1,0 +1,2 @@
+# The same bytes on every system. Tests and the website read these files.
+* text=auto eol=lf
