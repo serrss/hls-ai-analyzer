@@ -43,6 +43,7 @@ public final class PlaylistParser {
     // Per-segment state (applies to the next URI only).
     Tag pendingExtinf = null;
     String pendingByteRange = null;
+    int pendingByteRangeLine = 0;
     boolean pendingDiscontinuity = false;
     boolean pendingGap = false;
     String pendingProgramDateTime = null;
@@ -107,7 +108,10 @@ public final class PlaylistParser {
             pendingExtinf = tag;
           }
           case "EXT-X-DEFINE" -> variables.define(tag.attributes(), lineNo);
-          case "EXT-X-BYTERANGE" -> pendingByteRange = value;
+          case "EXT-X-BYTERANGE" -> {
+            pendingByteRange = value;
+            pendingByteRangeLine = lineNo;
+          }
           case "EXT-X-DISCONTINUITY" -> pendingDiscontinuity = true;
           case "EXT-X-GAP" -> pendingGap = true;
           case "EXT-X-PROGRAM-DATE-TIME" -> pendingProgramDateTime = value;
@@ -245,6 +249,8 @@ public final class PlaylistParser {
 
     if (pendingExtinf != null) {
       p.danglingExtinfLines.add(pendingExtinf.line());
+    } else if (pendingByteRange != null) {
+      p.danglingByteRangeLine = pendingByteRangeLine;
     }
     p.parts.addAll(pendingParts); // parts of the segment still being produced
     if (pendingStreamInf != null) {

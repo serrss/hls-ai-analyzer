@@ -19,6 +19,7 @@ import ai.hlsanalyzer.report.CorrectedPlaylists;
 import ai.hlsanalyzer.validate.Baseline;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.watch.LiveWatcher;
+import ai.hlsanalyzer.watch.WatchListener;
 import ai.hlsanalyzer.watch.RecordedStream;
 import java.io.IOException;
 import java.net.URI;
@@ -66,8 +67,8 @@ record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sam
     }
   }
 
-  /** @param events gets what happens with {@code --watch}, the moment it does, or null */
-  AnalysisReport run(Target t, Consumer<String> progress, Consumer<AnalysisReport.WatchEvent> events) throws FetchException, NotWritten, InterruptedException {
+  /** @param listener gets what happens with {@code --watch}, the moment it does, or null */
+  AnalysisReport run(Target t, Consumer<String> progress, WatchListener listener) throws FetchException, NotWritten, InterruptedException {
     Fetcher fetcher = t.recorded() != null ? t.recorded().recording() : fetcher(t.uri(), t.headers());
     Analyzer analyzer = analyzer(fetcher, progress);
     Analyzer other = null;
@@ -95,9 +96,20 @@ record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sam
       report = new Simulator(fetcher, requests, progress).simulate(report, analyzer.documents(), networks);
     }
     if (watchFor != null && t.recorded() == null) {
-      report = new LiveWatcher(fetcher, progress, e -> {
-        if (events != null && !ignored.ignores(e.finding())) {
-          events.accept(e);
+      if (listener != null) {
+        listener.checked(report.without(ignored));
+      }
+      report = new LiveWatcher(fetcher, progress, listener == null ? null : new WatchListener() {
+        @Override
+        public void event(AnalysisReport.WatchEvent e) {
+          if (!ignored.ignores(e.finding())) {
+            listener.event(e);
+          }
+        }
+
+        @Override
+        public void loaded(State s) {
+          listener.loaded(s);
         }
       }).watch(report, watchFor);
     }

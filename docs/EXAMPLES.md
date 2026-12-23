@@ -1,6 +1,6 @@
 # Examples
 
-A playlist with the mistake and how it is right, for 188 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
+A playlist with the mistake and how it is right, for 196 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
 
 The tests run every example through the analyzer: the check finds the mistake, and the corrected playlist has none. For the other checks, a playlist alone isn't enough, for example because they look into the segments.
 
@@ -159,6 +159,33 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-BYTERANGE:480000@500000
  movie.ts
  #EXT-X-ENDLIST
+```
+
+### `BYTERANGE_WITHOUT_URI`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:4
+ #EXT-X-TARGETDURATION:6
+ #EXTINF:6,
+ #EXT-X-BYTERANGE:500000@0
+ first.ts
+ #EXTINF:6,
+-second.ts
+ #EXT-X-BYTERANGE:400000@0
++second.ts
+ #EXT-X-ENDLIST
+```
+
+### `CHARACTERISTIC_UNKNOWN`
+
+```diff
+ #EXTM3U
+ #EXT-X-INDEPENDENT-SEGMENTS
+-#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English (described)",LANGUAGE="en",AUTOSELECT=YES,CHARACTERISTICS="public.accessibility.describes-vido",URI="described.m3u8"
++#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English (described)",LANGUAGE="en",AUTOSELECT=YES,CHARACTERISTICS="public.accessibility.describes-video",URI="described.m3u8"
+ #EXT-X-STREAM-INF:BANDWIDTH=3000000,CODECS="avc1.640020,mp4a.40.2",RESOLUTION=1280x720,FRAME-RATE=25,AUDIO="audio"
+ 720p.m3u8
 ```
 
 ### `CLOSED_CAPTIONS_NONE_INCONSISTENT`
@@ -746,6 +773,30 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-PRELOAD-HINT:TYPE=PART,URI="23.1.mp4"
 ```
 
+### `LL_PARTS_OUT_OF_ORDER`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:9
+ #EXT-X-TARGETDURATION:4
+ #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
+ #EXT-X-PART-INF:PART-TARGET=1
+ #EXT-X-MEDIA-SEQUENCE:19
+ #EXT-X-MAP:URI="init.mp4"
+ #EXTINF:4,
+ 19.mp4
+ #EXTINF:4,
+ 20.mp4
+ #EXT-X-PART:DURATION=1,URI="21.1.mp4",INDEPENDENT=YES
+-#EXT-X-PART:DURATION=1,URI="21.3.mp4"
+ #EXT-X-PART:DURATION=1,URI="21.2.mp4"
++#EXT-X-PART:DURATION=1,URI="21.3.mp4"
+ #EXT-X-PART:DURATION=1,URI="21.4.mp4"
+ #EXTINF:4,
+ 21.mp4
+ #EXT-X-PRELOAD-HINT:TYPE=PART,URI="22.1.mp4"
+```
+
 ### `LL_PART_EXCEEDS_TARGET`
 
 ```diff
@@ -1070,6 +1121,52 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-PART:DURATION=1,URI="23.mp4",BYTERANGE="100000@0",INDEPENDENT=YES
 -#EXT-X-PRELOAD-HINT:TYPE=PART,URI="23.mp4",BYTERANGE-START=0x186A0
 +#EXT-X-PRELOAD-HINT:TYPE=PART,URI="23.mp4",BYTERANGE-START=100000
+```
+
+### `LL_PRELOAD_HINT_INVALID_DATE`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:9
+ #EXT-X-TARGETDURATION:4
+ #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
+ #EXT-X-PART-INF:PART-TARGET=1
+ #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key1",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1"
+ #EXT-X-MAP:URI="init.mp4"
+ #EXTINF:4,
+ 20.mp4
+ #EXTINF:4,
+ 21.mp4
+ #EXTINF:4,
+ 22.mp4
+ #EXT-X-PART:DURATION=1,URI="23.1.mp4",INDEPENDENT=YES
+ #EXT-X-PRELOAD-HINT:TYPE=PART,URI="23.2.mp4"
+-#EXT-X-PRELOAD-HINT:TYPE=KEY,URI="skd://key2",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1",METHOD=SAMPLE-AES,DATE-OF-FIRST-USE="2026-07-01 20:00"
++#EXT-X-PRELOAD-HINT:TYPE=KEY,URI="skd://key2",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1",METHOD=SAMPLE-AES,DATE-OF-FIRST-USE="2026-07-01T20:00:00Z"
+```
+
+### `LL_PRELOAD_HINT_INVALID_KEY`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:9
+ #EXT-X-TARGETDURATION:4
+ #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
+ #EXT-X-PART-INF:PART-TARGET=1
+ #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key1",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1"
+ #EXT-X-MAP:URI="init.mp4"
+ #EXTINF:4,
+ 20.mp4
+ #EXTINF:4,
+ 21.mp4
+ #EXTINF:4,
+ 22.mp4
+ #EXT-X-PART:DURATION=1,URI="23.1.mp4",INDEPENDENT=YES
+ #EXT-X-PRELOAD-HINT:TYPE=PART,URI="23.2.mp4"
+-#EXT-X-PRELOAD-HINT:TYPE=KEY,URI="skd://key2",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1"
++#EXT-X-PRELOAD-HINT:TYPE=KEY,URI="skd://key2",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1",METHOD=SAMPLE-AES
 ```
 
 ### `LL_PRELOAD_HINT_INVALID_TYPE`
@@ -1612,6 +1709,44 @@ The tests run every example through the analyzer: the check finds the mistake, a
  3.ts
 ```
 
+### `PRELOAD_RANGE_INVALID`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:7
+ #EXT-X-TARGETDURATION:6
+ #EXT-X-MEDIA-SEQUENCE:40
+ #EXT-X-PROGRAM-DATE-TIME:2026-07-01T20:00:00Z
+-#EXT-X-DATERANGE:ID="load",CLASS="com.apple.hls.preload",START-DATE="2026-07-01T20:00:00Z",X-URI="https://ads.example.com/ad1.m3u8",X-TARGET-ID="ad1"
++#EXT-X-DATERANGE:ID="load",CLASS="com.apple.hls.preload",START-DATE="2026-07-01T20:00:00Z",DURATION=12,X-URI="https://ads.example.com/ad1.m3u8",X-TARGET-ID="ad1",X-TARGET-CLASS="com.apple.hls.interstitial"
+ #EXT-X-DATERANGE:ID="ad1",CLASS="com.apple.hls.interstitial",START-DATE="2026-07-01T20:00:12Z",DURATION=30,X-ASSET-URI="https://ads.example.com/ad1.m3u8"
+ #EXTINF:6,
+ 40.ts
+ #EXTINF:6,
+ 41.ts
+ #EXTINF:6,
+ 42.ts
+```
+
+### `PRELOAD_RANGE_USELESS`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:7
+ #EXT-X-TARGETDURATION:6
+ #EXT-X-MEDIA-SEQUENCE:40
+ #EXT-X-PROGRAM-DATE-TIME:2026-07-01T20:00:00Z
+-#EXT-X-DATERANGE:ID="load",CLASS="com.apple.hls.preload",START-DATE="2026-07-01T20:00:00Z",DURATION=12,X-URI="https://ads.example.com/ad2.m3u8",X-TARGET-ID="ad1",X-TARGET-CLASS="com.apple.hls.interstitial"
++#EXT-X-DATERANGE:ID="load",CLASS="com.apple.hls.preload",START-DATE="2026-07-01T20:00:00Z",DURATION=12,X-URI="https://ads.example.com/ad1.m3u8",X-TARGET-ID="ad1",X-TARGET-CLASS="com.apple.hls.interstitial"
+ #EXT-X-DATERANGE:ID="ad1",CLASS="com.apple.hls.interstitial",START-DATE="2026-07-01T20:00:12Z",DURATION=30,X-ASSET-URI="https://ads.example.com/ad1.m3u8"
+ #EXTINF:6,
+ 40.ts
+ #EXTINF:6,
+ 41.ts
+ #EXTINF:6,
+ 42.ts
+```
+
 ### `PROGRAM_DATE_TIME_DRIFT`
 
 ```diff
@@ -1677,6 +1812,25 @@ The tests run every example through the analyzer: the check finds the mistake, a
 -#EXT-X-STREAM-INF:BANDWIDTH=800000,CODECS="avc1.4d401e,mp4a.40.2"
 +#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
  360p.m3u8
+```
+
+### `SCHEDULE_URI_INVALID`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:7
+ #EXT-X-TARGETDURATION:6
+ #EXT-X-PLAYLIST-TYPE:VOD
+ #EXT-X-PROGRAM-DATE-TIME:2026-07-01T20:00:00Z
+-#EXT-X-DATERANGE:ID="evening",CLASS="com.apple.hls.daterange-schedule",START-DATE="2026-07-01T20:00:00Z",DURATION=14400
++#EXT-X-DATERANGE:ID="evening",CLASS="com.apple.hls.daterange-schedule",START-DATE="2026-07-01T20:00:00Z",DURATION=14400,X-URI="evening.json"
+ #EXTINF:6,
+ 0.ts
+ #EXTINF:6,
+ 1.ts
+ #EXTINF:6,
+ 2.ts
+ #EXT-X-ENDLIST
 ```
 
 ### `SCORE_INVALID`

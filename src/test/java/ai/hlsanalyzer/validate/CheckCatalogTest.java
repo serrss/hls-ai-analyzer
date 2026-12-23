@@ -61,7 +61,7 @@ class CheckCatalogTest {
         assertFalse(c.description().isBlank(), "description: " + c);
         assertFalse(c.section().isBlank(), "section: " + c);
         assertTrue(c.reference() == null || c.reference().startsWith("RFC 8216")
-            || c.reference().startsWith("WebVTT §") || c.reference().startsWith("Apple ")
+            || c.reference().startsWith("WebVTT §") || c.reference().startsWith("TTML2 §") || c.reference().startsWith("Apple ")
             || c.reference().equals("ANSI/SCTE 35"), "reference: " + c);
         assertFalse((c.description() + c.severity() + c.section()).contains("`"), "Markdown left over: " + c);
         assertFalse(c.description().contains("\\|"), "escape left over: " + c);

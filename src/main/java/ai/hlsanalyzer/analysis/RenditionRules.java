@@ -108,7 +108,7 @@ final class RenditionRules {
         if (to < position - TOLERANCE || from > end + TOLERANCE) {
           out.add(new Finding(Severity.WARNING, "SUBTITLES_OUT_OF_SYNC", String.format(Locale.ROOT, "This segment plays from %.1fs to "
               + "%.1fs, but its subtitles belong to %.1fs to %.1fs. The stream starts at %.2fs on the media timeline, which "
-              + "X-TIMESTAMP-MAP must take into account.", position, end, from, to, zero), r.uri(), null, "RFC 8216 §3.5"));
+              + (cues.format() == null ? "X-TIMESTAMP-MAP" : "the times in the file") + " must take into account.", position, end, from, to, zero), r.uri(), null, "RFC 8216 §3.5"));
           return; // the same packager makes the same mistake in every segment
         }
       }

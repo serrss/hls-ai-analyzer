@@ -3,7 +3,7 @@
 <head>
 {{head}}
 <title>More than the rules · HLS AI Analyzer</title>
-<meta name="description" content="Look at the picture, simulate slow connections, compare two streams, replay a browser session and correct playlists, with real results of the analyzer.">
+<meta name="description" content="Look at the picture, find lost captions, simulate slow connections, compare two streams, replay a browser session and correct playlists, with real results of the analyzer.">
 <link rel="canonical" href="https://hls-ai-analyzer.com/features">
 <meta property="og:title" content="More than the rules">
 <meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
@@ -34,6 +34,18 @@
       <div class="window runs">{{runs}}
       </div>
       <figcaption class="same">One stream on three connections. Each block is a segment while it loads, in the row of its quality. Where it's red, playback has stopped. <a href="/simulate">Try it with your stream and draw the connection yourself</a>.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="sec" id="captions">
+  <div class="wrap split">
+    <div class="title"><h2>The captions are on. Are there any?</h2><p>A playlist can promise closed captions that a transcoder dropped on the way. The button is there, and nothing appears. The analyzer reads the captions inside the video, in every quality, and says where they are missing and where players don't know about them.</p>
+      <p>Its report lists what the stream offers to people who are deaf, hard of hearing or blind. Whether that is enough for the law in your country, it can't say.</p></div>
+    <figure class="window session">
+      <p class="bar"><span class="name">master.m3u8</span><span>{{captionSummary}}</span></p>
+      <dl class="offers">{{offers}}</dl>
+      <ul class="found">{{captionFinding}}</ul>
     </figure>
   </div>
 </section>

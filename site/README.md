@@ -24,6 +24,7 @@ After a change to the checks or the version, refresh the samples:
 ```sh
 mvn -q -DskipTests package && node site/tools/samples.mjs
 node site/tools/content.mjs
+node site/tools/captions.mjs
 ```
 
 The demo on the home page and in the README is a real session of the program, recorded and drawn by a script, once for wide screens and once for phones. `samples/demo.json` keeps when each of its steps starts. It shows the version it was recorded with. Record it again when the output it shows has changed, not for each release: the videos take 4 MB in the repository. It needs ffmpeg and Chrome:
@@ -55,6 +56,8 @@ Its Fix button corrects what `--fix` corrects, with the same code, and shows the
 The build copies `samples/stream`, `samples/fix`, `samples/compare` and `samples/drm` to `/example`, for a stream with mistakes to try, a playlist to correct, two pairs of streams to compare and DRM tags to read. `tools/drm-sample.mjs` makes the last ones: a picture without content, encrypted with ffmpeg, and keys that belong to nothing.
 
 `tools/content.mjs` makes the stream for the section about picture and sound: 24 seconds of Big Buck Bunny in four qualities, three of them with a fault that no playlist shows. It runs the analyzer with `--content` and saves the report and its pictures in `samples/content`. The build puts the pictures in `/sheet` and the report at `/example/report`. The script needs ffmpeg and a network.
+
+`tools/captions.mjs` makes the stream for the section about captions, whose largest quality lost them, and saves what the analyzer says in `samples/captions`. It needs ffmpeg.
 
 `/compare` compares two streams with the module's `compare()`. `src/diff.js` turns the differences into rows of a table, for this page and for the section of the home page that the build makes from `samples/compare/encoder`.
 

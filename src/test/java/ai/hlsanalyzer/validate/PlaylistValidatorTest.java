@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -715,6 +716,41 @@ class PlaylistValidatorTest {
       assertTrue(validate(media("#EXT-X-BYTERANGE:100@0", "#EXTINF:10,", "a.ts", "#EXT-X-BYTERANGE:100",
           "#EXTINF:10,", "a.ts")).isEmpty());
     }
+
+    @Test
+    void byteRangeAfterTheLastSegment() {
+      List<Finding> f = validate(media("#EXTINF:10,", "a.ts", "#EXT-X-BYTERANGE:100@0"));
+      assertOne(f, "BYTERANGE_WITHOUT_URI", Severity.WARNING, 6);
+      assertEquals(1, f.size(), describe(f));
+      // Both tags wait for the same URI, so that is one mistake, in either order.
+      for (String[] tags : List.of(new String[] {"#EXTINF:10,", "#EXT-X-BYTERANGE:100@0"},
+          new String[] {"#EXT-X-BYTERANGE:100@0", "#EXTINF:10,"})) {
+        assertEquals(List.of("EXTINF_WITHOUT_URI"), codes(validate(media("#EXTINF:10,", "a.ts", tags[0], tags[1]))));
+      }
+      List<Finding> before = validate(media("#EXTINF:10,", "#EXT-X-BYTERANGE:100@0", "a.ts"));
+      assertTrue(before.isEmpty(), describe(before));
+    }
+
+    /** 62,500,000 bytes in a second are 500 Mbit/s. */
+    @ParameterizedTest
+    @CsvSource({"62500000, 1, false", "62500001, 1, true", "625000000, 10, false", "625000001, 10, true", "62500001, 0.999, false",
+        "62500001, 0, false"})
+    void byteRangeWithAnImplausibleBitrate(long bytes, String seconds, boolean odd) {
+      String[] segment = {"#EXTINF:" + seconds + ",", "#EXT-X-BYTERANGE:" + bytes + "@0", "a.ts"};
+      List<Finding> f = validate(media(segment));
+      if (odd) {
+        assertOne(f, "VALUE_IMPLAUSIBLE", Severity.WARNING, 6);
+      } else {
+        assertNone(f, "VALUE_IMPLAUSIBLE");
+      }
+      assertNone(validate(media("#EXT-X-I-FRAMES-ONLY", segment[0], segment[1], segment[2])), "VALUE_IMPLAUSIBLE");
+    }
+
+    @Test
+    void implausibleByteRangesAreReportedOnce() {
+      assertOne(validate(media("#EXTINF:10,", "#EXT-X-BYTERANGE:1000@0", "a.ts", "#EXTINF:10,", "#EXT-X-BYTERANGE:900000000@1000",
+          "a.ts", "#EXTINF:10,", "#EXT-X-BYTERANGE:900000000@900001000", "a.ts")), "VALUE_IMPLAUSIBLE", Severity.WARNING, 9);
+    }
   }
 
   // ------------------------------------------------------------------ program date time, date range
@@ -1047,6 +1083,24 @@ class PlaylistValidatorTest {
       assertOne(f, "IFRAME_URI_MISSING", Severity.ERROR, 3);
     }
 
+    /** The highest variant in 1280x720 has 2,000,000 bits a second, the one in 1920x1080 has 6,000,000. */
+    @ParameterizedTest
+    @CsvSource({"'BANDWIDTH=20000000,RESOLUTION=1280x720', false", "'BANDWIDTH=20000010,RESOLUTION=1280x720', true",
+        "'BANDWIDTH=20000010,RESOLUTION=1920x1080', false", "'BANDWIDTH=20000010,RESOLUTION=960x540', false",
+        "BANDWIDTH=20000010, false", "'BANDWIDTH=200000,RESOLUTION=1280x720', false",
+        "'BANDWIDTH=90000000000,RESOLUTION=1280x720', true"})
+    void iFramesWithMoreBitsThanTheVideo(String attributes, boolean odd) {
+      List<Finding> f = validate(master(VARIANT, "low.m3u8", VARIANT.replace("1280000", "2000000"), "high.m3u8",
+          VARIANT.replace("1280000", "6000000").replace("1280x720", "1920x1080"), "full.m3u8",
+          "#EXT-X-I-FRAME-STREAM-INF:" + attributes + ",URI=\"i.m3u8\""));
+      if (odd) {
+        assertOne(f, "VALUE_IMPLAUSIBLE", Severity.WARNING, 9);
+        assertEquals(1, f.size(), describe(f));
+      } else {
+        assertTrue(f.isEmpty(), describe(f));
+      }
+    }
+
     @Test
     void sessionDataRequirements() {
       assertOne(validate(master("#EXT-X-SESSION-DATA:VALUE=\"x\"", VARIANT, "v.m3u8")), "SESSION_DATA_MISSING_DATA_ID",
@@ -1092,6 +1146,34 @@ class PlaylistValidatorTest {
       Finding g = f.withSource("b");
       assertEquals("b", g.source());
       assertEquals(new Finding(Severity.ERROR, "X", "m", "b", 3, "RFC 8216 §4"), g);
+    }
+  }
+
+  @Nested
+  class Characteristics {
+
+    private List<Finding> check(String characteristics) {
+      return withCode(validate(master("#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"subs\",NAME=\"English\",LANGUAGE=\"en\",AUTOSELECT=YES,CHARACTERISTICS=\"" + characteristics
+          + "\",URI=\"en.m3u8\"", VARIANT + ",SUBTITLES=\"subs\"", "v.m3u8")), "CHARACTERISTIC_UNKNOWN");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"public.accessibility.transcribes-spoken-dialog,public.accessibility.describes-music-and-sound",
+        "public.accessibility.transcribes-spoken-dialog, public.accessibility.describes-music-and-sound", "public.accessibility.describes-video",
+        "public.accessibility.enhances-speech-intelligibility", "public.easy-to-read,public.machine-generated", "com.example.home", ""})
+    void knownNamesAndNamesOfOthers(String characteristics) {
+      assertEquals(List.of(), check(characteristics));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"public.accessibility.describes-music-and-sounds", "public.accessibility.transcribes-spoken-dialogue", "Public.accessibility.describes-video",
+        "public.accessibilty.describes-video"})
+    void mistypedNames(String characteristics) {
+      List<Finding> f = check("public.accessibility.transcribes-spoken-dialog," + characteristics);
+      assertEquals(1, f.size(), describe(f));
+      assertEquals(Severity.WARNING, f.get(0).severity());
+      assertEquals(3, f.get(0).line());
+      assertTrue(f.get(0).message().contains("'" + characteristics + "'"), f.get(0).message());
     }
   }
 }

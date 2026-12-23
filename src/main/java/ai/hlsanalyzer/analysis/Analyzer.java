@@ -7,6 +7,7 @@ import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.NotRecordedException;
 import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.playlist.DateRange;
 import ai.hlsanalyzer.playlist.IFrameVariant;
 import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
@@ -14,6 +15,7 @@ import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.playlist.Rendition;
 import ai.hlsanalyzer.playlist.Variant;
 import ai.hlsanalyzer.probe.SegmentChecker;
+import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.security.SecurityValidator;
 import ai.hlsanalyzer.validate.DateRangeRules;
@@ -25,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -136,7 +139,8 @@ public final class Analyzer {
     long durationMs = (System.nanoTime() - t0) / 1_000_000;
     return new AnalysisReport("hls-analyzer", Version.get(), top.finalUri().toString(),
         root.type().name().toLowerCase(Locale.ROOT), started, durationMs, AnalysisReport.statusOf(counts), counts,
-        List.copyOf(reports), sorted, null, null, List.copyOf(notes), Map.copyOf(excerpts));
+        List.copyOf(reports), sorted, null, null, List.copyOf(notes), Map.copyOf(excerpts))
+        .withAccessibility(root.isMaster() ? Accessibility.of(root) : null);
   }
 
   /** The playlists of the last analysis, as they were loaded, each once. The first is the one that a player opens. */
@@ -220,7 +224,8 @@ public final class Analyzer {
 
   /** The other versions of a playlist that a recording has. An ad is often scheduled only after the first load. */
   private List<Playlist> versions(URI uri, Map<String, String> variables) {
-    return fetcher.versions(uri).stream().filter(r -> r.text().contains("com.apple.hls.interstitial"))
+    return fetcher.versions(uri).stream().filter(r -> r.text().contains(DateRange.INTERSTITIAL_CLASS)
+        || r.text().contains(DateRange.SCHEDULE_CLASS))
         .map(r -> PlaylistParser.parse(r.text(), r.finalUri(), variables)).toList();
   }
 
@@ -291,11 +296,17 @@ public final class Analyzer {
     findings.addAll(RenditionRules.check(checked, loaded.stream().filter(l -> l.rendition() != null)
         .map(l -> new RenditionRules.Rendered(l.role(), new TimestampRules.Checked(l.playlist(), l.segments()))).toList()));
     findings.addAll(ContentRules.across(decoded(results, "variant"), decoded(results, "audio")));
+    Map<Rendition, List<SegmentReport>> subtitles = new HashMap<>();
+    loaded.stream().filter(l -> l.rendition() != null && l.segments() != null && l.role().equals("subtitles")).forEach(l -> subtitles.put(l.rendition(), l.segments()));
+    findings.addAll(CaptionRules.check(master, results.stream().filter(r -> r.loaded() != null && r.loaded().variant() != null && r.loaded().segments() != null)
+        .map(r -> new CaptionRules.Quality(r.report().label() == null ? "one variant" : r.report().label(), r.loaded().variant(), r.loaded().segments()))
+        .toList(), subtitles));
     if (options.profile() == AnalysisOptions.Profile.APPLE) {
       findings.addAll(new AppleChecker(fetcher, master, top, loaded).check());
     }
     if (options.variants() != AnalysisOptions.VariantMode.NONE) {
       findings.addAll(new SteeringChecker(fetcher, progress, master).check());
+      findings.addAll(new SessionDataChecker(fetcher, progress, master).check());
     }
     if (fetcher.isRecorded()) {
       list.stream().filter(t -> t.role().equals("variant")).forEach(t -> fetchedVariants.addAll(versions(t.uri(), masterVariables)));

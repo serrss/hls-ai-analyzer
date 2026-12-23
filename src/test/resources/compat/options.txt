@@ -20,6 +20,7 @@
 --junit
 --list-checks
 --mcp
+--metrics
 --model
 --no-ai
 --output
@@ -36,6 +37,7 @@
 --variants
 --version
 --watch
+--webhook
 -H
 -V
 -f

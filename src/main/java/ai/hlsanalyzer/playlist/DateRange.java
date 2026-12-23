@@ -19,6 +19,10 @@ public record DateRange(String id, Map<String, Value> attributes, int line, Map<
                         Map<String, Integer> conflicts) {
 
   public static final String INTERSTITIAL_CLASS = "com.apple.hls.interstitial";
+  /** A list of more date ranges, in a file of its own (draft of June 2026, Appendix H). */
+  public static final String SCHEDULE_CLASS = "com.apple.hls.daterange-schedule";
+  /** Announces what another date range needs (RFC 8216bis, Appendix F). */
+  public static final String PRELOAD_CLASS = "com.apple.hls.preload";
 
   /** The date ranges in the order of their first tags. */
   public static List<DateRange> of(Playlist p) {
@@ -83,5 +87,13 @@ public record DateRange(String id, Map<String, Value> attributes, int line, Map<
   /** Other content, such as an ad, that is played at this point (RFC 8216bis, Appendix D). */
   public boolean isInterstitial() {
     return INTERSTITIAL_CLASS.equals(get("CLASS"));
+  }
+
+  public boolean isSchedule() {
+    return SCHEDULE_CLASS.equals(get("CLASS"));
+  }
+
+  public boolean isPreload() {
+    return PRELOAD_CLASS.equals(get("CLASS"));
   }
 }

@@ -426,7 +426,7 @@ class LowLatencyValidatorTest {
     void shortPartsOtherThanTheLastAreAggregated() {
       // seg103: 0.5 is not last -> short. seg104: 0.6 is not last -> short; its last part may be short.
       List<Finding> f = validateLl(parent("seg103", "3.5", "1.0", "0.5", "1.0", "1.0"),
-          parent("seg104", "2.9", "0.6", "1.0", "1.0", "0.3"));
+          parent("seg104", "2.9", "1.0", "0.6", "1.0", "0.3"));
       assertCodes(f, "LL_PART_TOO_SHORT");
       Finding s = assertLl(f, "LL_PART_TOO_SHORT", Severity.WARNING, 14, "EXT-X-PART");
       assertContains(s, "2 partial segment(s)");
@@ -443,12 +443,13 @@ class LowLatencyValidatorTest {
     @ParameterizedTest(name = "non-last part {0} with PART-TARGET=1.0 -> flagged={1}")
     @CsvSource({"0.85, false", "0.8495, false", "0.849, false", "0.848, true", "0.5, true"})
     void tooShortBoundaryIs85PercentWithEpsilon(String duration, boolean flagged) {
-      double extinf = Double.parseDouble(duration) + 1.0;
+      // The first part is INDEPENDENT and may be short, so the second one is tested.
+      double extinf = Double.parseDouble(duration) + 2.0;
       List<Finding> f = validateLl(parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0"),
-          parent("seg104", String.valueOf(extinf), duration, "1.0"));
+          parent("seg104", String.valueOf(extinf), "1.0", duration, "1.0"));
       if (flagged) {
         assertCodes(f, "LL_PART_TOO_SHORT");
-        assertEquals(19, single(f, "LL_PART_TOO_SHORT").line());
+        assertEquals(20, single(f, "LL_PART_TOO_SHORT").line());
       } else {
         assertClean(f);
       }
@@ -458,8 +459,118 @@ class LowLatencyValidatorTest {
     void exactly85PercentIsNotFlaggedDespiteFloatingPointNoise() {
       // 0.85 * 1.12 evaluates to 0.9520000000000001 in double arithmetic; the epsilon keeps 0.952 legal.
       List<Finding> f = validate(ll(control("CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=4.0"), partInf("1.12"),
-          parent("seg103", "2.072", "0.952", "1.12")));
+          parent("seg103", "3.192", "1.12", "0.952", "1.12")));
       assertClean(f);
+    }
+
+    /** Parts such as {@code 0.5:GAP}, from line 13 on; with {@code complete} they are followed by their segment. */
+    private List<Finding> partList(String list, boolean complete) {
+      List<String> l = new ArrayList<>();
+      for (String item : list.split(" ")) {
+        String[] of = item.split(":");
+        l.add(part("DURATION=" + of[0] + ",URI=\"seg103." + l.size() + ".ts\"" + (of.length > 1 ? "," + of[1] + "=YES" : "")));
+      }
+      return complete ? validateLl(l, "#EXTINF:4.0,", "seg103.ts") : validateLl(l);
+    }
+
+    @ParameterizedTest(name = "{0} -> line {1}")
+    @CsvSource({"1.0 0.5:INDEPENDENT 1.0, 0", "1.0 0.5:GAP 1.0, 0", "1.0 0.5 1.0:GAP 1.0, 0", "0.5:INDEPENDENT 0.5:GAP 0.5, 0",
+        "0.5 1.0 1.0, 13", "1.0 0.5 1.0:INDEPENDENT, 14", "1.0:GAP 0.5 1.0, 14", "0.5 1.0 1.0:GAP, 13",
+        "0.5:INDEPENDENT 0.5 1.0, 14"})
+    void shortPartsThatTheDraftAllows(String list, int line) {
+      List<Finding> f = partList(list, true);
+      if (line == 0) {
+        assertClean(f);
+      } else {
+        assertCodes(f, "LL_PART_TOO_SHORT");
+        assertContains(assertLl(f, "LL_PART_TOO_SHORT", Severity.WARNING, line, "EXT-X-PART"), "1 partial segment(s)");
+      }
+    }
+
+    @ParameterizedTest(name = "{0}, complete={1} -> {2} from line {3}")
+    @CsvSource({"1.0 0 1.0, true, 1, 14", "1.0 1.0 0.000, true, 1, 15", "0:INDEPENDENT 1.0, true, 1, 13", "1.0 0 1.0:GAP, true, 1, 14",
+        "1.0 0 0, true, 2, 14", "1.0 0 1.0, false, 1, 14", "1.0 0, false, 1, 14",
+        "1.0 0:GAP 1.0, true, 0, 0", "1.0 0:GAP, false, 0, 0", "1.0 0.001, true, 0, 0", "1.0 0.001 1.0, false, 0, 0"})
+    void partsWithoutDurationAreReportedOnce(String list, boolean complete, int count, int line) {
+      List<Finding> f = partList(list, complete);
+      if (count == 0) {
+        assertClean(f);
+      } else {
+        assertCodes(f, "LL_PART_TOO_SHORT");
+        assertContains(assertLl(f, "LL_PART_TOO_SHORT", Severity.WARNING, line, "EXT-X-PART"),
+            count + " partial segment(s) have a DURATION of 0");
+      }
+    }
+
+    @Test
+    void anEmptyPartAndAShortPartAreTwoFindings() {
+      List<Finding> f = partList("1.0 0 0.5 1.0", true);
+      assertCodes(f, "LL_PART_TOO_SHORT", "LL_PART_TOO_SHORT");
+      assertEquals(Set.of(14, 15), f.stream().map(Finding::line).collect(Collectors.toSet()), describe(f));
+    }
+  }
+
+  // ------------------------------------------------------------------ order of the parts of a segment
+
+  @Nested
+  class PartOrder {
+
+    /** Parts such as {@code a.ts} or {@code a.ts@100}, a range of 100 bytes from there. */
+    private static List<String> named(String list) {
+      List<String> l = new ArrayList<>();
+      for (String item : list.trim().split(" +")) {
+        String[] of = item.split("@");
+        l.add(part("DURATION=1.0,URI=\"" + of[0] + "\"" + (of.length == 1 ? ""
+            : ",BYTERANGE=\"100" + (of[1].equals("next") ? "" : "@" + of[1]) + "\"")));
+      }
+      return l;
+    }
+
+    @ParameterizedTest(name = "{0} -> line {1}")
+    @CsvSource({"p1.ts p0.ts, 14", "p0.ts p2.ts p1.ts, 15", "p2.ts p1.ts p0.ts, 14", "p10.ts p9.ts, 14", "p010.ts p009.ts, 14",
+        "s7/p1.ts?v=3 s7/p0.ts?v=3, 14", "p999999999999999999.ts p999999999999999998.ts, 14",
+        "a.ts@100 a.ts@0, 14", "a.ts@0 a.ts@500 a.ts@200, 15"})
+    void outOfOrder(String list, int line) {
+      for (List<Finding> f : List.of(validateLl(named(list)), validateLl(named(list), "#EXTINF:4.0,", "seg103.ts"))) {
+        assertCodes(f, "LL_PARTS_OUT_OF_ORDER");
+        assertLl(f, "LL_PARTS_OUT_OF_ORDER", Severity.WARNING, line, "EXT-X-PART");
+      }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"p0.ts p1.ts p2.ts", "p9.ts p10.ts p11.ts", "p1.ts",
+        "c.ts b.ts a.ts", "9f3c.ts 1b7e.ts 04ad.ts", "7d1f0c52-3b9e.ts 2a8e41b7-90cd.ts",
+        "s2p1.ts s1p0.ts", "p3.ts p1.ts", "p4.ts p2.ts p1.ts", "p1.ts q0.ts",
+        "p1000000000000000001.ts p1000000000000000000.ts", "p99999999999999999999.ts p99999999999999999998.ts",
+        "a.ts@0 a.ts@100 a.ts@200", "a.ts@100 a.ts@next", "a.ts@200 a.ts@next a.ts@0", "a.ts@100 b.ts@0"})
+    void inOrderOrUnknown(String list) {
+      assertClean(validateLl(named(list)));
+      assertClean(validateLl(named(list), "#EXTINF:4.0,", "seg103.ts"));
+    }
+
+    @Test
+    void aPartWithoutUri() {
+      List<Finding> f = validateLl(named("p2.ts p1.ts"), part("DURATION=1.0"));
+      assertCodes(f, "LL_PART_MISSING_URI");
+    }
+
+    @Test
+    void aNumberThatIsThereTwice() {
+      assertCodes(validateLl(named("p2.ts p1.ts p1.ts")), "TAG_DUPLICATE");
+    }
+
+    @Test
+    void numbersAndRangesMayStartAgainWithTheNextSegment() {
+      assertClean(validateLl(named("p2.ts p3.ts p4.ts p5.ts"), "#EXTINF:4.0,", "seg103.ts", named("p0.ts p1.ts")));
+      assertClean(validateLl(named("a.ts@200 a.ts@300 a.ts@400 a.ts@500"), "#EXTINF:4.0,", "seg103.ts",
+          named("a.ts@0 a.ts@100")));
+    }
+
+    @Test
+    void onceForEachSegment() {
+      List<Finding> f = validateLl(named("p3.ts p2.ts p1.ts p0.ts"), "#EXTINF:4.0,", "seg103.ts", named("q1.ts q0.ts"));
+      assertCodes(f, "LL_PARTS_OUT_OF_ORDER", "LL_PARTS_OUT_OF_ORDER");
+      assertEquals(Set.of(14, 20), f.stream().map(Finding::line).collect(Collectors.toSet()), describe(f));
     }
   }
 
@@ -701,6 +812,28 @@ class LowLatencyValidatorTest {
       List<Finding> f = validate(delta(SKIP_CONTROL, "#EXT-X-SKIP:SKIPPED-SEGMENTS=0", "#EXTINF:4.0,", "seg50.ts"));
       assertCodes(f, "LIVE_WINDOW_TOO_SHORT");
     }
+
+    /** Two or three segments of 4s are listed, and each skipped one counts as 4s; one more target duration is allowed. */
+    @ParameterizedTest(name = "{0} skipped, {1} listed, {2} -> flagged={3}")
+    @CsvSource({"10, 2, HOLD-BACK=52, false", "10, 2, HOLD-BACK=52.1, true", "10, 2, PART-HOLD-BACK=52, false",
+        "10, 2, PART-HOLD-BACK=52.1, true", "1, 2, HOLD-BACK=16.1, true", "0, 3, HOLD-BACK=16, false", "0, 3, HOLD-BACK=16.1, true",
+        "1, 1, HOLD-BACK=60, false"})
+    void holdBackLongerThanADeltaUpdateCanBe(int skipped, int listed, String holdBack, boolean flagged) {
+      List<String> segments = new ArrayList<>();
+      for (int i = 0; i < listed; i++) {
+        segments.addAll(List.of("#EXTINF:4.0,", "seg" + (50 + skipped + i) + ".ts"));
+      }
+      String control = "CAN-BLOCK-RELOAD=YES,CAN-SKIP-UNTIL=24.0," + holdBack
+          + (holdBack.startsWith("PART") ? "" : ",PART-HOLD-BACK=3.0");
+      List<Finding> f = validate(delta(control(control), "#EXT-X-SKIP:SKIPPED-SEGMENTS=" + skipped, segments));
+      if (flagged) {
+        assertCodes(f, "LL_HOLD_BACK_TOO_LONG");
+        assertContains(assertLl(f, "LL_HOLD_BACK_TOO_LONG", Severity.WARNING, 4, "EXT-X-SERVER-CONTROL"),
+            (skipped == 0 ? "lasts only " : "can't last longer than ") + (skipped + listed) * 4 + "s");
+      } else {
+        assertClean(f);
+      }
+    }
   }
 
   // ------------------------------------------------------------------ EXT-X-PRELOAD-HINT
@@ -713,7 +846,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl("#EXT-X-PRELOAD-HINT:TYPE=FOO,URI=\"p.ts\"");
       assertCodes(f, "LL_PRELOAD_HINT_INVALID_TYPE");
       Finding t = assertLl(f, "LL_PRELOAD_HINT_INVALID_TYPE", Severity.ERROR, 13, "EXT-X-PRELOAD-HINT");
-      assertContains(t, "PART or MAP, got 'FOO'");
+      assertContains(t, "PART, MAP or KEY, got 'FOO'");
     }
 
     @Test
@@ -721,7 +854,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl("#EXT-X-PRELOAD-HINT:URI=\"p.ts\"");
       assertCodes(f, "LL_PRELOAD_HINT_INVALID_TYPE");
       Finding t = assertLl(f, "LL_PRELOAD_HINT_INVALID_TYPE", Severity.ERROR, 13, "EXT-X-PRELOAD-HINT");
-      assertTrue(t.message().endsWith("PART or MAP."), t.message());
+      assertTrue(t.message().endsWith("PART, MAP or KEY."), t.message());
     }
 
     @Test
@@ -913,6 +1046,65 @@ class LowLatencyValidatorTest {
     void mismatchOfExactlyATenthIsToleratedOnBothSides(String extinf) {
       assertClean(validateLl(parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0"),
           parent("seg104", extinf, "1.0", "1.0", "1.0", "1.0")));
+    }
+  }
+
+  /** Hints for the next key are new in the draft of June 2026. */
+  @Nested
+  class KeyHints {
+
+    private static final String KEY = "#EXT-X-PRELOAD-HINT:TYPE=KEY,URI=\"k2\",METHOD=";
+
+    private static void assertKey(String code, Severity severity, String part, String... hints) {
+      List<Finding> f = validateLl((Object[]) hints);
+      assertCodes(f, code);
+      assertEquals(severity, f.get(0).severity());
+      assertEquals(13, f.get(0).line());
+      assertEquals("RFC 8216bis, June 2026 preview, EXT-X-PRELOAD-HINT", f.get(0).reference());
+      assertContains(f.get(0), part);
+    }
+
+    @Test
+    void goodHints() {
+      for (String method : List.of("AES-128", "SAMPLE-AES", "SAMPLE-AES-CTR")) {
+        assertClean(validateLl(KEY + method + ",DATE-OF-FIRST-USE=\"2026-06-08T10:00:00.000Z\""));
+      }
+      assertClean(validateLl("#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p.ts\",DATE-OF-FIRST-USE=\"2026-06-08T10:00:00Z\"", KEY + "AES-128"));
+    }
+
+    @Test
+    void eachDrmSystemHasItsKey() {
+      String playReady = KEY + "SAMPLE-AES,KEYFORMAT=\"com.microsoft.playready\",KEYFORMATVERSIONS=\"1\"";
+      assertClean(validateLl(KEY + "SAMPLE-AES", playReady, KEY + "SAMPLE-AES,KEYFORMAT=\"com.apple.streamingkeydelivery\",KEYFORMATVERSIONS=\"1\""));
+      List<Finding> f = validateLl(playReady, playReady);
+      assertCodes(f, "LL_PRELOAD_HINT_DUPLICATE");
+      assertContains(f.get(0), "TYPE=KEY and the same KEYFORMAT");
+      assertCodes(validateLl(KEY + "AES-128", KEY + "AES-128,KEYFORMAT=\"identity\""), "LL_PRELOAD_HINT_DUPLICATE");
+    }
+
+    @Test
+    void methodsThatCantBe() {
+      assertKey("LL_PRELOAD_HINT_INVALID_KEY", Severity.ERROR, "TYPE=KEY needs the METHOD", "#EXT-X-PRELOAD-HINT:TYPE=KEY,URI=\"k2\"");
+      assertKey("LL_PRELOAD_HINT_INVALID_KEY", Severity.ERROR, "METHOD is 'NONE'", KEY + "NONE");
+      assertKey("LL_PRELOAD_HINT_INVALID_KEY", Severity.ERROR, "METHOD is 'AES-256'", KEY + "AES-256");
+    }
+
+    @Test
+    void attributesOfAKeyInAnotherHint() {
+      assertKey("LL_PRELOAD_HINT_INVALID_KEY", Severity.ERROR, "METHOD is only allowed with TYPE=KEY", "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p.ts\",METHOD=AES-128");
+      assertKey("LL_PRELOAD_HINT_INVALID_KEY", Severity.ERROR, "METHOD, KEYFORMAT are only allowed", "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"i.mp4\",METHOD=AES-128,"
+          + "KEYFORMAT=\"identity\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-06-08", "2026-06-08T10:00:00", "soon", ""})
+    void datesThatCantBeRead(String date) {
+      assertKey("LL_PRELOAD_HINT_INVALID_DATE", Severity.WARNING, "'" + date + "' is not an ISO 8601", KEY + "AES-128,DATE-OF-FIRST-USE=\"" + date + "\"");
+    }
+
+    @Test
+    void anAddressIsNeeded() {
+      assertCodes(validateLl("#EXT-X-PRELOAD-HINT:TYPE=KEY,METHOD=AES-128"), "LL_PRELOAD_HINT_MISSING_URI");
     }
   }
 }

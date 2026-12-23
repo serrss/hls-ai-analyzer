@@ -59,14 +59,14 @@ public final class LiveWatcher {
   private final LongSupplier clockMillis;
   /** For a recording: whether it has more reloads. Null when the stream is watched now. */
   private final BooleanSupplier more;
-  private final Consumer<WatchEvent> events;
+  private final WatchListener events;
 
   public LiveWatcher(Fetcher fetcher, Consumer<String> progress) {
     this(fetcher, progress, Thread::sleep, System::currentTimeMillis);
   }
 
   /** @param events gets what happens, the moment it does, from several threads */
-  public LiveWatcher(Fetcher fetcher, Consumer<String> progress, Consumer<WatchEvent> events) {
+  public LiveWatcher(Fetcher fetcher, Consumer<String> progress, WatchListener events) {
     this(fetcher, progress, Thread::sleep, System::currentTimeMillis, null, events);
   }
 
@@ -75,7 +75,7 @@ public final class LiveWatcher {
   }
 
   private LiveWatcher(Fetcher fetcher, Consumer<String> progress, Sleeper sleeper, LongSupplier clockMillis,
-                      BooleanSupplier more, Consumer<WatchEvent> events) {
+                      BooleanSupplier more, WatchListener events) {
     this.events = events == null ? e -> { } : events;
     this.more = more;
     this.fetcher = fetcher;
@@ -227,7 +227,7 @@ public final class LiveWatcher {
       } else {
         unlisted++;
       }
-      events.accept(e);
+      events.event(e);
       progress.accept(TIME.format(e.time()) + " " + (over ? "OVER" : severity) + " " + code + ", " + name + ": " + message);
     }
 
@@ -360,6 +360,9 @@ public final class LiveWatcher {
       if (cur != null && cur.isMedia()) {
         history.stall(now, track.stalledFor(now), stallTold, cur);
       }
+      events.loaded(new WatchListener.State(Instant.ofEpochMilli(now), name, source, reloads, failed, track.newSegments(), track.newSeconds(),
+          track.lastSequence(), track.last() == null ? null : track.last().targetDuration(), Instant.ofEpochMilli(track.lastNewSegment()),
+          history.failingSince != null, history.stalledSince != null, track.ended()));
       long remaining = deadline - clockMillis.getAsLong();
       if (over || remaining <= 0) {
         break;

@@ -246,6 +246,7 @@ public final class LiveTrack {
     if (outcome.isEmpty() && before.isFollowedBy(now)) {
       wrongHints = 0; // nobody knows about this one, so it's not in a row anymore
     }
+    new KeyHints(prev).broken(cur, source).ifPresent(f -> once(findings, reported, f.code(), f));
     outcome.ifPresent(o -> {
       wrongHints = o.kept() ? 0 : wrongHints + 1;
       if (wrongHints == WRONG_HINTS) {
@@ -297,6 +298,11 @@ public final class LiveTrack {
 
   public Long lastSequence() {
     return lastSeq;
+  }
+
+  /** When a new segment was last seen, or when the watch began. */
+  long lastNewSegment() {
+    return lastNewSegment;
   }
 
   public int newSegments() {

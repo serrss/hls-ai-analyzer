@@ -327,8 +327,24 @@ public final class SegmentChecker {
       }
     }
     SegmentReport report = new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(),
-        bitrateKbps, s.encrypted(), probe, error).with(content);
+        bitrateKbps, s.encrypted(), probe, error).with(content).with(captions(init, data, protection, samples));
+    if (protection != null && Imsc.track(init) != null) {
+      report = report.withImsc(samples ? null : Imsc.check(init, data, uri, findings));
+    }
     return protection != null && sealed(protection) ? report.with(protection) : report;
+  }
+
+  /**
+   * The closed captions of the pictures, or null when that can't be known. DRM leaves them readable in most streams, but
+   * where it doesn't, they only seem to be missing.
+   */
+  private static Captions captions(byte[] init, byte[] data, Protection protection, boolean samples) {
+    if (protection == null || protection.tracks().stream().noneMatch(t -> t.type().equals("video"))) {
+      return null;
+    }
+    Captions found = init == null ? Captions.ofTs(data) : Captions.ofMp4(init, data);
+    boolean locked = !protection.clear() && (samples || sealed(protection));
+    return found != null && locked && !found.present() ? null : found;
   }
 
   /** Whether the file itself says something about encryption. */
@@ -544,7 +560,9 @@ public final class SegmentChecker {
 
   private static void compare(MediaSegment s, Variant variant, ProbeResult probe, String uri, List<Finding> findings) {
     Double media = mediaDuration(s, probe);
-    if (s.duration() != null && media != null && s.duration() > 0) {
+    // The duration of a file with nothing but subtitles is the end of its last text.
+    boolean plays = !probe.ofType("video").isEmpty() || !probe.ofType("audio").isEmpty();
+    if (plays && s.duration() != null && media != null && s.duration() > 0) {
       double diff = Math.abs(media - s.duration());
       if (diff > Math.max(0.5, s.duration() * 0.1)) {
         findings.add(finding(Severity.WARNING, "SEGMENT_DURATION_MISMATCH", String.format(

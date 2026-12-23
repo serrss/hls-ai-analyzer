@@ -16,6 +16,57 @@
     "$ref" : "#/$defs/Overview"
   } ],
   "$defs" : {
+    "Accessibility" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "closedCaptions" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/AccessibilityOffer"
+          }
+        },
+        "sdhSubtitles" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/AccessibilityOffer"
+          }
+        },
+        "subtitles" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/AccessibilityOffer"
+          }
+        },
+        "audioDescription" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/AccessibilityOffer"
+          }
+        }
+      }
+    },
+    "AccessibilityOffer" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "language" : {
+          "type" : "string"
+        },
+        "name" : {
+          "type" : "string"
+        },
+        "channel" : {
+          "type" : "string"
+        },
+        "machineGenerated" : {
+          "type" : "boolean"
+        },
+        "easyToRead" : {
+          "type" : "boolean"
+        }
+      }
+    },
     "AiSummary" : {
       "type" : "object",
       "required" : [ ],
@@ -123,6 +174,9 @@
         },
         "simulation" : {
           "$ref" : "#/$defs/Simulation"
+        },
+        "accessibility" : {
+          "$ref" : "#/$defs/Accessibility"
         },
         "notes" : {
           "type" : "array",
@@ -241,6 +295,21 @@
           "type" : "array",
           "items" : {
             "$ref" : "#/$defs/AnalysisReportWatchEvent"
+          }
+        }
+      }
+    },
+    "Captions" : {
+      "type" : "object",
+      "required" : [ "present" ],
+      "properties" : {
+        "present" : {
+          "type" : "boolean"
+        },
+        "channels" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "type" : "string"
           }
         }
       }
@@ -789,6 +858,9 @@
         },
         "content" : {
           "$ref" : "#/$defs/Content"
+        },
+        "captions" : {
+          "$ref" : "#/$defs/Captions"
         }
       }
     },
@@ -929,6 +1001,9 @@
         },
         "end" : {
           "type" : "number"
+        },
+        "format" : {
+          "type" : "string"
         }
       }
     }

@@ -29,7 +29,7 @@ final class AttributeRules {
       "SUBTITLES", "CLOSED-CAPTIONS");
   private static final Set<String> MAY_BE_EMPTY = Set.of("EXT-X-DEFINE VALUE", "EXT-X-SKIP RECENTLY-REMOVED-DATERANGES");
   /** Other checks say what is wrong with any value that doesn't fit, also with none. */
-  private static final Set<String> OWN_CHECK = Set.of("START-DATE", "END-DATE", "BYTERANGE", "INSTREAM-ID", "SERVER-URI");
+  private static final Set<String> OWN_CHECK = Set.of("START-DATE", "END-DATE", "DATE-OF-FIRST-USE", "BYTERANGE", "INSTREAM-ID", "SERVER-URI");
   private static final Set<String> INTERSTITIAL = Set.of("X-ASSET-URI", "X-ASSET-LIST", "X-RESUME-OFFSET", "X-PLAYOUT-LIMIT", "X-SNAP",
       "X-RESTRICT", "X-CONTENT-MAY-VARY", "X-TIMELINE-OCCUPIES", "X-TIMELINE-STYLE");
 
@@ -58,7 +58,7 @@ final class AttributeRules {
     m.put("EXT-X-SERVER-CONTROL", of("", "CAN-BLOCK-RELOAD CAN-SKIP-DATERANGES", "CAN-SKIP-UNTIL HOLD-BACK PART-HOLD-BACK", ""));
     m.put("EXT-X-PART-INF", of("", "", "PART-TARGET", ""));
     m.put("EXT-X-PART", of("URI BYTERANGE", "INDEPENDENT GAP", "DURATION", ""));
-    m.put("EXT-X-PRELOAD-HINT", of("URI", "TYPE", "BYTERANGE-START BYTERANGE-LENGTH", ""));
+    m.put("EXT-X-PRELOAD-HINT", of("URI KEYFORMAT KEYFORMATVERSIONS DATE-OF-FIRST-USE", "TYPE METHOD", "BYTERANGE-START BYTERANGE-LENGTH", ""));
     m.put("EXT-X-RENDITION-REPORT", of("URI", "", "LAST-MSN LAST-PART", ""));
     m.put("EXT-X-SKIP", of("RECENTLY-REMOVED-DATERANGES", "", "SKIPPED-SEGMENTS", ""));
     return Map.copyOf(m);

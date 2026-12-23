@@ -46,10 +46,11 @@
     <dl class="t-list">
       <div><dt>A missing or misplaced <code>EXT-X-DISCONTINUITY</code></dt><dd>Only the media shows that the encoder started anew. With segments downloaded, <a href="/checks/TIMESTAMPS_JUMP">TIMESTAMPS_JUMP</a> can find it.</dd></div>
       <div><dt>A missing <code>EXT-X-KEY</code></dt><dd>The segments after it are still encrypted, and the playlist no longer says so.</dd></div>
-      <div><dt>Partial segments in the wrong order</dt><dd>Their names are free to choose, so they don't have to count up.</dd></div>
-      <div><dt>A number that is wrong, but possible</dt><dd>A byte range or a bitrate can be a thousand times too large and still belong to a very good picture.</dd></div>
+      <div><dt>A partial segment in the wrong place</dt><dd>One that slipped into the segment before it can belong there. Only names that count up show that <a href="/checks/LL_PARTS_OUT_OF_ORDER">two are swapped</a>.</dd></div>
+      <div><dt>A missing <code>EXT-X-BYTERANGE</code></dt><dd>Without one, the segment is the whole file, which is allowed.</dd></div>
+      <div><dt>A number that is wrong, but possible</dt><dd>A delta update can say that it skips 7,000 segments instead of 7, and only the full playlist shows that it doesn't.</dd></div>
     </dl>
-    <p class="t-note">Version {{brokenBefore}} missed {{brokenMissedBefore}} of the same playlists. The 19 checks that are new in 1.0 come from looking at them. That makes this a way to find gaps, and no score to compare tools with: the analyzer has now seen the questions.</p>
+    <p class="t-note">The 19 checks that were new in 1.0, and later ones, come from looking at what was missed. That makes this a way to find gaps, and no score to compare tools with: the analyzer has now seen the questions.</p>
   </section>
 
   <section class="sec" id="examples">

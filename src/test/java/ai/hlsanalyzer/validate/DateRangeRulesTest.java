@@ -112,7 +112,7 @@ class DateRangeRulesTest {
           + Splices.insert(0x6FFFFFF0, false, null), "ID=\"cmd\"," + START + ",SCTE35-CMD="
           + Splices.signal(Splices.segmentation(1, 0x10, null)))));
       assertEquals(List.of(), check(vod("ID=\"early\",CLASS=\"com.apple.hls.preload\"," + START + ",DURATION=3,"
-          + "X-URI=\"ads.json\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"com.apple.hls.interstitial\"", GOOD)));
+          + "X-URI=\"https://ads.example.com/ad1.m3u8\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"com.apple.hls.interstitial\"", GOOD)));
     }
 
     @Test
@@ -452,6 +452,63 @@ class DateRangeRulesTest {
       assertEquals(List.of(), compare(older, playlist(false, GOOD + ",CUE=\"ONCE\"", GOOD.replace("ad1", "ad2"))));
       assertEquals(List.of(), compare(playlist(false, GOOD + ",CUE=\"ONCE\""), older));
       assertEquals(1, compare(older, playlist(false, GOOD.replace("ad1.m3u8", "ad2.m3u8"))).size());
+    }
+  }
+
+  @Nested
+  class SchedulesAndPreloading {
+
+    private static final String SCHEDULE = "ID=\"evening\",CLASS=\"com.apple.hls.daterange-schedule\"," + START;
+    private static final String PRELOAD = "ID=\"early\",CLASS=\"com.apple.hls.preload\"," + START;
+    private static final String TARGET = ",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"com.apple.hls.interstitial\"";
+    private static final String URI = ",X-URI=\"https://ads.example.com/ad1.m3u8\"";
+
+    @Test
+    void goodSchedules() {
+      assertEquals(List.of(), check(vod(SCHEDULE + ",DURATION=15,X-URI=\"schedule.json?user=1\"")));
+      assertEquals(List.of(), check(vod(SCHEDULE + ",X-URI=\"https://ads.example.com/s.json\"")));
+    }
+
+    @Test
+    void schedulesWithoutAnAddress() {
+      assertOnly("SCHEDULE_URI_INVALID", Severity.ERROR, "needs X-URI with an address", vod(SCHEDULE));
+      assertOnly("SCHEDULE_URI_INVALID", Severity.ERROR, "isn't a valid URI", vod(SCHEDULE + ",X-URI=\"http://[x/s.json\""));
+      assertEquals(5, check(vod(SCHEDULE)).get(0).line());
+      assertTrue(Fixtures.codes(check(vod(SCHEDULE + ",X-URI=s.json"))).contains("SCHEDULE_URI_INVALID"));
+    }
+
+    @Test
+    void goodPreloading() {
+      assertEquals(List.of(), check(vod(PRELOAD + ",DURATION=3" + URI + TARGET)), "the target comes later");
+      assertEquals(List.of(), check(vod(PRELOAD + ",END-DATE=\"2026-01-01T00:00:14Z\",X-DURATION-AT-JOIN=2.5" + URI + TARGET, GOOD)));
+      assertEquals(List.of(), check(vod(PRELOAD + ",DURATION=3,X-URI=\"list.json\"" + TARGET, AD + ",DURATION=15,X-RESUME-OFFSET=0,"
+          + "X-ASSET-LIST=\"http://example.com/live/list.json\"")), "the same address, once relative");
+      assertEquals(List.of(), check(vod(PRELOAD + ",DURATION=3,X-URI=\"s.json\",X-TARGET-ID=\"evening\",X-TARGET-CLASS=\"com.apple.hls.daterange-schedule\"",
+          SCHEDULE + ",X-URI=\"s.json\"")));
+      assertEquals(List.of(), check(vod(PRELOAD + ",DURATION=3" + URI + TARGET.replace("com.apple.hls.interstitial", "com.example.x"), "ID=\"ad1\",CLASS=\"com.example.x\"," + START)),
+          "nobody knows what this class loads");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        ",DURATION=3,X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | It needs X-URI with an address.",
+        ",DURATION=3,X-URI=\"a\" | It needs X-TARGET-ID and X-TARGET-CLASS, which say what",
+        ",DURATION=3,X-URI=\"a\",X-TARGET-ID=\"ad1\" | It needs X-TARGET-CLASS, which says what",
+        ",X-URI=\"a\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | It needs DURATION or END-DATE",
+        ",DURATION=3,CUE=\"PRE\",X-URI=\"a\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | must not have CUE.",
+        ",DURATION=3,X-DURATION-AT-JOIN=0,X-URI=\"a\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | X-DURATION-AT-JOIN must be a number of seconds above 0",
+        ",DURATION=3,X-DURATION-AT-JOIN=\"2\",X-URI=\"a\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | X-DURATION-AT-JOIN must be"})
+    void unusablePreloading(String attributes, String part) {
+      assertOnly("PRELOAD_RANGE_INVALID", Severity.ERROR, part, vod(PRELOAD + attributes));
+    }
+
+    @Test
+    void preloadingForNothing() {
+      assertOnly("PRELOAD_RANGE_USELESS", Severity.WARNING, "X-TARGET-CLASS is \"com.example.x\", but \"ad1\" has the CLASS \"com.apple.hls.interstitial\"",
+          vod(PRELOAD + ",DURATION=3" + URI + TARGET.replace("com.apple.hls.interstitial", "com.example.x"), GOOD));
+      assertOnly("PRELOAD_RANGE_USELESS", Severity.WARNING, "X-URI is not the address that \"ad1\" loads", vod(PRELOAD + ",DURATION=3"
+          + URI.replace("ad1.m3u8", "ad2.m3u8") + TARGET, GOOD));
+      assertOnly("PRELOAD_RANGE_USELESS", Severity.WARNING, "\"x\" has no CLASS", vod(PRELOAD + ",DURATION=3" + URI + TARGET.replace("ad1", "x"), "ID=\"x\"," + START));
     }
   }
 }

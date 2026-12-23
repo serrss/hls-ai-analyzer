@@ -130,6 +130,11 @@ public final class HtmlRenderer implements ReportRenderer {
     for (Finding f : r.findings()) {
       finding(h, f, r.url());
     }
+    if (r.accessibility() != null) {
+      h.append("<h2>Accessibility</h2>\n<div class=\"scroll\"><table>\n<tr><th>What</th><th>Languages</th></tr>\n");
+      r.accessibility().lines().forEach(l -> h.append("<tr><td>").append(l.title()).append("</td><td>").append(esc(l.text())).append("</td></tr>\n"));
+      h.append("</table></div>\n");
+    }
     if (r.comparison() != null) {
       compared(h, r.comparison());
     }
