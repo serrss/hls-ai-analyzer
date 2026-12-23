@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -372,9 +373,14 @@ class RecordingRegressionTest {
     return l.toArray(String[]::new);
   }
 
+  /** The playlist starts one segment later, and so does its date. */
+  private static String[] later(String[] playlist) {
+    return Stream.of(playlist).map(l -> l.replace("DATE-TIME:2026-01-01T12:00:00Z", "DATE-TIME:2026-01-01T12:00:06Z")).toArray(String[]::new);
+  }
+
   @Test
   void anAdThatIsScheduledDuringTheSession() throws Exception {
-    Run r = run(new Har().playlist(BASE + "i.m3u8", withAds(window(10, "s"))).at(6).playlist(BASE + "i.m3u8", withAds(window(11, "s"), "a"))
+    Run r = run(new Har().playlist(BASE + "i.m3u8", withAds(window(10, "s"))).at(6).playlist(BASE + "i.m3u8", later(withAds(window(11, "s"), "a")))
         .failed("https://ads.example.com/a?_HLS_primary_id=1", 500));
     assertEquals(List.of("INTERSTITIAL_UNREACHABLE"), r.codes(), r::toString);
   }

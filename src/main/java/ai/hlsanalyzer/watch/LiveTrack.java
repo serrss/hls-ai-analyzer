@@ -1,19 +1,23 @@
 package ai.hlsanalyzer.watch;
 
 import ai.hlsanalyzer.playlist.ByteRange;
+import ai.hlsanalyzer.playlist.DateRange;
 import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.PlaylistValidator;
 import ai.hlsanalyzer.validate.Severity;
 import java.net.URI;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Follows one live playlist from load to load. It knows nothing about where the loads come from: {@link LiveWatcher} makes
@@ -200,9 +204,13 @@ public final class LiveTrack {
     }
   }
 
+  /** Encoders correct their clock a little, and durations are rounded. In seconds. */
+  private static final double DATE_TOLERANCE = 0.5;
+
   /** Their messages have names, positions or sums of the current window, so the same mistake reads differently in each load. */
   private static final Set<String> MOVING = Set.of("SCTE35_CHECKSUM_WRONG", "MAP_MISSING", "BYTERANGE_OVERLAP", "BYTERANGE_MISSING",
-      "LL_HOLD_BACK_TOO_LONG", "START_NEAR_LIVE_EDGE", "START_OUTSIDE_PLAYLIST", "TARGETDURATION_TOO_LONG");
+      "LL_HOLD_BACK_TOO_LONG", "START_NEAR_LIVE_EDGE", "START_OUTSIDE_PLAYLIST", "TARGETDURATION_TOO_LONG",
+      "RESERVED_QUERY_PARAMETER");
 
   /** New validator findings that were not present at the start. */
   private void appeared(Playlist cur) {
@@ -338,6 +346,8 @@ public final class LiveTrack {
             s.line(), "RFC 8216 §6.2.2"));
       }
     }
+    dates(prev, cur, source, findings, reported);
+    dateRanges(prev, cur, source, findings, reported);
     // Segments may only disappear from the start. Sequence numbers are positional, so when one is gone from the middle,
     // all later ones have moved forward.
     MediaSegment gone = removed(prev.segments().stream().filter(s -> s.sequence() >= curFirst).map(LiveTrack::identity).toList(),
@@ -372,6 +382,128 @@ public final class LiveTrack {
       }
     }
     return (int) Math.min(Integer.MAX_VALUE, Math.max(0, curLast - prevLast));
+  }
+
+  /**
+   * The date of a segment that is still there. Servers often write one date, for the first segment, and calculate it anew
+   * for each playlist, so this compares what the dates and durations say for each segment.
+   */
+  private static void dates(Playlist prev, Playlist cur, String source, List<Finding> findings, Set<String> reported) {
+    Map<Long, Start> before = starts(prev);
+    Map<Long, Start> now = starts(cur);
+    for (MediaSegment s : cur.segments()) {
+      Start a = before.get(s.sequence());
+      Start b = now.get(s.sequence());
+      if (a == null || b == null || !withoutQuery(a.uri()).equals(withoutQuery(b.uri()))) {
+        continue; // another segment with the same number has its own finding
+      }
+      double moved = b.seconds() - a.seconds();
+      if (Math.abs(moved) >= DATE_TOLERANCE * (1 + Math.abs(a.rounded() - b.rounded()))) {
+        once(findings, reported, "PROGRAM_DATE_TIME_CHANGED", new Finding(Severity.WARNING, "PROGRAM_DATE_TIME_CHANGED",
+            String.format(Locale.ROOT, "The date of the segment with media sequence %d moved by %.1fs between reloads. "
+                + "Players that find their position by date can jump or stop.", s.sequence(), moved), source, s.line(),
+            "RFC 8216bis §6.2.1"));
+        return;
+      }
+    }
+  }
+
+  /**
+   * When a segment starts, in seconds since 1970.
+   *
+   * @param rounded how many durations in whole seconds were added to the last date; each can be off by half a second
+   */
+  private record Start(double seconds, int rounded, String uri) {}
+
+  /** The start of each segment. After a discontinuity, only a new date says it. */
+  private static Map<Long, Start> starts(Playlist p) {
+    Map<Long, Start> out = new HashMap<>();
+    double at = Double.NaN;
+    int rounded = 0;
+    for (MediaSegment s : p.segments()) {
+      OffsetDateTime own = PlaylistValidator.parseDateTime(s.programDateTime());
+      if (own != null) {
+        at = own.toEpochSecond() + own.getNano() / 1e9;
+        rounded = 0;
+      } else if (s.discontinuity() || s.programDateTime() != null) {
+        at = Double.NaN;
+      }
+      if (!Double.isNaN(at)) {
+        out.put(s.sequence(), new Start(at, rounded, s.uri()));
+        double duration = s.duration() == null ? Double.NaN : s.duration();
+        at = duration >= 0 && duration < 1e6 ? at + duration : Double.NaN;
+        rounded += duration == Math.rint(duration) ? 1 : 0;
+      }
+    }
+    return out;
+  }
+
+  /** An update can add attributes to a date range, but not change those that it has. */
+  private static void dateRanges(Playlist prev, Playlist cur, String source, List<Finding> findings, Set<String> reported) {
+    if (reported.contains("DATERANGE_CHANGED")) {
+      return;
+    }
+    Map<String, DateRange> before = new HashMap<>();
+    DateRange.of(prev).stream().filter(r -> r.id() != null).forEach(r -> before.put(r.id(), r));
+    for (DateRange r : DateRange.of(cur)) {
+      DateRange old = r.id() == null ? null : before.get(r.id());
+      String name = old == null ? null : r.attributes().keySet().stream().filter(old::has)
+          .filter(n -> !sameValue(n, old.get(n), r.get(n))).findFirst().orElse(null);
+      if (name != null) {
+        once(findings, reported, "DATERANGE_CHANGED", new Finding(Severity.ERROR, "DATERANGE_CHANGED", shorten(name)
+            + " of the date range \"" + shorten(r.id()) + "\" changed between reloads (" + shorten(old.get(name)) + " -> "
+            + shorten(r.get(name)) + "). An update can only add attributes, and players may keep the first value.", source,
+            r.line(name), "RFC 8216bis §4.4.5.1"));
+        return;
+      }
+    }
+  }
+
+  /**
+   * Whether an attribute still says the same after an update. A date can be written in another way, and the query of an
+   * address often has a token that is new in each playlist.
+   */
+  private static boolean sameValue(String name, String a, String b) {
+    if (DateRange.same(a, b)) {
+      return true;
+    }
+    if (name.equals("X-ASSET-URI") || name.equals("X-ASSET-LIST") || a.contains("/") && b.contains("/")) {
+      return withoutQuery(a).equals(withoutQuery(b));
+    }
+    if (name.equals("CUE") || name.equals("X-SNAP") || name.equals("X-RESTRICT")) { // the order of a list says nothing
+      return Set.copyOf(List.of(a.split("\\s*,\\s*"))).equals(Set.copyOf(List.of(b.split("\\s*,\\s*"))));
+    }
+    OffsetDateTime x = PlaylistValidator.parseDateTime(a);
+    OffsetDateTime y = PlaylistValidator.parseDateTime(b);
+    if (x != null && y != null) {
+      return x.isEqual(y);
+    }
+    return NUMBER.matcher(a).matches() && NUMBER.matcher(b).matches() && plain(a).equals(plain(b)); // 30 and 30.000
+  }
+
+  private static final Pattern NUMBER = Pattern.compile("-?\\d+(\\.\\d+)?");
+
+  private static String plain(String number) {
+    if (!number.contains(".")) {
+      return number;
+    }
+    int end = number.length();
+    while (number.charAt(end - 1) == '0') {
+      end--;
+    }
+    return number.substring(0, number.charAt(end - 1) == '.' ? end - 1 : end);
+  }
+
+  private static String withoutQuery(String uri) {
+    int query = uri.indexOf('?');
+    int fragment = uri.indexOf('#');
+    int end = query < 0 ? fragment : fragment < 0 ? query : Math.min(query, fragment);
+    return end < 0 ? uri : uri.substring(0, end);
+  }
+
+  /** What a server sent can be very long. */
+  private static String shorten(String s) {
+    return s.length() <= 80 ? s : s.substring(0, 77) + "...";
   }
 
   /** An offset that isn't known says nothing. */

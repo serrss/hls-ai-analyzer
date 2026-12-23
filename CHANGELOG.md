@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.1 (2026-12-22)
+
+Live streams that change what they already said, and tests on Windows and macOS.
+
+### Added
+- **`PROGRAM_DATE_TIME_CHANGED`**: the date of a segment moved between reloads. Players that find their position by date can jump or stop.
+- **`DATERANGE_CHANGED`**: an attribute of a date range, such as the length of an ad break, changed between reloads. An update can only add attributes. Another token in an address, another time zone and `30.000` for `30` are the same value.
+- **`RESERVED_QUERY_PARAMETER`**: an address has a query parameter of its own whose name begins with `_HLS_`. The current draft reserves these names.
+
+The first two work with `--watch`, in recorded sessions and on the live page of the website.
+
+### Changed
+- `PROBE_FAILED` says which format a segment has when it's one that HLS doesn't know, such as an MPEG program stream.
+- Each change is tested on Windows and macOS, too, not only on Linux.
+
+### Fixed
+- `--redact` with `--fix` showed a token that is part of a path in the names of the corrected files on Windows. These names are written with `/` there now.
+- Output to a file or a pipe is UTF-8 on every system. On Windows and in containers without a locale, characters such as § were wrong in reports that were redirected to a file.
+
 ## 1.0.0 (2026-12-22)
 
 The first version with a promise: what you build on it keeps working until 2.0.

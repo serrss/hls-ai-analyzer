@@ -43,7 +43,7 @@ https://hls-ai-analyzer.com/checks/MEDIA_DEFAULT_WITHOUT_AUTOSELECT
 - **DRM** with FairPlay, Widevine and PlayReady, without a license: systems that ask for different keys, segments encrypted with another key or scheme than the playlist says, data that can't be read, and media that should be encrypted and isn't, [see below](#with-drm).
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
-- **Live streams**: a playlist that caches keep too long. With `--watch`, all qualities and languages at the same time: segments only appended at the end and removed from the start, published segments never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls, and a quality that falls behind the others, [see below](#watch-a-live-stream). Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
+- **Live streams**: a playlist that caches keep too long. With `--watch`, all qualities and languages at the same time: segments only appended at the end and removed from the start, published segments, their dates and announced ad breaks never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls, and a quality that falls behind the others, [see below](#watch-a-live-stream). Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it.
 - **Playback** (only with `--simulate`): how the stream plays on 3G, in a train or on any other connection, with the real size of each segment. When the first picture comes, which quality is on screen, and where playback stops, [see below](#simulate-playback).
 - **Interstitials** (ads and other content that `EXT-X-DATERANGE` inserts, RFC 8216bis draft): the tag's attributes, the schedule, and the same breaks in every variant. The asset list is requested from the ad server and the playlist of each asset is loaded and checked like any other: it must be complete and as long as declared.
 - **SCTE-35** ad signals in `EXT-X-DATERANGE`: `SCTE35-OUT`, `SCTE35-IN` and `SCTE35-CMD` are decoded. The message must be complete, with a correct checksum, in the attribute for its direction, and agree with `PLANNED-DURATION`.
@@ -93,7 +93,7 @@ java -jar hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```
-hls-analyzer 1.0.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.0.1  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -169,7 +169,7 @@ java -jar hls-analyzer.jar --no-ai --streams channels.txt --html report.html
 ```
 
 ```
-hls-analyzer 1.0.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+hls-analyzer 1.0.1  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
 
 Streams
   GONE  Music   not loaded: HTTP 404

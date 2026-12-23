@@ -191,7 +191,7 @@ class FixCliTest {
     @Test
     void textShowsTheFileAndItsLines() throws IOException {
       Run r = check("--fix", "out", local("in/a.m3u8", MEDIA));
-      assertTrue(r.out().contains(NL + "Corrected  " + Path.of("out", "a.m3u8") + NL
+      assertTrue(r.out().contains(NL + "Corrected  " + "out/a.m3u8" + NL
           + "  line 6  INVALID_URI" + NL + "    - my video.ts" + NL + "    + my%20video.ts" + NL
           + "  new line 7  VOD_WITHOUT_ENDLIST" + NL + "    + #EXT-X-ENDLIST" + NL), r.out());
       assertFalse(r.out().contains(work.resolve("out").toString()), "the folder as it was given: " + r.out());
@@ -207,7 +207,7 @@ class FixCliTest {
       assertEquals(1, j.path("fixes").size());
       JsonNode fix = j.path("fixes").get(0);
       assertEquals(Path.of(input).toUri().toString(), fix.path("source").asText());
-      assertEquals(Path.of("out", "a.m3u8").toString(), fix.path("file").asText());
+      assertEquals("out/a.m3u8", fix.path("file").asText());
       assertEquals(JSON.readTree("[{\"codes\":[\"INVALID_URI\"],\"line\":6,\"newLine\":6,\"before\":\"my video.ts\",\"after\":\"my%20video.ts\"},"
           + "{\"codes\":[\"VOD_WITHOUT_ENDLIST\"],\"newLine\":7,\"after\":\"#EXT-X-ENDLIST\"}]"),
           fix.path("changes"));

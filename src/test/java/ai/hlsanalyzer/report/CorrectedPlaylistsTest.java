@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ai.hlsanalyzer.analysis.AnalysisReport.Corrected;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.testutil.MapFetcher;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -140,7 +141,7 @@ class CorrectedPlaylistsTest {
     void anAbsoluteFolderIsShownAsItWasGiven() throws IOException {
       Path folder = work.resolve("elsewhere");
       Corrected c = new CorrectedPlaylists(work.resolve("unused"), folder).write(List.of(wrong(MASTER))).get(0);
-      assertEquals(folder.resolve("master.m3u8").toString(), c.file());
+      assertEquals(folder.resolve("master.m3u8").toString().replace(File.separatorChar, '/'), c.file());
       assertEquals(List.of("elsewhere/master.m3u8"), files());
     }
 

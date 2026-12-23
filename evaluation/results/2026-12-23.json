@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "arguments": "--no-ai -q --redact --segments 3 --sample spread",
   "streams": 41,
   "analyzed": 36,
@@ -14,10 +14,10 @@
   },
   "findings": {
     "ERROR": 7,
-    "WARNING": 80,
-    "INFO": 66
+    "WARNING": 78,
+    "INFO": 73
   },
-  "medianSeconds": 3.4,
+  "medianSeconds": 3.2,
   "codes": {
     "DEPRECATED_TAG": {
       "severity": "INFO",
@@ -102,7 +102,7 @@
     "PROBE_FAILED": {
       "severity": "WARNING",
       "streams": 1,
-      "findings": 3
+      "findings": 1
     },
     "PROGRAM_DATE_TIME_DRIFT": {
       "severity": "WARNING",
@@ -123,6 +123,11 @@
       "severity": "INFO",
       "streams": 1,
       "findings": 1
+    },
+    "SEC_TOKEN_LONG_LIVED": {
+      "severity": "INFO",
+      "streams": 1,
+      "findings": 7
     },
     "SEGMENT_TAG_DUPLICATE": {
       "severity": "WARNING",

@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-326 checks in total.
+329 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -125,6 +125,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `PROGRAM_DATE_TIME_DRIFT` | WARNING |  | EXT-X-PROGRAM-DATE-TIME jumps relative to the segment durations in between, without an EXT-X-DISCONTINUITY (a heuristic). |
 | `PROGRAM_DATE_TIME_INVALID` | WARNING | RFC 8216 §4.3.2.6 | EXT-X-PROGRAM-DATE-TIME is not an ISO 8601 date and time with a time zone. |
 | `PROGRAM_ID_REMOVED` | WARNING | RFC 8216 §7 | PROGRAM-ID was removed in protocol version 6. |
+| `RESERVED_QUERY_PARAMETER` | WARNING | RFC 8216bis, Delivery Directives Interface | An address has a query parameter of its own whose name begins with `_HLS_`. These names are reserved for the specification. |
 | `RESOLUTION_INVALID` | ERROR | RFC 8216 §4.3.4.2 | RESOLUTION must be <width>x<height>. |
 | `RESOLUTION_MISSING` | WARNING | RFC 8216 §4.3.4.2 | Video variant should include RESOLUTION. |
 | `SCORE_INVALID` | ERROR | RFC 8216bis, EXT-X-STREAM-INF | SCORE must be a positive decimal number. |
@@ -276,11 +277,13 @@ A model of a player plays the stream on the given connections. Only a connection
 |---|---|---|---|
 | `BLOCKING_RELOAD_FAILED` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | The playlist has CAN-BLOCK-RELOAD=YES, but a blocking reload (`_HLS_msn`) returned an HTTP error. |
 | `BLOCKING_RELOAD_IGNORED` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | The playlist has CAN-BLOCK-RELOAD=YES, but the server answered a blocking reload before the playlist had the requested segment or part. |
+| `DATERANGE_CHANGED` | ERROR | RFC 8216bis §4.4.5.1 | An attribute of a date range, such as the length of an ad break, changed between reloads. An update can only add attributes. |
 | `DISCONTINUITY_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE went backwards between reloads. |
 | `DISCONTINUITY_SEQUENCE_WRONG` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE doesn't match the number of discontinuity tags removed between reloads. |
 | `MEDIA_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §6.2.2 | EXT-X-MEDIA-SEQUENCE went backwards between reloads. |
 | `PLAYLIST_FALLS_BEHIND` | ERROR | RFC 8216 §6.2.2 | While watching, one playlist of the stream got at least two segments less of new media than another, for at least one target duration. Playback stops when the player changes to it, or when its sound or subtitles run out. |
 | `PLAYLIST_RELOAD_FAILED` | WARNING |  | Some reloads of the playlist failed. |
+| `PROGRAM_DATE_TIME_CHANGED` | WARNING | RFC 8216bis §6.2.1 | The date of a segment that was already published moved by half a second or more between reloads. |
 | `SEGMENTS_REMOVED_FROM_END` | ERROR | RFC 8216 §6.2.2 | The playlist got shorter at the end between reloads. |
 | `SEGMENT_CHANGED` | ERROR | RFC 8216 §6.2.2 | A segment that was already published changed between reloads. |
 | `SEGMENT_REMOVED_OUT_OF_ORDER` | ERROR | RFC 8216 §6.2.2 | A segment disappeared from the middle of the playlist; segments may only be removed from the start. |

@@ -3,6 +3,7 @@ package ai.hlsanalyzer.report;
 import ai.hlsanalyzer.analysis.AnalysisReport.Corrected;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.validate.Fixer;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -68,10 +69,10 @@ public final class CorrectedPlaylists {
       files.set(i, file);
       for (Response original : loaded) {
         if (isSame(file, original.finalUri())) {
-          throw new IOException(shown.resolve(folder.relativize(file)) + " is one of the playlists that were checked. Give --fix another folder");
+          throw new IOException(shown(file) + " is one of the playlists that were checked. Give --fix another folder");
         }
       }
-      out.add(new Corrected(wrong.get(i).finalUri().toString(), shown.resolve(folder.relativize(file)).toString(),
+      out.add(new Corrected(wrong.get(i).finalUri().toString(), shown(file),
           fixes.get(i).changes()));
     }
     for (int i = 0; i < files.size(); i++) {
@@ -164,5 +165,10 @@ public final class CorrectedPlaylists {
       candidate = file.resolveSibling(dot < 1 ? name + "-" + n : name.substring(0, dot) + "-" + n + name.substring(dot));
     }
     return candidate;
+  }
+
+  /** With slashes on Windows, too: it accepts them, and tokens in a path are recognized by them. */
+  private String shown(Path file) {
+    return shown.resolve(folder.relativize(file)).toString().replace(File.separatorChar, '/');
   }
 }

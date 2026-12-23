@@ -30,9 +30,11 @@ import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.validate.IgnoreRules;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.RecordedStream;
+import java.io.Console;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -253,7 +255,26 @@ public final class Main implements Callable<Integer> {
   OutputStream stdout = System.out;
 
   public static void main(String[] args) {
-    System.exit(commandLine(new Main()).execute(args));
+    CommandLine cl = commandLine(new Main());
+    if (!terminal()) {
+      // Reports in files and pipes are UTF-8, whatever the system's own encoding is. Windows and minimal containers have another.
+      cl.setOut(new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), true));
+      cl.setErr(new PrintWriter(new OutputStreamWriter(System.err, StandardCharsets.UTF_8), true));
+    }
+    System.exit(cl.execute(args));
+  }
+
+  /** Since Java 22, there can be a console although the output goes to a file. */
+  private static boolean terminal() {
+    Console console = System.console();
+    if (console == null) {
+      return false;
+    }
+    try {
+      return (Boolean) Console.class.getMethod("isTerminal").invoke(console);
+    } catch (ReflectiveOperationException e) {
+      return true; // before Java 22
+    }
   }
 
   static CommandLine commandLine(Main main) {
@@ -646,7 +667,7 @@ public final class Main implements Callable<Integer> {
   }
 
   private boolean useColor() {
-    return format == ReportRenderer.Format.TEXT && output == null && System.console() != null
+    return format == ReportRenderer.Format.TEXT && output == null && terminal()
         && env.get("NO_COLOR") == null;
   }
 

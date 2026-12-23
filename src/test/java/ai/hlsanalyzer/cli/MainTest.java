@@ -701,10 +701,22 @@ class MainTest {
     @Test
     void explainHasNoColorsOutsideATerminal() {
       Examples.all().forEach((code, e) -> {
-        String out = run(env(), "--explain", code).out();
+        String out = run(env(), "--explain", code).out().replace("\r\n", "\n");
         assertFalse(out.contains("\u001b"), out);
         assertTrue(out.contains(e.toString().indent(2)), out);
       });
+    }
+
+    /** Windows and small containers have another encoding, but a report is read on other systems, too. */
+    @Test
+    void writesUtf8WhateverTheSystemHas() throws Exception {
+      Process p = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-Dfile.encoding=ISO-8859-1",
+          "-Dsun.stdout.encoding=ISO-8859-1", "-Dstdout.encoding=ISO-8859-1", "-cp", System.getProperty("java.class.path"), Main.class.getName(),
+          "--explain", "EXTINF_INVALID").redirectErrorStream(true).start();
+      String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+      assertEquals(0, p.waitFor(), out);
+      assertTrue(out.lines().findFirst().orElseThrow().contains(" \u00a7"), out);
+      assertFalse(out.contains("\u001b"), out);
     }
 
     @Test
@@ -1031,7 +1043,7 @@ class MainTest {
       assertEquals(URI.create("file:/tmp/a.m3u8"), Uris.ofInput("file:/tmp/a.m3u8", base));
       assertEquals(base.resolve("dir/a.m3u8").toUri(), Uris.ofInput("dir/a.m3u8", base));
       assertEquals(base.resolve("a.m3u8").toUri(), Uris.ofInput("./x/../a.m3u8", base), "normalized");
-      assertEquals(Path.of("/tmp/abs.m3u8").toUri(), Uris.ofInput("/tmp/abs.m3u8", base));
+      assertEquals(base.resolve("/tmp/abs.m3u8").toUri(), Uris.ofInput("/tmp/abs.m3u8", base));
       URI spaced = Uris.ofInput("my dir/a b.m3u8", base);
       assertTrue(spaced.toString().endsWith("my%20dir/a%20b.m3u8"), spaced.toString());
       assertEquals(base.resolve("my dir/a b.m3u8"), Path.of(spaced));

@@ -50,7 +50,7 @@ public record DateRange(String id, Map<String, Value> attributes, int line, Map<
   }
 
   /** Hexadecimal numbers may be written with upper-case or lower-case digits. */
-  private static boolean same(String a, String b) {
+  public static boolean same(String a, String b) {
     return a.equals(b) || a.equalsIgnoreCase(b) && AttributeList.isHexSequence(a) && AttributeList.isHexSequence(b);
   }
 

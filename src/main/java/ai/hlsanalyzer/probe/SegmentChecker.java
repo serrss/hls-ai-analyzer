@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -310,8 +312,7 @@ public final class SegmentChecker {
         if (samples) {
           error = "encrypted (" + method + "); ffprobe could not read it";
         } else {
-          findings.add(finding(Severity.WARNING, "PROBE_FAILED", "ffprobe could not read the segment: " + e.getMessage()
-              + ".", uri, null, null));
+          findings.add(finding(Severity.WARNING, "PROBE_FAILED", unsupported(e.getMessage()), uri, null, null));
         }
       } catch (IOException e) {
         error = e.getMessage();
@@ -633,5 +634,25 @@ public final class SegmentChecker {
   private static Finding finding(Severity severity, String code, String message, String source, Integer line,
                                  String reference) {
     return new Finding(severity, code, message, source, line, reference);
+  }
+
+  private static final Pattern OTHER_FORMAT = Pattern.compile("\\[(\\w[\\w,]*) @ [^\\]]*] Format not on whitelist");
+
+  /** FFmpeg names the format when it isn't one of those that are allowed. */
+  static String unsupported(String error) {
+    Matcher m = OTHER_FORMAT.matcher(String.valueOf(error));
+    if (!m.find()) {
+      return "ffprobe could not read the segment: " + error + ".";
+    }
+    String format = switch (m.group(1)) {
+      case "mpeg" -> "an MPEG program stream";
+      case "flv" -> "FLV";
+      case "avi" -> "AVI";
+      case "ogg" -> "Ogg";
+      case "wav" -> "WAV";
+      default -> "\"" + m.group(1) + "\"";
+    };
+    return "The segment looks like " + format + " to FFmpeg. HLS has MPEG-TS, fragmented MP4, packed audio and WebVTT, so players "
+        + "can't be expected to play it.";
   }
 }
