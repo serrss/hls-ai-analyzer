@@ -8,6 +8,7 @@ import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.validate.Finding;
+import java.util.List;
 import java.util.Locale;
 
 /** Markdown report, e.g. for a CI job summary or a pull request comment. */
@@ -40,6 +41,14 @@ public final class MarkdownRenderer implements ReportRenderer {
 
     if (r.comparison() != null) {
       compared(md, r.comparison());
+    }
+    List<AnalysisReport.WatchEvent> events = History.of(r);
+    if (!events.isEmpty()) {
+      md.append("\n## ").append(History.TITLE).append("\n\n| Time | Severity | Check | Playlist | What happened |\n|---|---|---|---|---|\n");
+      for (AnalysisReport.WatchEvent e : events) {
+        md.append("| ").append(History.time(e, events)).append(" | ").append(e.over() ? "over" : e.severity()).append(" | `")
+            .append(e.code()).append("` | ").append(cell(e.playlist())).append(" | ").append(cell(e.message())).append(" |\n");
+      }
     }
     if (r.simulation() != null) {
       simulated(md, r.simulation());

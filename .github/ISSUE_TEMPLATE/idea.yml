@@ -1,0 +1,16 @@
+name: An idea
+description: A new check, an option, or something that would make the analyzer more useful to you.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is the problem?
+      description: What went wrong with a stream, or what takes you too long today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: For a new check, the section of the specification or an example playlist.

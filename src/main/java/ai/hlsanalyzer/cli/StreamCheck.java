@@ -66,7 +66,8 @@ record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sam
     }
   }
 
-  AnalysisReport run(Target t, Consumer<String> progress) throws FetchException, NotWritten, InterruptedException {
+  /** @param events gets what happens with {@code --watch}, the moment it does, or null */
+  AnalysisReport run(Target t, Consumer<String> progress, Consumer<AnalysisReport.WatchEvent> events) throws FetchException, NotWritten, InterruptedException {
     Fetcher fetcher = t.recorded() != null ? t.recorded().recording() : fetcher(t.uri(), t.headers());
     Analyzer analyzer = analyzer(fetcher, progress);
     Analyzer other = null;
@@ -94,7 +95,11 @@ record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sam
       report = new Simulator(fetcher, requests, progress).simulate(report, analyzer.documents(), networks);
     }
     if (watchFor != null && t.recorded() == null) {
-      report = new LiveWatcher(fetcher, progress).watch(report, watchFor);
+      report = new LiveWatcher(fetcher, progress, e -> {
+        if (events != null && !ignored.ignores(e.finding())) {
+          events.accept(e);
+        }
+      }).watch(report, watchFor);
     }
     if (t.fix() != null) {
       report = corrected(report, analyzer, t.fix());

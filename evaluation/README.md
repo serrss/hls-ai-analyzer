@@ -15,7 +15,7 @@ node evaluation/run.mjs        # writes evaluation/results/<date>.json
 
 The results name checks, not streams. `--details FILE` keeps the full reports for yourself.
 
-## Results of December 22, 2026 (version 1.0.1)
+## Results of December 22, 2026 (version 1.1.0)
 
 | | |
 |---|---|
@@ -25,7 +25,7 @@ The results name checks, not streams. `--details FILE` keeps the full reports fo
 | Playlists checked | 257 |
 | Result OK / WARN / FAIL | 9 / 25 / 2 |
 | Errors, warnings, info | 7, 78, 73 |
-| Median time per stream | 3.2 s |
+| Median time per stream | 3 s |
 
 | Check | Severity | Streams | Findings |
 |---|---|---|---|

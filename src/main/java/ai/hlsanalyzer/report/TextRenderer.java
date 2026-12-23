@@ -64,6 +64,16 @@ public final class TextRenderer implements ReportRenderer {
         out.append(lines(Sanitize.text(f.message()), "           ", f.reference())).append(nl);
       }
     }
+    List<AnalysisReport.WatchEvent> events = History.of(r);
+    if (!events.isEmpty()) {
+      out.append(nl).append(c(BOLD, History.TITLE)).append(nl);
+      for (AnalysisReport.WatchEvent e : events) {
+        out.append("  ").append(History.time(e, events)).append("  ")
+            .append(e.over() ? c(GREEN, String.format("%-8s", "OVER")) : severity(e.severity())).append(' ')
+            .append(c(BOLD, e.code())).append("  ").append(c(CYAN, Sanitize.text(e.playlist()))).append(nl);
+        out.append(lines(Sanitize.text(e.message()), "           ", null)).append(nl);
+      }
+    }
     out.append(nl).append(resultLine(r)).append(nl);
     if (r.fixes() != null) {
       r.fixes().forEach(f -> corrected(f, out));

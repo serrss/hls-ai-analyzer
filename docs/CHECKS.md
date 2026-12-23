@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-329 checks in total.
+334 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -278,11 +278,16 @@ A model of a player plays the stream on the given connections. Only a connection
 | `BLOCKING_RELOAD_FAILED` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | The playlist has CAN-BLOCK-RELOAD=YES, but a blocking reload (`_HLS_msn`) returned an HTTP error. |
 | `BLOCKING_RELOAD_IGNORED` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | The playlist has CAN-BLOCK-RELOAD=YES, but the server answered a blocking reload before the playlist had the requested segment or part. |
 | `DATERANGE_CHANGED` | ERROR | RFC 8216bis §4.4.5.1 | An attribute of a date range, such as the length of an ad break, changed between reloads. An update can only add attributes. |
+| `DELTA_UPDATE_MISSING` | WARNING | RFC 8216bis §6.2.5.1 | The playlist has CAN-SKIP-UNTIL, but the answer to `_HLS_skip=YES` leaves nothing out or is an error. |
+| `DELTA_UPDATE_WRONG` | ERROR | RFC 8216bis §6.2.5.1 | A playlist delta update doesn't fit the full playlist: a wrong SKIPPED-SEGMENTS, another segment, or a date range that is missing. |
 | `DISCONTINUITY_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE went backwards between reloads. |
 | `DISCONTINUITY_SEQUENCE_WRONG` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE doesn't match the number of discontinuity tags removed between reloads. |
 | `MEDIA_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §6.2.2 | EXT-X-MEDIA-SEQUENCE went backwards between reloads. |
+| `PART_CHANGED` | ERROR | RFC 8216bis §6.2.1 | A part that was already published got another address, byte range or duration between reloads. |
+| `PART_REMOVED` | ERROR | RFC 8216bis §6.2.2 | Parts of the segment in production disappeared between reloads. |
 | `PLAYLIST_FALLS_BEHIND` | ERROR | RFC 8216 §6.2.2 | While watching, one playlist of the stream got at least two segments less of new media than another, for at least one target duration. Playback stops when the player changes to it, or when its sound or subtitles run out. |
 | `PLAYLIST_RELOAD_FAILED` | WARNING |  | Some reloads of the playlist failed. |
+| `PRELOAD_HINT_WRONG` | ERROR | RFC 8216bis §4.4.5.3 | EXT-X-PRELOAD-HINT announced another part than the one that came, three times in a row. |
 | `PROGRAM_DATE_TIME_CHANGED` | WARNING | RFC 8216bis §6.2.1 | The date of a segment that was already published moved by half a second or more between reloads. |
 | `SEGMENTS_REMOVED_FROM_END` | ERROR | RFC 8216 §6.2.2 | The playlist got shorter at the end between reloads. |
 | `SEGMENT_CHANGED` | ERROR | RFC 8216 §6.2.2 | A segment that was already published changed between reloads. |

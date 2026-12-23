@@ -133,6 +133,17 @@ public final class HtmlRenderer implements ReportRenderer {
     if (r.comparison() != null) {
       compared(h, r.comparison());
     }
+    List<AnalysisReport.WatchEvent> events = History.of(r);
+    if (!events.isEmpty()) {
+      h.append("<h2>").append(History.TITLE).append("</h2>\n<div class=\"scroll\"><table>\n<tr><th>Time</th><th>Severity</th><th>Check</th>"
+          + "<th>Playlist</th><th>What happened</th></tr>\n");
+      for (AnalysisReport.WatchEvent e : events) {
+        h.append("<tr><td>").append(History.time(e, events)).append("</td><td>").append(e.over() ? "over" : "<b class=\""
+            + cssClass(e.severity().name()) + "\">" + e.severity() + "</b>").append("</td><td><code>").append(e.code()).append("</code></td><td>")
+            .append(esc(e.playlist())).append("</td><td>").append(esc(e.message())).append("</td></tr>\n");
+      }
+      h.append("</table></div>\n");
+    }
     if (r.simulation() != null) {
       simulated(h, r.simulation());
     }

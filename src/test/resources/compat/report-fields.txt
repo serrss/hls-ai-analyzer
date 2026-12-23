@@ -30,8 +30,17 @@ AnalysisReportCorrected.source string?
 AnalysisReportCounts.errors integer
 AnalysisReportCounts.info integer
 AnalysisReportCounts.warnings integer
+AnalysisReportWatchEvent.code string
+AnalysisReportWatchEvent.message string
+AnalysisReportWatchEvent.over boolean
+AnalysisReportWatchEvent.playlist string
+AnalysisReportWatchEvent.seconds number
+AnalysisReportWatchEvent.severity string
+AnalysisReportWatchEvent.time string
+AnalysisReportWatchEvent.uri string
 AnalysisReportWatchSummary.averageUpdateSeconds number
 AnalysisReportWatchSummary.ended boolean
+AnalysisReportWatchSummary.events array of AnalysisReportWatchEvent
 AnalysisReportWatchSummary.failedReloads integer
 AnalysisReportWatchSummary.firstMediaSequence integer
 AnalysisReportWatchSummary.lastMediaSequence integer

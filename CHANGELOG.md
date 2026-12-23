@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0 (2026-12-22)
+
+Low-latency streams are checked from one reload to the next, and `--watch` says when things happened.
+
+### Added
+- **`PART_CHANGED`** and **`PART_REMOVED`**: a part that was already published changed, or disappeared from the segment in production. Players have loaded it by then. (#44)
+- **`PRELOAD_HINT_WRONG`**: `EXT-X-PRELOAD-HINT` announced another part than the one that came, three times in a row. Players ask for the announced one and wait in vain. (#45)
+- **`DELTA_UPDATE_WRONG`** and **`DELTA_UPDATE_MISSING`**: `--watch` asks servers with `CAN-SKIP-UNTIL` for a delta update once and compares it with the full playlist. (#46)
+- **A history** in every report of a watched stream: when each problem began, each stall and each time the playlist couldn't be loaded, and how long it took. The JSON report has it in `watch.events`. (#47)
+- **`--events FILE`** writes the history as JSON lines while it happens, for a dashboard or an alert.
+- Forms for issues, a template for pull requests, and a [code of conduct](CODE_OF_CONDUCT.md). [Open issues](https://github.com/serrss/hls-ai-analyzer/issues) say what is planned and where help is welcome.
+
+The checks for parts and hints also work in recorded sessions and on the live page of the website.
+
+### Changed
+- While watching, a playlist that can't be loaded is reported at once, with the reason, and not only at the end.
+
+### Fixed
+- `SEGMENT_CHANGED` was a false alarm when a CDN signs the addresses anew, for example each hour. Another signature and another end of it are the same file now.
+
 ## 1.0.1 (2026-12-22)
 
 Live streams that change what they already said, and tests on Windows and macOS.

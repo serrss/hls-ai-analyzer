@@ -29,6 +29,16 @@ public final class JsonRenderer implements ReportRenderer {
     return json(overview);
   }
 
+  /** Something that happened while watching, in one line. */
+  public static String line(String stream, AnalysisReport.WatchEvent e) {
+    ObjectNode out = JSON.createObjectNode();
+    if (stream != null) {
+      out.put("stream", stream);
+    }
+    out.setAll((ObjectNode) JSON.valueToTree(e));
+    return out.toString();
+  }
+
   private static String json(Object report) {
     try {
       ObjectNode out = JSON.createObjectNode().put("schemaVersion", SCHEMA_VERSION);

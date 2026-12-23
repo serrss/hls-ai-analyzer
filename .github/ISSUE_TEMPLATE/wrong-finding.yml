@@ -1,0 +1,37 @@
+name: A finding is wrong or missing
+description: The analyzer reports something that is fine, or misses a mistake.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The smallest playlist that shows it helps most. Please replace your own addresses with example.com and remove tokens: issues are public.
+  - type: textarea
+    id: playlist
+    attributes:
+      label: Playlist
+      description: Or the address of a public test stream.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What the analyzer says
+      description: The code of the finding, such as EXTINF_EXCEEDS_TARGET, or "nothing".
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: With the section of the specification, if you know it.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`java -jar hls-analyzer.jar --version`, or \"website\"."
+    validations:
+      required: true

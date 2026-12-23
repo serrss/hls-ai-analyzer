@@ -2,6 +2,8 @@
 
 Bug reports, wrong findings and ideas are welcome as [issues](https://github.com/serrss/hls-ai-analyzer/issues). For a security problem, see [SECURITY.md](SECURITY.md).
 
+Not sure where to start? Issues with the label [help wanted](https://github.com/serrss/hls-ai-analyzer/labels/help%20wanted) are open to everyone. Leave a comment before you begin, so that two people don't do the same work. For something larger that has no issue yet, please open one first.
+
 ## A finding is wrong, or one is missing
 
 The most useful report is a playlist: the smallest one that shows it, with example.com instead of your addresses and without tokens. Say what the analyzer reports and what you expected, with the section of the specification if you know it.
@@ -26,3 +28,5 @@ A new check needs:
 Codes, options, exit codes and fields of the JSON report can't be removed or renamed before 2.0, see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). `CompatibilityTest` fails when that happens. After adding one, run it with `mvn test -Dtest=CompatibilityTest -DargLine=-Dcompat.write=1`.
 
 Use public test streams or made-up playlists only, never a stream of your company.
+
+Pull requests go to `main`. GitHub runs the tests on Linux, Windows and macOS, and I look at every one. By contributing, you agree that your work is under the [license](LICENSE) of the project and that you follow the [code of conduct](CODE_OF_CONDUCT.md).

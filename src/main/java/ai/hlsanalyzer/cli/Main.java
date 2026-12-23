@@ -193,6 +193,11 @@ public final class Main implements Callable<Integer> {
       description = "Also watch a live playlist for DURATION (e.g. 90s, 5m) and check that it updates correctly.")
   String watch;
 
+  @Option(names = "--events", paramLabel = "FILE",
+      description = "With --watch: write what happens to FILE while it does, one JSON object per line, for a dashboard or an "
+          + "alert. Adds to a file that exists.")
+  Path events;
+
   @Option(names = "--stream", paramLabel = "TEXT",
       description = "With a .har file that has several streams: check the one with TEXT in its URL (default: the one with "
           + "the most requests).")
@@ -301,8 +306,24 @@ public final class Main implements Callable<Integer> {
     return cl;
   }
 
+  private EventLog eventLog;
+
   @Override
   public Integer call() {
+    try {
+      return check();
+    } finally {
+      if (eventLog != null) {
+        try {
+          eventLog.close();
+        } catch (IOException e) {
+          // each line was written on its own, so nothing is lost
+        }
+      }
+    }
+  }
+
+  private int check() {
     PrintWriter err = spec.commandLine().getErr();
     PrintWriter out = spec.commandLine().getOut();
     if (listChecks) {
@@ -361,6 +382,10 @@ public final class Main implements Callable<Integer> {
         return EXIT_USAGE;
       }
     }
+    if (events != null && watchFor == null) {
+      err.println("hls-analyzer: --events goes with --watch: it is about what happens over time");
+      return EXIT_USAGE;
+    }
     List<Network> networks = new ArrayList<>();
     if (simulate != null) {
       try {
@@ -392,6 +417,14 @@ public final class Main implements Callable<Integer> {
     int parallel = streams == null ? jobs : Math.min(jobs, 2);
     StreamCheck check = new StreamCheck(timeout, new AnalysisOptions(variants, segments, parallel, interstitials, profile), sample,
         probe ? ffprobe : null, decoder, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4, ignored, workingDir);
+    if (events != null) {
+      try {
+        eventLog = new EventLog(events, redact, s -> err.println("hls-analyzer: " + Sanitize.text(s)));
+      } catch (IOException e) {
+        err.println("hls-analyzer: --events: cannot write " + events + ": " + Sanitize.text(firstLine(e)));
+        return EXIT_USAGE;
+      }
+    }
     if (streams != null) {
       return list(check, knownOfList, progress, out, err);
     }
@@ -463,7 +496,8 @@ public final class Main implements Callable<Integer> {
 
     AnalysisReport report;
     try {
-      report = check.run(new StreamCheck.Target(uri, recorded, referenceUri, ownHeaders, fix, known), progress);
+      report = check.run(new StreamCheck.Target(uri, recorded, referenceUri, ownHeaders, fix, known), progress,
+          eventLog == null ? null : eventLog.of(null));
     } catch (FetchException e) {
       err.println("hls-analyzer: could not fetch " + Sanitize.text(clean(e.uri() + ": " + e.getMessage())));
       return EXIT_FETCH;
@@ -517,7 +551,7 @@ public final class Main implements Callable<Integer> {
     }
     Overview overview;
     try {
-      overview = new ListCheck(check, lines, fix, known, progress).run(list, jobs);
+      overview = new ListCheck(check, lines, fix, known, progress, eventLog).run(list, jobs);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return EXIT_ERROR;
