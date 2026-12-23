@@ -14,6 +14,8 @@ import ai.hlsanalyzer.fetch.RequestHeaders;
 import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
+import ai.hlsanalyzer.probe.MediaFiles;
+import ai.hlsanalyzer.probe.QualityMeter;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.CorrectedPlaylists;
 import ai.hlsanalyzer.validate.Baseline;
@@ -36,12 +38,13 @@ import java.util.function.Consumer;
  *
  * @param ffprobe  null when segments aren't probed
  * @param decoder  null without {@code --content}
+ * @param meter    null without {@code --quality}
  * @param watchFor null without {@code --watch}
  * @param networks for {@code --simulate}, empty without it
  * @param requests how many segments the simulation asks about at the same time
  */
 record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sample sample, Ffprobe ffprobe, Ffmpeg decoder,
-                   Duration watchFor, List<Network> networks, int requests, IgnoreRules ignored, Path workingDir) {
+                   QualityMeter meter, Duration watchFor, List<Network> networks, int requests, IgnoreRules ignored, Path workingDir) {
 
   /**
    * One stream.
@@ -134,7 +137,7 @@ record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sam
   }
 
   private Analyzer analyzer(Fetcher fetcher, Consumer<String> progress) {
-    return new Analyzer(fetcher, new SegmentChecker(fetcher, ffprobe, sample, decoder), options, progress);
+    return new Analyzer(fetcher, new SegmentChecker(fetcher, ffprobe, sample, decoder, meter == null ? null : new MediaFiles()), options, progress, meter);
   }
 
   private static AnalysisReport result(FutureTask<AnalysisReport> task) throws FetchException, InterruptedException {

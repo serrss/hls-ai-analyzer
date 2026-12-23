@@ -25,6 +25,7 @@ After a change to the checks or the version, refresh the samples:
 mvn -q -DskipTests package && node site/tools/samples.mjs
 node site/tools/content.mjs
 node site/tools/captions.mjs
+node site/tools/quality.mjs
 ```
 
 The demo on the home page and in the README is a real session of the program, recorded and drawn by a script, once for wide screens and once for phones. `samples/demo.json` keeps when each of its steps starts. It shows the version it was recorded with. Record it again when the output it shows has changed, not for each release: the videos take 4 MB in the repository. It needs ffmpeg and Chrome:
@@ -57,6 +58,8 @@ The build copies `samples/stream`, `samples/fix`, `samples/compare` and `samples
 
 `tools/content.mjs` makes the stream for the section about picture and sound: 24 seconds of Big Buck Bunny in four qualities, three of them with a fault that no playlist shows. It runs the analyzer with `--content` and saves the report and its pictures in `samples/content`. The build puts the pictures in `/sheet` and the report at `/example/report`. The script needs ffmpeg and a network.
 
+`tools/quality.mjs` makes the ladder for the section about qualities and for an article, from the same film, and saves the scores in `samples/quality`. It needs ffmpeg with libvmaf and a network.
+
 `tools/captions.mjs` makes the stream for the section about captions, whose largest quality lost them, and saves what the analyzer says in `samples/captions`. It needs ffmpeg.
 
 `/compare` compares two streams with the module's `compare()`. `src/diff.js` turns the differences into rows of a table, for this page and for the section of the home page that the build makes from `samples/compare/encoder`.
@@ -79,3 +82,7 @@ shasum -a 256 site/src/vendor/*
 and change the version and the checksums in `tools/build.mjs` and the file names in `src/player.html`.
 
 `src/og.png` is the picture in link previews. To change it, edit `tools/og.html` and take a 1200x630 screenshot of it.
+
+## Articles
+
+`src/articles` has one file per article: a comment with the title, the date and one sentence about it, then the text in HTML. The build puts it into `src/_article.html`, lists it on `/articles` and in the sitemap, and fails when it names a check that doesn't exist. Numbers and findings in an article come from `samples`, like everywhere on the site.

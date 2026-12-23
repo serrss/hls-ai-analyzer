@@ -9,7 +9,7 @@ import java.util.Locale;
 
 /**
  * Streams in a folder whose segments hold no media, but the name of what they show. The ffprobe and the ffmpeg used here look
- * that up, so tests need neither. Needs a POSIX shell.
+ * that up, so tests need neither.
  */
 public final class DecodedMedia {
 
@@ -18,30 +18,25 @@ public final class DecodedMedia {
 
   private final Path dir;
   private final Path shows;
+  private final Path ffprobe;
+  private final Path ffmpeg;
 
   public DecodedMedia(Path dir) throws IOException {
     this.dir = dir;
     shows = Files.createDirectories(dir.resolve("shows"));
-    script("ffprobe", "for last; do :; done", "[ \"$last\" = -version ] || cat \"$last\"");
-    script("ffmpeg", "[ \"$1\" = -version ] && exit 0", "for a; do", "  [ \"$before\" = -i ] && in=$a", "  before=$a", "done",
-        "name=$(sed 's/.*\"shows\":\"\\([^\"]*\\)\".*/\\1/' \"$in\")", "echo \"$name\" >> '" + shows.resolve("decoded") + "'",
-        "for a; do", "  case \"$a\" in", "    */gray) cp '" + shows + "'/\"$name.gray\" \"$a\";;",
-        "    */jpeg) printf 'picture of %s' \"$name\" > \"$a\";;", "  esac", "done", "cat '" + shows + "'/\"$name.log\" >&2");
-  }
-
-  private void script(String name, String... lines) throws IOException {
-    Path p = Files.writeString(dir.resolve(name), "#!/bin/sh\n" + String.join("\n", lines) + "\n");
-    if (!p.toFile().setExecutable(true)) {
-      throw new IOException("can't make the script executable");
-    }
+    ffprobe = FakeProgram.write(dir, "ffprobe", "for last; do :; done", "[ \"$last\" = -version ] || cat \"$last\"");
+    ffmpeg = FakeProgram.write(dir, "ffmpeg", "[ \"$1\" = -version ] && exit 0", "for a; do", "  [ \"$before\" = -i ] && in=$a", "  before=$a", "done",
+        "name=$(sed 's/.*\"shows\":\"\\([^\"]*\\)\".*/\\1/' \"$in\")", "echo \"$name\" >> " + FakeProgram.quoted(shows.resolve("decoded")),
+        "for a; do", "  case \"$a\" in", "    *[/\\\\]gray) cp " + FakeProgram.quoted(shows) + "/\"$name.gray\" \"$a\";;",
+        "    *[/\\\\]jpeg) printf 'picture of %s' \"$name\" > \"$a\";;", "  esac", "done", "cat " + FakeProgram.quoted(shows) + "/\"$name.log\" >&2");
   }
 
   public String ffprobe() {
-    return dir.resolve("ffprobe").toString();
+    return ffprobe.toString();
   }
 
   public String ffmpeg() {
-    return dir.resolve("ffmpeg").toString();
+    return ffmpeg.toString();
   }
 
   /** The segments that were decoded, in alphabetical order. */

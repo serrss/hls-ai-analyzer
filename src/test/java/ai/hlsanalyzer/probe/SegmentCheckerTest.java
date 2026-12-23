@@ -24,6 +24,7 @@ import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.playlist.Variant;
 import ai.hlsanalyzer.testutil.DrmMedia;
+import ai.hlsanalyzer.testutil.FakeProgram;
 import ai.hlsanalyzer.testutil.FfprobeSupport;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
@@ -45,8 +46,6 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -830,9 +829,7 @@ class SegmentCheckerTest {
       Path json = Files.writeString(dir.resolve("out.json"), "{\"format\":{},\"streams\":[{\"index\":0,\"codec_type\":\"video\","
           + "\"codec_name\":\"h264\"}],\"packets\":[{\"stream_index\":0,\"dts_time\":\"0\",\"duration_time\":\"6\",\"flags\":\""
           + flags + "\"}]}");
-      Path exe = Files.writeString(dir.resolve("ffprobe"),
-          "#!/bin/sh\ncase \"$*\" in *key_frame*) echo '{\"frames\":[]}';; *) cat '" + json + "';; esac\n");
-      assertTrue(exe.toFile().setExecutable(true));
+      Path exe = FakeProgram.write(dir, "ffprobe", "case \"$*\" in *key_frame*) echo '{\"frames\":[]}';; *) cat " + FakeProgram.quoted(json) + ";; esac");
       return new Ffprobe(exe.toString(), Duration.ofSeconds(10));
     }
 
@@ -840,7 +837,6 @@ class SegmentCheckerTest {
     @ParameterizedTest
     @CsvSource({"K__, true, SEGMENT_ENCRYPTED", "___, true, SEGMENT_ENCRYPTED INDEPENDENT_SEGMENT_NO_KEYFRAME",
         "K__, false, DRM_MEDIA_NOT_ENCRYPTED INDEPENDENT_SEGMENT_NO_KEYFRAME"})
-    @DisabledOnOs(OS.WINDOWS)
     void keyFramesOfEncryptedVideo(String flags, boolean encrypted, String codes, @TempDir Path dir) throws Exception {
       MapFetcher f = net(encrypted ? init : clearInit, DrmMedia.segment(DrmMedia.traf(1, 1)), media);
       SegmentChecker.Result r = new SegmentChecker(f, cannotDecode(dir, flags)).check(two(WIDEVINE + "\n" + MAP, ""), null, 1, true);
@@ -1096,7 +1092,6 @@ class SegmentCheckerTest {
 
   /** check() with an ffprobe stand-in that prints canned JSON, for packet-timing findings. */
   @Nested
-  @DisabledOnOs(OS.WINDOWS)
   class PacketTiming {
 
     @TempDir
@@ -1127,9 +1122,7 @@ class SegmentCheckerTest {
     private Ffprobe fake(String json) throws Exception {
       String name = "probe-" + Integer.toHexString(json.hashCode());
       Path out = Files.writeString(dir.resolve(name + ".json"), json);
-      Path exe = dir.resolve(name);
-      Files.writeString(exe, "#!/bin/sh\ncat '" + out + "'\n");
-      assertTrue(exe.toFile().setExecutable(true));
+      Path exe = FakeProgram.write(dir, name, "cat " + FakeProgram.quoted(out));
       return new Ffprobe(exe.toString(), Duration.ofSeconds(10));
     }
 
@@ -1139,9 +1132,7 @@ class SegmentCheckerTest {
         "/a.ts%0A, .seg", "/a.%C3%A9, .seg", "/a., .seg", "/a.toolong, .seg", "/, .seg", "'', .seg"})
     void anyPathGivesAUsableFileName(String path, String suffix) throws Exception {
       Path seen = dir.resolve("seen");
-      Path exe = Files.writeString(dir.resolve("echo-name"),
-          "#!/bin/sh\nfor last; do :; done\necho \"$last\" > '" + seen + "'\necho '{}'\n");
-      assertTrue(exe.toFile().setExecutable(true));
+      Path exe = FakeProgram.write(dir, "echo-name", "for last; do :; done", "printf '%s\\n' \"$last\" > " + FakeProgram.quoted(seen), "echo '{}'");
       String uri = "http://example.com" + path;
       SegmentChecker.Result r = new SegmentChecker(new MapFetcher().ok(uri, SEG0, "video/mp2t"),
           new Ffprobe(exe.toString(), Duration.ofSeconds(10)))

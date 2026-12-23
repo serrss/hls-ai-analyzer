@@ -189,9 +189,10 @@ class LowLatencyValidatorTest {
     }
 
     @Test
-    void partsWithoutInfoReportOnlyTheMissingTagsNotATrimmedParent() {
+    void partsWithoutInfo() {
       List<Finding> f = fixture("llhls/parts-without-info.m3u8");
-      assertCodes(f, "LL_PART_INF_MISSING", "LL_SERVER_CONTROL_MISSING");
+      assertCodes(f, "LL_PART_INF_MISSING", "LL_SERVER_CONTROL_MISSING", "LL_PARTS_DURATION_MISMATCH");
+      assertEquals(11, single(f, "LL_PARTS_DURATION_MISMATCH").line());
       assertEquals(Severity.ERROR, single(f, "LL_PART_INF_MISSING").severity());
       assertEquals(9, single(f, "LL_PART_INF_MISSING").line());
       assertEquals(Severity.WARNING, single(f, "LL_SERVER_CONTROL_MISSING").severity());
@@ -404,6 +405,30 @@ class LowLatencyValidatorTest {
       assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 20, "EXT-X-PART");
     }
 
+    /** Parts stay for three target durations, so those of the last segment can't be gone. */
+    @Test
+    void theLastSegmentIsNeverTrimmed() {
+      for (String[] listed : List.of(new String[] {"1.0"}, new String[] {"1.0", "1.0", "1.0"})) {
+        List<Finding> f = validateLl(parent("seg103", "4.0", listed));
+        assertCodes(f, "LL_PARTS_DURATION_MISMATCH");
+        assertContains(assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 14 + listed.length, "EXT-X-PART"),
+            String.format("seg103.ts add up to %.3fs, but its EXTINF is 4.000s", (double) listed.length));
+      }
+      assertCodes(validateLl(parent("seg103", "4.0", "1.0", "1.0"), parts("seg104", "1.0", "1.0")), "LL_PARTS_DURATION_MISMATCH");
+      assertClean(validateLl(parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0")));
+    }
+
+    /** All of these are streams as servers make them. */
+    @Test
+    void segmentsThatMayLackParts() {
+      List<String> plain = List.of("#EXTINF:4.0,", "seg104.ts");
+      assertClean(validateLl(parent("seg103", "4.0", "1.0"), plain));
+      assertClean(validateLl(parent("seg103", "4.0", "1.0"), plain, parts("seg105", "1.0")));
+      assertClean(validateLl(plain, parts("seg105", "1.0")));
+      assertClean(validateLl(parent("seg103", "4.0", "1.0"), parent("seg104", "4.0", "1.0", "1.0", "1.0", "1.0"), "#EXT-X-ENDLIST"));
+      assertClean(validateLl(parent("seg103", "2.5", "1.0", "1.0", "0.5")));
+    }
+
     @Test
     void sumIsSkippedWhenAPartOrTheParentHasNoDuration() {
       List<Finding> badPart = validateLl(parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0"),
@@ -466,11 +491,13 @@ class LowLatencyValidatorTest {
     /** Parts such as {@code 0.5:GAP}, from line 13 on; with {@code complete} they are followed by their segment. */
     private List<Finding> partList(String list, boolean complete) {
       List<String> l = new ArrayList<>();
+      double sum = 0;
       for (String item : list.split(" ")) {
         String[] of = item.split(":");
+        sum += Double.parseDouble(of[0]);
         l.add(part("DURATION=" + of[0] + ",URI=\"seg103." + l.size() + ".ts\"" + (of.length > 1 ? "," + of[1] + "=YES" : "")));
       }
-      return complete ? validateLl(l, "#EXTINF:4.0,", "seg103.ts") : validateLl(l);
+      return complete ? validateLl(l, "#EXTINF:" + sum + ",", "seg103.ts") : validateLl(l);
     }
 
     @ParameterizedTest(name = "{0} -> line {1}")
@@ -526,12 +553,18 @@ class LowLatencyValidatorTest {
       return l;
     }
 
+    /** The same parts, followed by the segment that they make up. */
+    private static List<Finding> complete(String list) {
+      List<String> parts = named(list);
+      return validateLl(parts, "#EXTINF:" + parts.size() + ".0,", "seg103.ts");
+    }
+
     @ParameterizedTest(name = "{0} -> line {1}")
     @CsvSource({"p1.ts p0.ts, 14", "p0.ts p2.ts p1.ts, 15", "p2.ts p1.ts p0.ts, 14", "p10.ts p9.ts, 14", "p010.ts p009.ts, 14",
         "s7/p1.ts?v=3 s7/p0.ts?v=3, 14", "p999999999999999999.ts p999999999999999998.ts, 14",
         "a.ts@100 a.ts@0, 14", "a.ts@0 a.ts@500 a.ts@200, 15"})
     void outOfOrder(String list, int line) {
-      for (List<Finding> f : List.of(validateLl(named(list)), validateLl(named(list), "#EXTINF:4.0,", "seg103.ts"))) {
+      for (List<Finding> f : List.of(validateLl(named(list)), complete(list))) {
         assertCodes(f, "LL_PARTS_OUT_OF_ORDER");
         assertLl(f, "LL_PARTS_OUT_OF_ORDER", Severity.WARNING, line, "EXT-X-PART");
       }
@@ -545,7 +578,7 @@ class LowLatencyValidatorTest {
         "a.ts@0 a.ts@100 a.ts@200", "a.ts@100 a.ts@next", "a.ts@200 a.ts@next a.ts@0", "a.ts@100 b.ts@0"})
     void inOrderOrUnknown(String list) {
       assertClean(validateLl(named(list)));
-      assertClean(validateLl(named(list), "#EXTINF:4.0,", "seg103.ts"));
+      assertClean(complete(list));
     }
 
     @Test
@@ -652,6 +685,22 @@ class LowLatencyValidatorTest {
       } else {
         assertCodes(f, "LL_SERVER_CONTROL_INVALID");
       }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"#EXT-X-SERVER-CONTROL", "#EXT-X-SERVER-CONTROL:"})
+    void withoutAnyAttribute(String tag) {
+      List<Finding> f = validate(ll(tag, OMITTED));
+      assertCodes(f, "LL_SERVER_CONTROL_INVALID");
+      assertContains(assertLl(f, "LL_SERVER_CONTROL_INVALID", Severity.WARNING, 4, "EXT-X-SERVER-CONTROL"), "has no attribute");
+      assertCodes(validate(ll(tag, PART_INF)), "LL_BLOCKING_RELOAD_MISSING", "LL_PART_HOLD_BACK_MISSING");
+    }
+
+    /** They are as useful without parts. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CAN-BLOCK-RELOAD=YES", "CAN-SKIP-UNTIL=24.0", "HOLD-BACK=12", "X-COM-EXAMPLE=1"})
+    void oneAttributeIsEnoughWithoutLowLatency(String attributes) {
+      assertClean(validate(ll(control(attributes), OMITTED)));
     }
 
     @Test
@@ -883,6 +932,42 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl("#EXT-X-PRELOAD-HINT:TYPE=PART");
       assertCodes(f, "LL_PRELOAD_HINT_MISSING_URI");
       assertLl(f, "LL_PRELOAD_HINT_MISSING_URI", Severity.ERROR, 13, "EXT-X-PRELOAD-HINT");
+    }
+
+    private static List<Finding> hinted(String lastPart, String hint) {
+      return validateLl(part("DURATION=1.0,INDEPENDENT=YES,URI=\"p.mp4\",BYTERANGE=\"100@0\""), part("DURATION=1.0," + lastPart),
+          "#EXT-X-PRELOAD-HINT:TYPE=PART," + hint);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {"URI=\"p.mp4\",BYTERANGE-START=299 | 299", "URI=\"p.mp4\",BYTERANGE-START=0 | 0",
+        "URI=\"p.mp4\",BYTERANGE-START=100,BYTERANGE-LENGTH=200 | 100", "URI=\"p.mp4\" | 0", "URI=\"p.mp4\",BYTERANGE-LENGTH=50 | 0"})
+    void theNextPartStartsWhereTheLastOneEnds(String hint, long start) {
+      List<Finding> f = hinted("URI=\"p.mp4\",BYTERANGE=\"200@100\"", hint);
+      assertCodes(f, "LL_PRELOAD_HINT_INVALID_BYTERANGE");
+      assertContains(assertLl(f, "LL_PRELOAD_HINT_INVALID_BYTERANGE", Severity.WARNING, 15, "EXT-X-PRELOAD-HINT"),
+          "starts at byte " + start + ", but the last part of the same file ends at 300.");
+    }
+
+    @Test
+    void hintedRangesThatAreRightOrCantBeCompared() {
+      String last = "URI=\"p.mp4\",BYTERANGE=\"200@100\"";
+      assertClean(hinted(last, "URI=\"p.mp4\",BYTERANGE-START=300"));
+      assertClean(hinted(last, "URI=\"next.mp4\""));
+      assertClean(hinted(last, "URI=\"next.mp4\",BYTERANGE-START=20"));
+      assertClean(hinted("URI=\"p.mp4\",BYTERANGE=\"200\"", "URI=\"p.mp4\",BYTERANGE-START=300"));
+      assertClean(hinted("URI=\"q.mp4\"", "URI=\"q.mp4\",BYTERANGE-START=7"));
+      assertClean(validateLl("#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p.mp4\",BYTERANGE-START=300"));
+      assertClean(validateLl(part("DURATION=1.0,INDEPENDENT=YES,URI=\"p.mp4\",BYTERANGE=\"200@100\""), "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"p.mp4\""));
+      assertClean(validateLl(part("DURATION=1.0,INDEPENDENT=YES,URI=\"all.ts\",BYTERANGE=\"200@100\""), "#EXTINF:1.0,", "#EXT-X-BYTERANGE:200@100", "all.ts",
+          "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"all.ts\",BYTERANGE-START=300"));
+    }
+
+    /** No file is that long, and the sum of both doesn't fit into a number. */
+    @Test
+    void aRangeBeyondAllNumbers() {
+      List<Finding> f = hinted("URI=\"p.mp4\",BYTERANGE=\"9223372036854775807@9223372036854775807\"", "URI=\"p.mp4\",BYTERANGE-START=5");
+      assertTrue(f.stream().noneMatch(x -> x.message().contains("ends at -")), describe(f));
     }
 
     @Test

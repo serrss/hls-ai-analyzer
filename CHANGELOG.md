@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.0 (2026-12-23)
+
+The analyzer now says what each quality is worth, and the numbers it writes while watching come with a dashboard and alerts.
+
+### Added
+- **`--quality`** compares the picture of each quality with the best one, with VMAF, or SSIM where `ffmpeg` has no libvmaf. `QUALITY_NOT_BETTER` finds a quality that needs more bandwidth and looks no better, `QUALITY_GAIN_SMALL` one that gains less than anybody is likely to notice. The scores are in every report format, and assistants can ask for them with `quality`. (#61)
+- **A Grafana dashboard and alert rules for Prometheus** in [`examples/prometheus`](examples/prometheus), for the numbers of `--metrics`: playlists that stall, fail or grow too slowly, and a watch that has ended itself. The rules are tested with `promtool`. (#62)
+- [Articles](https://hls-ai-analyzer.com/articles) on the website about finding problems in HLS streams, with commands to try. (#63)
+
+### Changed
+- **More broken playlists are noticed** (#50): 21 of 8,886 damaged ones are missed now, and 38 were before.
+  - `LL_PARTS_DURATION_MISMATCH` also reports missing parts in the last complete segment. Older ones may have lost some.
+  - `LL_PRELOAD_HINT_INVALID_BYTERANGE` also reports a hint that starts inside the last part of the same file, or far behind it.
+  - `LL_SERVER_CONTROL_INVALID` also reports an `EXT-X-SERVER-CONTROL` without any attribute.
+  - `PRELOAD_RANGE_INVALID` also reports a target that is empty or not in quotes.
+- The tests that use a stand-in for FFmpeg also run on Windows, except six that have to stop a running program. (#48)
+
 ## 1.2.0 (2026-12-23)
 
 Captions and subtitles are checked inside the media, alerts go where people see them, and the changes that Apple published for HLS in June 2026 are supported.

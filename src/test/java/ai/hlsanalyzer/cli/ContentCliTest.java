@@ -23,13 +23,10 @@ import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** {@code --content} through the command line. */
 @Timeout(60)
-@DisabledOnOs(OS.WINDOWS)
 class ContentCliTest {
 
   private static final ObjectMapper JSON = new ObjectMapper();

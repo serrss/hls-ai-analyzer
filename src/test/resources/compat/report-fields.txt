@@ -27,6 +27,7 @@ AnalysisReport.fixes array of AnalysisReportCorrected
 AnalysisReport.notes array of string
 AnalysisReport.playlistType string
 AnalysisReport.playlists array of PlaylistReport
+AnalysisReport.quality PictureQuality
 AnalysisReport.simulation Simulation
 AnalysisReport.startedAt string
 AnalysisReport.status string
@@ -114,6 +115,17 @@ OverviewTotals.notLoaded integer
 OverviewTotals.ok integer
 OverviewTotals.streams integer
 OverviewTotals.warn integer
+PictureQuality.metric string?
+PictureQuality.variants array? of PictureQualityStep
+PictureQualityStep.best boolean
+PictureQualityStep.bitrateKbps number
+PictureQualityStep.codec string?
+PictureQualityStep.height integer
+PictureQualityStep.name string?
+PictureQualityStep.score number
+PictureQualityStep.segments integer
+PictureQualityStep.uri string?
+PictureQualityStep.width integer
 Playback.finished boolean
 Playback.kbps number
 Playback.loads array of PlaybackLoad

@@ -15,6 +15,8 @@ import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
+import ai.hlsanalyzer.probe.MediaFiles;
+import ai.hlsanalyzer.probe.QualityMeter;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
@@ -97,6 +99,8 @@ public final class AnalyzerTools implements McpServer.Tools {
         + "another CDN. The report then also lists what differs.");
     property(p, "content", "boolean", "Also decode the downloaded segments: black, frozen or silent parts, broken data, and "
         + "qualities that don't show the same picture at the same time. Slower. Use it with 3 or more segments.");
+    property(p, "quality", "boolean", "Also compare how the qualities look (VMAF or SSIM), to find steps of the ladder that cost more "
+        + "bandwidth and look no better. Slower. Use it with 3 or more segments.");
     property(p, "simulate", "string", "Also simulate how it plays on these connections, separated by commas: 3g, 4g, wifi, train, elevator, "
         + "or a speed such as 5mbps or 5mbps*30s+0*10s.");
     property(p, "stream", "string", "Only for a .har recording with several streams: a part of the URL of the one to check.");
@@ -153,8 +157,9 @@ public final class AnalyzerTools implements McpServer.Tools {
       throw new ToolException("\"profile\" must be none or apple.");
     }
     boolean content = flag(arguments, "content");
-    if (content && segments == 0) {
-      throw new ToolException("\"content\" needs at least 1 segment.");
+    boolean quality = flag(arguments, "quality");
+    if ((content || quality) && segments == 0) {
+      throw new ToolException("\"" + (content ? "content" : "quality") + "\" needs at least 1 segment.");
     }
     List<Network> networks = networks(text(arguments, "simulate", false));
     URI uri = address("url", input);
@@ -181,15 +186,19 @@ public final class AnalyzerTools implements McpServer.Tools {
       if (decoder != null && !(decoder.available() && probe.available())) {
         throw new ToolException("\"content\" needs " + (decoder.available() ? "ffprobe" : "ffmpeg") + ", which is not installed here.");
       }
-      Analyzer analyzer = new Analyzer(fetcher, checker(fetcher, segments > 0 && probe.available() ? probe : null, decoder), options,
-          redacted);
+      QualityMeter meter = quality && probe.available() ? QualityMeter.of(ffmpeg, Duration.ofSeconds(Math.max(120, timeout.toSeconds()))) : null;
+      if (quality && meter == null) {
+        throw new ToolException("\"quality\" needs " + (probe.available() ? "ffmpeg with the filter libvmaf or ssim" : "ffprobe") + ", which is not installed here.");
+      }
+      Analyzer analyzer = new Analyzer(fetcher, checker(fetcher, segments > 0 && probe.available() ? probe : null, decoder, meter), options,
+          redacted, meter);
       Analyzer other = null;
       FutureTask<AnalysisReport> both = null;
       if (reference != null) {
         Fetcher second = new HttpFetcher(timeout, "hls-analyzer/" + Version.get(), local(reference),
             NetworkPolicy.forInput(reference).withoutMetadataServices());
-        Analyzer a = new Analyzer(second, checker(second, segments > 0 && probe.available() ? probe : null, decoder), options,
-            redacted);
+        Analyzer a = new Analyzer(second, checker(second, segments > 0 && probe.available() ? probe : null, decoder, meter), options,
+            redacted, meter);
         both = new FutureTask<>(() -> a.analyze(reference));
         other = a;
         Thread thread = new Thread(both, "compare"); // at the same time, because a live stream goes on
@@ -329,8 +338,9 @@ public final class AnalyzerTools implements McpServer.Tools {
   }
 
   /** A few segments next to each other say nothing about the rest, so the ones to decode are spread. */
-  private static SegmentChecker checker(Fetcher fetcher, Ffprobe probe, Ffmpeg decoder) {
-    return new SegmentChecker(fetcher, probe, decoder == null ? SegmentChecker.Sample.FIRST : SegmentChecker.Sample.SPREAD, decoder);
+  private static SegmentChecker checker(Fetcher fetcher, Ffprobe probe, Ffmpeg decoder, QualityMeter meter) {
+    return new SegmentChecker(fetcher, probe, decoder == null && meter == null ? SegmentChecker.Sample.FIRST : SegmentChecker.Sample.SPREAD, decoder,
+        meter == null ? null : new MediaFiles());
   }
 
   private static boolean flag(JsonNode arguments, String name) throws ToolException {

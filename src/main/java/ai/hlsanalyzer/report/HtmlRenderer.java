@@ -6,6 +6,7 @@ import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.play.Playback;
+import ai.hlsanalyzer.analysis.PictureQuality;
 import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.probe.Content;
 import ai.hlsanalyzer.probe.SegmentReport;
@@ -149,6 +150,9 @@ public final class HtmlRenderer implements ReportRenderer {
       }
       h.append("</table></div>\n");
     }
+    if (r.quality() != null) {
+      qualities(h, r.quality());
+    }
     if (r.simulation() != null) {
       simulated(h, r.simulation());
     }
@@ -191,6 +195,19 @@ public final class HtmlRenderer implements ReportRenderer {
   /** The code of a check, with a link to what it means. */
   private static String check(String code) {
     return CheckCatalog.get().find(code).map(c -> "<b><a href=\"" + esc(c.url()) + "\">" + esc(code) + "</a></b>").orElse("<b>" + esc(code) + "</b>");
+  }
+
+  private static void qualities(StringBuilder h, PictureQuality q) {
+    h.append("<h2>").append(PictureQuality.TITLE).append("</h2>\n<p class=\"muted\">").append(esc(q.explained())).append("</p>\n<div class=\"scroll\"><table>\n"
+        + "<tr><th>Quality</th><th>Codec</th><th>Bitrate</th><th>").append(q.metric()).append("</th><th>Gain</th><th></th></tr>\n");
+    double full = q.metric().equals("VMAF") ? 100 : 1;
+    for (PictureQuality.Step s : q.variants()) {
+      h.append("<tr><td>").append(esc(s.name())).append("</td><td>").append(esc(s.codec())).append("</td><td>").append(Math.round(s.bitrateKbps()))
+          .append(" kbps</td><td>").append(q.score(s)).append("</td><td>").append(q.gain(s)).append("</td><td><svg width=\"160\" height=\"10\" "
+              + "aria-hidden=\"true\"><rect width=\"160\" height=\"10\" fill=\"currentColor\" opacity=\".15\"/><rect width=\"")
+          .append(Math.round(Math.max(0, Math.min(1, s.score() / full)) * 160)).append("\" height=\"10\" fill=\"currentColor\"/></svg></td></tr>\n");
+    }
+    h.append("</table></div>\n");
   }
 
   private static void simulated(StringBuilder h, Simulation s) {

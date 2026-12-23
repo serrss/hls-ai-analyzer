@@ -492,8 +492,12 @@ class DateRangeRulesTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
         ",DURATION=3,X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | It needs X-URI with an address.",
-        ",DURATION=3,X-URI=\"a\" | It needs X-TARGET-ID and X-TARGET-CLASS, which say what",
-        ",DURATION=3,X-URI=\"a\",X-TARGET-ID=\"ad1\" | It needs X-TARGET-CLASS, which says what",
+        ",DURATION=3,X-URI=\"a\" | It needs X-TARGET-ID and X-TARGET-CLASS as a text in quotes, which say what",
+        ",DURATION=3,X-URI=\"a\",X-TARGET-ID=\"ad1\" | It needs X-TARGET-CLASS as a text in quotes, which says what",
+        ",DURATION=3,X-URI=\"a\",X-TARGET-ID=\"\",X-TARGET-CLASS=\"c\" | It needs X-TARGET-ID as a text in quotes, which says what",
+        ",DURATION=3,X-URI=\"a\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"\" | It needs X-TARGET-CLASS as a text in quotes, which says what",
+        ",DURATION=3,X-URI=\"a\",X-TARGET-ID=7,X-TARGET-CLASS=\"c\" | It needs X-TARGET-ID as a text in quotes, which says what",
+        ",DURATION=3,X-URI=\"a\",X-TARGET-ID=0xAD,X-TARGET-CLASS=9 | It needs X-TARGET-ID and X-TARGET-CLASS as a text in quotes, which say what",
         ",X-URI=\"a\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | It needs DURATION or END-DATE",
         ",DURATION=3,CUE=\"PRE\",X-URI=\"a\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | must not have CUE.",
         ",DURATION=3,X-DURATION-AT-JOIN=0,X-URI=\"a\",X-TARGET-ID=\"ad1\",X-TARGET-CLASS=\"c\" | X-DURATION-AT-JOIN must be a number of seconds above 0",

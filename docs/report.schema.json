@@ -178,6 +178,9 @@
         "accessibility" : {
           "$ref" : "#/$defs/Accessibility"
         },
+        "quality" : {
+          "$ref" : "#/$defs/PictureQuality"
+        },
         "notes" : {
           "type" : "array",
           "items" : {
@@ -539,6 +542,54 @@
           "type" : "integer"
         },
         "notLoaded" : {
+          "type" : "integer"
+        }
+      }
+    },
+    "PictureQuality" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "metric" : {
+          "type" : [ "string", "null" ]
+        },
+        "variants" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/PictureQualityStep"
+          }
+        }
+      }
+    },
+    "PictureQualityStep" : {
+      "type" : "object",
+      "required" : [ "width", "height", "bitrateKbps", "score", "best", "segments" ],
+      "properties" : {
+        "name" : {
+          "type" : [ "string", "null" ]
+        },
+        "uri" : {
+          "type" : [ "string", "null" ]
+        },
+        "codec" : {
+          "type" : [ "string", "null" ]
+        },
+        "width" : {
+          "type" : "integer"
+        },
+        "height" : {
+          "type" : "integer"
+        },
+        "bitrateKbps" : {
+          "type" : "number"
+        },
+        "score" : {
+          "type" : "number"
+        },
+        "best" : {
+          "type" : "boolean"
+        },
+        "segments" : {
           "type" : "integer"
         }
       }

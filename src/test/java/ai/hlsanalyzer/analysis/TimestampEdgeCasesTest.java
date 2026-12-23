@@ -22,14 +22,11 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /** Whole analyses of streams with unusual but valid timestamps, which must give no finding, and of those with wrong ones. */
-@DisabledOnOs(OS.WINDOWS)
 class TimestampEdgeCasesTest {
 
   private static final String END = "#EXT-X-ENDLIST";

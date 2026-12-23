@@ -200,3 +200,8 @@ jobs:
 
       - name: Print an example, which comes from the docs folder
         run: docker run --rm hls-analyzer:ci --explain EXTINF_EXCEEDS_TARGET | grep -F '#EXTINF'
+
+      - name: Test the alert rules for Prometheus
+        run: >
+          docker run --rm -v "$PWD/examples/prometheus:/rules:ro" -w /rules --entrypoint promtool prom/prometheus:v3.5.0
+          test rules alerts.test.yml

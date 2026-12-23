@@ -42,6 +42,7 @@ https://hls-ai-analyzer.com/checks/MEDIA_DEFAULT_WITHOUT_AUTOSELECT
 - **Captions and subtitles**: whether the closed captions that the playlist promises (CEA-608 and CEA-708) are really in the video, in every quality, and whether there are any that it doesn't mention. IMSC subtitles (TTML in fMP4) are read like WebVTT: broken XML, times that belong to another segment, styles that aren't there. Each report of a master playlist lists what the stream offers to people who are deaf, hard of hearing or blind, by language.
 - **Names and menus** for audio and subtitles (RFC 8216bis draft, Appendix E and G): the JSON files behind `EXT-X-SESSION-DATA` load, and fit the renditions of the playlist.
 - **Picture and sound** (only with `--content`): black, frozen and silent segments, broken data, steps in loudness, and qualities that don't show the same picture at the same time, [see below](#look-at-the-picture).
+- **Quality ladder** (only with `--quality`): qualities that need more bandwidth and look no better, [see below](#compare-the-qualities).
 - **DRM** with FairPlay, Widevine and PlayReady, without a license: systems that ask for different keys, segments encrypted with another key or scheme than the playlist says, data that can't be read, and media that should be encrypted and isn't, [see below](#with-drm).
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
@@ -95,7 +96,7 @@ java -jar hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```
-hls-analyzer 1.2.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.3.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -171,7 +172,7 @@ java -jar hls-analyzer.jar --no-ai --streams channels.txt --html report.html
 ```
 
 ```
-hls-analyzer 1.2.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+hls-analyzer 1.3.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
 
 Streams
   GONE  Music   not loaded: HTTP 404
@@ -187,7 +188,7 @@ Findings in all streams
 - The worst stream is at the top, and a problem that many streams have is one line, so a wrong setting of the packager stands out.
 - The HTML and the Markdown report have the full report of each stream to open. JUnit has a test suite for each one, and SARIF has the findings of all.
 - Four streams are checked at a time; `--jobs` changes that. One that can't be loaded doesn't stop the others.
-- `--watch`, `--content`, `--simulate`, `--profile`, `--baseline` and `--fix` work for all streams of the list. `--fix DIR` makes a folder for each. `--compare` and the AI review are for one stream at a time.
+- `--watch`, `--content`, `--quality`, `--simulate`, `--profile`, `--baseline` and `--fix` work for all streams of the list. `--fix DIR` makes a folder for each. `--compare` and the AI review are for one stream at a time.
 - `--streams -` reads the list from stdin. Paths in a file are relative to that file.
 
 ### Look at the picture
@@ -203,6 +204,30 @@ A stream can follow every rule and still show a black screen. `--content` decode
 - **Black, frozen or silent** segments, and **broken data** that shows as blocks or clicks.
 
 The HTML report has a picture of each checked segment, with the same time in the same column. A few segments say little about a long film, so use `--segments 5 --sample spread` or more. It takes a few seconds longer. Segments with DRM can't be decoded.
+
+### Compare the qualities
+
+```sh
+java -jar hls-analyzer.jar --no-ai --quality --segments 4 --sample spread https://example.com/master.m3u8
+```
+
+Each quality costs storage and bandwidth. `--quality` measures what viewers get for it: it compares the picture of each quality with the best one that has the same codec, in the same segments, with `ffmpeg`.
+
+```
+Picture quality
+  768x432 1.65 Mbps     h264      939 kbps     77.8
+  960x540 3.00 Mbps     h264     1703 kbps     86.2  +8.3
+  1280x720 4.50 Mbps    h264     2587 kbps     92.1  +5.9
+  1280x720 6.75 Mbps    h264     3910 kbps     93.5  +1.4
+  1920x1080 9.00 Mbps   h264     5241 kbps     96.7  +3.2
+  1920x1080 11.70 Mbps  h264     6860 kbps     99.0  +2.3, best
+```
+
+- `QUALITY_NOT_BETTER`: a quality needs at least 15% more bandwidth than another one and looks no better.
+- `QUALITY_GAIN_SMALL`: it needs at least 25% more than the one below and gains less than 3 points.
+- The score is [VMAF](https://github.com/Netflix/vmaf), from 0 to 100, when your `ffmpeg` has libvmaf, as the one from Homebrew does. Those of Debian, Ubuntu, the Docker image and the GitHub Action don't. Then it is SSIM, which only finds qualities that are no better at all.
+- It can't say how good the best quality is, because it doesn't have your source. HDR is left out, since the usual model of VMAF doesn't know it.
+- It decodes all qualities, so a few segments take a minute or more.
 
 ### Watch a live stream
 
@@ -227,7 +252,7 @@ A live playlist can be correct each time you look and still go wrong from one lo
 ```
 
 - `--webhook URL` sends each warning and error to a chat or an alerting system when it begins, and again when it is over. Slack and Discord get a message, any other address the JSON above. `--webhook env:NAME` takes the address from an environment variable, because whoever has it can write to your channel. Tokens in stream addresses are always replaced.
-- `--metrics FILE` writes numbers for [Prometheus](https://prometheus.io) after each reload: reloads and failures, new segments, the time of the last one, and whether a playlist is stalled. Its node exporter reads the file when the name ends in `.prom` (`--collector.textfile.directory`). An alert needs one line, such as `hls_playlist_stalled == 1` or `time() - hls_playlist_last_load_timestamp_seconds > 60`.
+- `--metrics FILE` writes numbers for [Prometheus](https://prometheus.io) after each reload: reloads and failures, new segments, the time of the last one, and whether a playlist is stalled. Its node exporter reads the file when the name ends in `.prom` (`--collector.textfile.directory`). [`examples/prometheus`](examples/prometheus) has a dashboard for Grafana (Dashboards, New, Import) and alert rules: a quality that stalls, can't be loaded or grows too slowly, reloads that fail, and a watch that has ended itself. Let one process watch all streams of a machine with `--streams`, because its node exporter can't read two such files.
 - The exit code is the same as without `--watch`, so a scheduled job can watch a stream for a few minutes and fail when something is wrong.
 
 [hls-ai-analyzer.com/live](https://hls-ai-analyzer.com/live) does the same in the browser and draws each quality as it arrives, when the server lets other sites read its playlists (CORS). It has an example stream to try.
@@ -350,6 +375,7 @@ const { findings } = check([{ url, text }]);
 | `--fix DIR` | Write corrected copies of the playlists to this folder, where a mistake has only one sensible correction, [see above](#correct-what-is-obvious). |
 | `--streams FILE` | Check all streams of a list and write one report, [see above](#check-many-streams). `-` reads the list from stdin. |
 | `--compare URL` | Also list what is different from this stream, [see above](#compare-two-streams). |
+| `--quality` | Also compare the picture of each quality with the best one, [see above](#compare-the-qualities). Needs `ffmpeg`. |
 | `--content` | Also decode the checked segments and look at picture and sound, [see above](#look-at-the-picture). Needs `ffmpeg`. |
 | `--baseline FILE` | Report only what's new since an earlier JSON report, [see below](#only-new-findings). |
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |

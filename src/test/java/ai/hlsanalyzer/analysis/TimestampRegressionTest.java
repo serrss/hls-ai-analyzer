@@ -19,12 +19,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /** Bugs that were fixed in the analyzer in the checks of timestamps and caching. */
-@DisabledOnOs(OS.WINDOWS)
 class TimestampRegressionTest {
 
   private static final String END = "#EXT-X-ENDLIST";

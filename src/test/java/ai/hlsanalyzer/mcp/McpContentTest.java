@@ -17,15 +17,12 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** The argument {@code content} of analyze_stream. */
 @Timeout(60)
-@DisabledOnOs(OS.WINDOWS)
 class McpContentTest {
 
   private static final String NOTE = "Picture and sound of the checked segments were decoded";

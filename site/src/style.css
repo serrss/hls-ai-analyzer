@@ -477,3 +477,17 @@ table { width: 100%; border-collapse: collapse; }
 .t-list dt a { text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
 .t-note a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 860px) { .t-list > div { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- What each quality of a ladder adds ---------- */
+.q-fig svg { display: block; width: 100%; height: auto; padding: 14px 8px 0; }
+.q-fig polyline { fill: none; stroke: #8f8f99; stroke-width: 2; }
+.q-fig circle { fill: var(--text); stroke: var(--panel); stroke-width: 2; }
+.q-fig circle.less { fill: var(--amber); }
+.q-grid line { stroke: var(--line); } .q-grid text { fill: var(--faint); }
+.q-fig text { font: 400 13px var(--sans); } .q-name { fill: var(--muted); }
+.q-fig table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.q-fig th, .q-fig td { padding: 9px 20px; border-top: 1px solid var(--line); text-align: right; font-weight: 400; }
+.q-fig th { white-space: nowrap; } .q-fig th:first-child { text-align: left; } .q-fig thead th { color: var(--faint); font-size: 14px; }
+.q-fig tbody { color: var(--muted); } .q-fig tr.less { color: var(--amber); } .q-fig tr.less th::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-radius: 50%; background: var(--amber); vertical-align: 1px; }
+.q-fig figcaption { padding: 12px 20px 16px; border-top: 1px solid var(--line); color: var(--faint); font-size: 14px; line-height: 1.5; }
+@media (max-width: 640px) { .q-fig svg { display: none; } .q-fig table { font-size: 14px; } .q-fig th, .q-fig td { padding: 9px 5px; } .q-fig th:first-child { padding-left: 16px; } .q-fig th:last-child, .q-fig td:last-child { padding-right: 16px; } .q-fig tr.less th::after { width: 6px; height: 6px; margin-left: 5px; } }

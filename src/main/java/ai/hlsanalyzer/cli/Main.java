@@ -19,6 +19,7 @@ import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
+import ai.hlsanalyzer.probe.QualityMeter;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.report.Sanitize;
@@ -238,8 +239,12 @@ public final class Main implements Callable<Integer> {
       + "--sample spread.")
   boolean content;
 
+  @Option(names = "--quality", description = "Also compare how the qualities look, with ffmpeg: which step of the ladder costs more "
+      + "bandwidth and looks no better. Uses VMAF, or SSIM when ffmpeg was built without it. Best with --segments 5 --sample spread.")
+  boolean quality;
+
   @Option(names = "--ffmpeg", defaultValue = "ffmpeg", paramLabel = "PATH",
-      description = "ffmpeg executable for --content (default: ${DEFAULT-VALUE}).")
+      description = "ffmpeg executable for --content and --quality (default: ${DEFAULT-VALUE}).")
   String ffmpegPath;
 
   @Option(names = "--simulate", paramLabel = "CONNECTIONS", description = "Also simulate how the stream plays on these "
@@ -276,6 +281,8 @@ public final class Main implements Callable<Integer> {
       cl.setOut(new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), true));
       cl.setErr(new PrintWriter(new OutputStreamWriter(System.err, StandardCharsets.UTF_8), true));
     }
+    // Decoding takes minutes. It mustn't go on when the user has stopped the analyzer.
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> ProcessHandle.current().descendants().forEach(ProcessHandle::destroyForcibly), "children"));
     System.exit(cl.execute(args));
   }
 
@@ -362,8 +369,8 @@ public final class Main implements Callable<Integer> {
       err.println("hls-analyzer: --ignore: " + Sanitize.text(e.getMessage()) + " (--list-checks shows the codes)");
       return EXIT_USAGE;
     }
-    if (content && segments == 0) {
-      err.println("hls-analyzer: --content needs segments to decode, so it doesn't go with --segments 0");
+    if ((content || quality) && segments == 0) {
+      err.println("hls-analyzer: " + (content ? "--content" : "--quality") + " needs segments to decode, so it doesn't go with --segments 0");
       return EXIT_USAGE;
     }
     Baseline known = null;
@@ -423,11 +430,17 @@ public final class Main implements Callable<Integer> {
           : "ffprobe, which was not found (--ffprobe") + " PATH says where it is)");
       return EXIT_USAGE;
     }
+    QualityMeter meter = quality && probe ? QualityMeter.of(ffmpegPath, Duration.ofSeconds(Math.max(120, timeoutSeconds))) : null;
+    if (quality && meter == null) {
+      err.println("hls-analyzer: --quality needs " + (probe ? "ffmpeg with the filter libvmaf or ssim, which was not found (--ffmpeg"
+          : "ffprobe, which was not found (--ffprobe") + " PATH says where it is)");
+      return EXIT_USAGE;
+    }
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
     // In a list, the streams are what runs in parallel.
     int parallel = streams == null ? jobs : Math.min(jobs, 2);
     StreamCheck check = new StreamCheck(timeout, new AnalysisOptions(variants, segments, parallel, interstitials, profile), sample,
-        probe ? ffprobe : null, decoder, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4, ignored, workingDir);
+        probe ? ffprobe : null, decoder, meter, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4, ignored, workingDir);
     if (monitored != null) {
       String option = null;
       try {

@@ -1,0 +1,34 @@
+hls-analyzer 1.3.0  master.m3u8
+Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 15 segment(s) in 25.4s.
+
+Playlists
+  master    master.m3u8
+            v7
+  variant   360p/index.m3u8
+            640x360 0.75 Mbps · v7 · VOD · 3 segments · 18.0s · target 6s · probed: h264 · 454 kbit/s
+  variant   540p/index.m3u8
+            960x540 1.80 Mbps · v7 · VOD · 3 segments · 18.0s · target 6s · probed: h264 · 1048 kbit/s
+  variant   720p/index.m3u8
+            1280x720 3.75 Mbps · v7 · VOD · 3 segments · 18.0s · target 6s · probed: h264 · 2146 kbit/s
+  variant   1080p/index.m3u8
+            1920x1080 6.75 Mbps · v7 · VOD · 3 segments · 18.0s · target 6s · probed: h264 · 3957 kbit/s
+  variant   1080p-high/index.m3u8
+            1920x1080 13.50 Mbps · v7 · VOD · 3 segments · 18.0s · target 6s · probed: h264 · 8509 kbit/s
+
+No problems found.
+
+Accessibility
+  Closed captions    none
+  SDH subtitles      none
+  Other subtitles    none
+  Audio description  none
+
+Result: OK — 0 error(s), 0 warning(s), 0 info
+
+Picture quality
+  VMAF, compared with the best quality of the same codec. 100 looks the same, and most viewers notice about 6 points. It says what is lost on the way down, not how good the best one is.
+  640x360 0.75 Mbps     h264      430 kbps     63.1  
+  960x540 1.80 Mbps     h264     1023 kbps     82.2  +19.1
+  1280x720 3.75 Mbps    h264     2154 kbps     91.2  +9.0
+  1920x1080 6.75 Mbps   h264     3909 kbps     95.7  +4.5
+  1920x1080 13.50 Mbps  h264     7962 kbps     99.0  +3.3, best

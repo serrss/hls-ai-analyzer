@@ -164,7 +164,7 @@ public final class Ffmpeg {
     return value;
   }
 
-  private static void delete(Path dir) {
+  static void delete(Path dir) {
     if (dir == null) {
       return;
     }

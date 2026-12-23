@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/article.css">
+<title>{{title}} · HLS AI Analyzer</title>
+<meta name="description" content="{{about}}">
+<link rel="canonical" href="https://hls-ai-analyzer.com/articles/{{slug}}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{title}}">
+<meta property="og:description" content="{{about}}">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+<meta property="article:published_time" content="{{date}}">
+</head>
+<body class="page-article">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <article>
+    <header>
+      <p class="a-path"><a href="/articles">Articles</a></p>
+      <h1>{{title}}</h1>
+      <p class="a-when"><time datetime="{{date}}">{{day}}</time>, {{minutes}} min read</p>
+    </header>
+    <div class="a-text">
+{{text}}
+    </div>
+  </article>
+  <nav class="a-next" aria-label="More articles"><a href="/articles/{{nextSlug}}">Read next<b>{{nextTitle}}</b></a></nav>
+</main>
+{{foot}}
+</body>
+</html>

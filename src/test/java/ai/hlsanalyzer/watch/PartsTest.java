@@ -221,7 +221,7 @@ class PartsTest {
     void hintsWithoutAStartOrWithoutAPart() {
       for (int total = 200; total < 212; total++) {
         String p = at(total, KEPT, Style.RANGES);
-        load(total % 2 == 0 ? p.replaceAll(",BYTERANGE-START=\\d+", "")
+        load(total % 2 == 0 ? p.replaceAll(",BYTERANGE-START=0\n", "\n")
             : p.replaceAll("#EXT-X-PRELOAD-HINT.*\n", "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"next.mp4\"\n"));
       }
       nothingFound();
@@ -336,7 +336,7 @@ class PartsTest {
       for (int total = 200; total < 206; total++) {
         load(at(total, KEPT, Style.RANGES).replaceAll("BYTERANGE-START=(\\d+)", "BYTERANGE-START=1$1"));
       }
-      assertEquals(List.of("PRELOAD_HINT_WRONG"), codes(track.findings()));
+      assertEquals(List.of("LL_PRELOAD_HINT_INVALID_BYTERANGE", "PRELOAD_HINT_WRONG"), codes(track.findings()).stream().sorted().toList());
     }
   }
 
