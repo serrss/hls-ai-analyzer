@@ -165,6 +165,38 @@
         }
       }
     },
+    "AnalysisReportWatchEvent" : {
+      "type" : "object",
+      "required" : [ "over" ],
+      "properties" : {
+        "time" : {
+          "type" : "string",
+          "format" : "date-time"
+        },
+        "severity" : {
+          "type" : "string",
+          "enum" : [ "ERROR", "WARNING", "INFO" ]
+        },
+        "code" : {
+          "type" : "string"
+        },
+        "playlist" : {
+          "type" : "string"
+        },
+        "uri" : {
+          "type" : "string"
+        },
+        "message" : {
+          "type" : "string"
+        },
+        "over" : {
+          "type" : "boolean"
+        },
+        "seconds" : {
+          "type" : "number"
+        }
+      }
+    },
     "AnalysisReportWatchSummary" : {
       "type" : "object",
       "required" : [ "seconds", "reloads", "failedReloads", "newSegments", "ended" ],
@@ -203,6 +235,12 @@
           "type" : "array",
           "items" : {
             "$ref" : "#/$defs/AnalysisReportWatchSummary"
+          }
+        },
+        "events" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/AnalysisReportWatchEvent"
           }
         }
       }

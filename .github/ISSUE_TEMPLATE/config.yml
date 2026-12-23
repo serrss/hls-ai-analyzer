@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem
+    url: https://github.com/serrss/hls-ai-analyzer/blob/main/SECURITY.md
+    about: Please read this first and don't put the details into a public issue.
+  - name: All checks with examples
+    url: https://hls-ai-analyzer.com/checks
+    about: What each code means, with a wrong and a right playlist.

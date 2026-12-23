@@ -1,0 +1,29 @@
+name: Something doesn't work
+description: A crash, a wrong report, or a problem with the action, the Docker image, Homebrew or the website.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command and what it printed. Please remove tokens and private addresses, `--redact` helps. Issues are public.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "`java -jar hls-analyzer.jar --version`, or \"website\"."
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Operating system and Java version, or the browser.

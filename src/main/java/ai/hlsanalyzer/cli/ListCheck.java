@@ -33,6 +33,7 @@ final class ListCheck {
 
   private final StreamCheck check;
   private final List<String> headers;
+  private final EventLog events;
   private final Path fix;
   private final Baseline.Streams known;
   private final Consumer<String> progress;
@@ -41,8 +42,10 @@ final class ListCheck {
    * @param headers lines for the host of each stream
    * @param fix     where each stream gets its own folder for corrected playlists, or null
    * @param known   the findings of an earlier run, or null
+   * @param events  what happens with {@code --watch}, or null
    */
-  ListCheck(StreamCheck check, List<String> headers, Path fix, Baseline.Streams known, Consumer<String> progress) {
+  ListCheck(StreamCheck check, List<String> headers, Path fix, Baseline.Streams known, Consumer<String> progress, EventLog events) {
+    this.events = events;
     this.check = check;
     this.headers = headers;
     this.fix = fix;
@@ -95,7 +98,8 @@ final class ListCheck {
       uri = recorded == null ? uri : recorded.uri();
       RequestHeaders own = recorded == null ? RequestHeaders.parse(headers, uri) : RequestHeaders.none();
       AnalysisReport report = check.run(new StreamCheck.Target(uri, recorded, null, own, folder,
-          known == null ? null : known.of(uri.toString(), e.name())), s -> event(e.name(), s));
+          known == null ? null : known.of(uri.toString(), e.name())), s -> event(e.name(), s),
+          events == null ? null : events.of(e.name()));
       return new Overview.Stream(e.name(), uri.toString(), null, report);
     } catch (FetchException | IOException x) {
       error = String.valueOf(x.getMessage());

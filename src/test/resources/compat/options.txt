@@ -3,6 +3,7 @@
 --compare
 --config
 --content
+--events
 --explain
 --fail-on
 --ffmpeg

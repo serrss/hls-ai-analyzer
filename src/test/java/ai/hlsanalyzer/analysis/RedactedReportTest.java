@@ -36,7 +36,7 @@ class RedactedReportTest {
         List.of(seg), "error " + url, 0.5, List.of("PlayReady"));
     AnalysisReport.WatchSummary watch = new AnalysisReport.WatchSummary(url, 30, 5, 1, 3, 1L, 4L, 6.0, true).with(List.of(
         new AnalysisReport.WatchSummary(url, 30, 6, 0, 4, 2L, 6L, 5.5, false, 24.0, null),
-        new AnalysisReport.WatchSummary(url, 30, 2, 2, 0, null, null, null, false, 0.0, null)));
+        new AnalysisReport.WatchSummary(url, 30, 2, 2, 0, null, null, null, false, 0.0, null)), List.of());
     AiSummary review = new AiSummary("test-model", "WARN", "Summary " + url,
         List.of(new AiSummary.Issue("warning", "T " + url, "E " + url, "R " + url)), 42);
     return new AnalysisReport("hls-analyzer", "test", url, "media", Reports.STARTED, 1500, AnalysisReport.Status.WARN,

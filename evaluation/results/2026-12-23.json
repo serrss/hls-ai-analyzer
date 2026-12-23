@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "arguments": "--no-ai -q --redact --segments 3 --sample spread",
   "streams": 41,
   "analyzed": 36,
@@ -17,7 +17,7 @@
     "WARNING": 78,
     "INFO": 73
   },
-  "medianSeconds": 3.2,
+  "medianSeconds": 3,
   "codes": {
     "DEPRECATED_TAG": {
       "severity": "INFO",

@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 /**
@@ -39,11 +40,14 @@ public final class LiveTrack {
     }
 
     URI addTo(URI uri) {
+      return with(uri, "_HLS_msn=" + sequence + (part == null ? "" : "&_HLS_part=" + part));
+    }
+
+    static URI with(URI uri, String query) {
       String u = uri.toString();
       int fragment = u.indexOf('#');
       u = fragment < 0 ? u : u.substring(0, fragment);
-      return URI.create(u + (u.indexOf('?') < 0 ? "?" : "&") + "_HLS_msn=" + sequence
-          + (part == null ? "" : "&_HLS_part=" + part));
+      return URI.create(u + (u.indexOf('?') < 0 ? "?" : "&") + query);
     }
 
     /** Whether {@code p} has what was asked for, or something later. */
@@ -57,7 +61,7 @@ public final class LiveTrack {
       return "media sequence " + sequence + (part == null ? "" : ", part " + part);
     }
 
-    private static long lastSequence(Playlist p) {
+    static long lastSequence(Playlist p) {
       List<MediaSegment> s = p.segments();
       return s.isEmpty() ? p.mediaSequence() + p.skippedSegments() - 1 : s.get(s.size() - 1).sequence();
     }
@@ -89,6 +93,8 @@ public final class LiveTrack {
   private boolean ended;
   private boolean notLive;
   private boolean stallReported;
+  /** Preload hints in a row that named another part than the one that came. */
+  private int wrongHints;
 
   /** @param start when the first load was asked for, in milliseconds */
   public LiveTrack(String source, long start) {
@@ -132,6 +138,7 @@ public final class LiveTrack {
     appeared(cur);
     if (prev != null) {
       compare(prev, cur, source, findings, reported);
+      hint(cur);
       if (changed) {
         updateGaps.add(now - lastChange);
         lastChange = now;
@@ -227,6 +234,31 @@ public final class LiveTrack {
     if (initialFindingKeys == null) {
       initialFindingKeys = keys;
     }
+  }
+
+  /** A server may drop a part that it announced, for example when an ad ends early, so one wrong hint says nothing. */
+  private static final int WRONG_HINTS = 3;
+
+  private void hint(Playlist cur) {
+    Parts before = new Parts(prev);
+    Parts now = new Parts(cur);
+    Optional<Parts.Outcome> outcome = before.outcome(now);
+    if (outcome.isEmpty() && before.isFollowedBy(now)) {
+      wrongHints = 0; // nobody knows about this one, so it's not in a row anymore
+    }
+    outcome.ifPresent(o -> {
+      wrongHints = o.kept() ? 0 : wrongHints + 1;
+      if (wrongHints == WRONG_HINTS) {
+        once(findings, reported, "PRELOAD_HINT_WRONG", new Finding(Severity.ERROR, "PRELOAD_HINT_WRONG", "EXT-X-PRELOAD-HINT announced "
+            + "another part than the one that came, " + WRONG_HINTS + " times in a row (" + o.hinted() + ", then " + o.published()
+            + "). Players ask for the announced one and wait in vain.", source, o.line(), "RFC 8216bis §4.4.5.3"));
+      }
+    });
+  }
+
+  /** For how long there has been no new segment, in milliseconds, or null when that is not long enough for a stall. */
+  Long stalledFor(long now) {
+    return prev != null && !ended && !notLive && stalled(prev, now - lastNewSegment) ? (Long) (now - lastNewSegment) : null;
   }
 
   private void stall(Playlist cur, long now) {
@@ -334,7 +366,7 @@ public final class LiveTrack {
       if (old == null) {
         continue;
       }
-      boolean uriChanged = !old.uri().equals(s.uri());
+      boolean uriChanged = !Addresses.same(old.uri(), s.uri());
       boolean durationChanged = old.duration() != null && s.duration() != null
           && Math.abs(old.duration() - s.duration()) > 0.0005;
       boolean rangeChanged = !uriChanged && otherRange(old.byteRange(), s.byteRange());
@@ -348,10 +380,13 @@ public final class LiveTrack {
     }
     dates(prev, cur, source, findings, reported);
     dateRanges(prev, cur, source, findings, reported);
+    if (findings.stream().noneMatch(f -> f.code().equals("SEGMENT_CHANGED"))) { // it would be the same mistake
+      new Parts(prev).changed(new Parts(cur), source).ifPresent(f -> once(findings, reported, f.code(), f));
+    }
     // Segments may only disappear from the start. Sequence numbers are positional, so when one is gone from the middle,
     // all later ones have moved forward.
-    MediaSegment gone = removed(prev.segments().stream().filter(s -> s.sequence() >= curFirst).map(LiveTrack::identity).toList(),
-        cur.segments().stream().map(LiveTrack::identity).toList()).map(i -> before.get(curFirst + i)).orElse(null);
+    MediaSegment gone = startsAsBefore(cur, before) && gone(prev, cur, uri -> uri) == null ? null
+        : gone(prev, cur, Addresses::unsigned); // slower, and rarely needed
     if (gone != null) {
       once(findings, reported, "SEGMENT_REMOVED_OUT_OF_ORDER", new Finding(Severity.ERROR, "SEGMENT_REMOVED_OUT_OF_ORDER",
           "Segment " + gone.uri() + " (media sequence " + gone.sequence() + ") disappeared from the middle of the playlist; "
@@ -507,7 +542,7 @@ public final class LiveTrack {
   }
 
   /** An offset that isn't known says nothing. */
-  private static boolean otherRange(ByteRange a, ByteRange b) {
+  static boolean otherRange(ByteRange a, ByteRange b) {
     if (a == null || b == null) {
       return a != b;
     }
@@ -515,9 +550,21 @@ public final class LiveTrack {
         && !a.resolvedOffset().equals(b.resolvedOffset());
   }
 
-  private static String identity(MediaSegment s) {
+  private static boolean startsAsBefore(Playlist cur, Map<Long, MediaSegment> before) {
+    MediaSegment first = cur.segments().isEmpty() ? null : cur.segments().get(0);
+    return first == null || !before.containsKey(first.sequence()) || before.get(first.sequence()).uri().equals(first.uri());
+  }
+
+  /** The first segment that was removed although others before it are still there, or null. */
+  private static MediaSegment gone(Playlist prev, Playlist cur, UnaryOperator<String> address) {
+    List<MediaSegment> left = prev.segments().stream().filter(s -> s.sequence() >= cur.mediaSequence()).toList();
+    return removed(left.stream().map(s -> identity(s, address)).toList(),
+        cur.segments().stream().map(s -> identity(s, address)).toList()).map(left::get).orElse(null);
+  }
+
+  private static String identity(MediaSegment s, UnaryOperator<String> address) {
     ByteRange r = s.byteRange();
-    return s.uri() + "|" + (r == null ? "" : r.length() + "@" + (r.resolvedOffset() == null ? "?" : r.resolvedOffset()));
+    return address.apply(s.uri()) + "|" + (r == null ? "" : r.length() + "@" + (r.resolvedOffset() == null ? "?" : r.resolvedOffset()));
   }
 
   /** The index of the first segment that was removed although others before it are still there, if there is one. */

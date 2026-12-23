@@ -1,6 +1,7 @@
 package ai.hlsanalyzer.watch;
 
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.AnalysisReport.WatchEvent;
 import ai.hlsanalyzer.analysis.Analyzer;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.fetch.FetchException;
@@ -18,9 +19,11 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -56,17 +59,24 @@ public final class LiveWatcher {
   private final LongSupplier clockMillis;
   /** For a recording: whether it has more reloads. Null when the stream is watched now. */
   private final BooleanSupplier more;
+  private final Consumer<WatchEvent> events;
 
   public LiveWatcher(Fetcher fetcher, Consumer<String> progress) {
     this(fetcher, progress, Thread::sleep, System::currentTimeMillis);
   }
 
+  /** @param events gets what happens, the moment it does, from several threads */
+  public LiveWatcher(Fetcher fetcher, Consumer<String> progress, Consumer<WatchEvent> events) {
+    this(fetcher, progress, Thread::sleep, System::currentTimeMillis, null, events);
+  }
+
   public LiveWatcher(Fetcher fetcher, Consumer<String> progress, Sleeper sleeper, LongSupplier clockMillis) {
-    this(fetcher, progress, sleeper, clockMillis, null);
+    this(fetcher, progress, sleeper, clockMillis, null, null);
   }
 
   private LiveWatcher(Fetcher fetcher, Consumer<String> progress, Sleeper sleeper, LongSupplier clockMillis,
-                      BooleanSupplier more) {
+                      BooleanSupplier more, Consumer<WatchEvent> events) {
+    this.events = events == null ? e -> { } : events;
     this.more = more;
     this.fetcher = fetcher;
     this.progress = progress == null ? s -> { } : progress;
@@ -76,6 +86,10 @@ public final class LiveWatcher {
 
   /** More would keep more connections open than a server may like. Streams rarely have as many. */
   static final int MAX_PLAYLISTS = 16;
+  /** Of one playlist, in the report. A stream that flaps for days must not fill the memory; {@code --events} has them all. */
+  static final int MAX_EVENTS = 200;
+  /** For a delta update, when the server doesn't answer. Each one can take as long as the timeout. */
+  private static final int MAX_DELTA_REQUESTS = 3;
 
   /** Watches the live playlists behind {@code report}, all at the same time, and returns the report with what was found. */
   public AnalysisReport watch(AnalysisReport report, Duration duration) {
@@ -104,6 +118,8 @@ public final class LiveWatcher {
       Result main = watch(URI.create(target), duration, pace, name(of(report, target)));
       List<Finding> findings = new ArrayList<>(main.findings());
       List<AnalysisReport.WatchSummary> summaries = new ArrayList<>();
+      List<WatchEvent> happened = new ArrayList<>(main.events());
+      long unlisted = main.unlisted();
       for (int i = 0; i < all.size(); i++) {
         Result r = null;
         while (r == null) {
@@ -117,6 +133,8 @@ public final class LiveWatcher {
         // One ENDLIST is news. The same in each of the others is not.
         findings.addAll(r.findings().stream().filter(f -> !f.code().equals("STREAM_ENDED") || !main.summary().ended()).toList());
         summaries.add(r.summary());
+        happened.addAll(r.events().stream().filter(e -> !e.code().equals("STREAM_ENDED") || !main.summary().ended()).toList());
+        unlisted += r.unlisted();
       }
       List<String> notes = new ArrayList<>(List.of(main.note()));
       if (!all.isEmpty()) {
@@ -126,7 +144,11 @@ public final class LiveWatcher {
       if (live.size() > all.size()) {
         notes.add((live.size() - all.size()) + " more live playlists were not watched, because " + MAX_PLAYLISTS + " at a time are the limit.");
       }
-      return report.withExtra(Analyzer.mergeRepeats(findings), notes, main.summary().with(summaries));
+      if (unlisted > 0) {
+        notes.add("The history has the first " + MAX_EVENTS + " events of each playlist, and " + unlisted + " more happened. --events FILE has all.");
+      }
+      happened.sort(Comparator.comparing(WatchEvent::time));
+      return report.withExtra(Analyzer.mergeRepeats(findings), notes, main.summary().with(summaries, happened));
     } catch (ExecutionException e) {
       throw new IllegalStateException(e.getCause());
     } finally {
@@ -172,11 +194,76 @@ public final class LiveWatcher {
       }
       return e.response();
     };
-    return new LiveWatcher(player, null, ms -> { }, () -> clock[0], next::hasNext).watch(uri, Duration.ZERO);
+    return new LiveWatcher(player, null, ms -> { }, () -> clock[0], next::hasNext, null).watch(uri, Duration.ZERO);
   }
 
-  /** Outcome of watching one playlist. */
-  public record Result(List<Finding> findings, AnalysisReport.WatchSummary summary, String note) {}
+  /**
+   * Outcome of watching one playlist.
+   *
+   * @param unlisted how many events there were after the {@link #MAX_EVENTS} first ones
+   */
+  public record Result(List<Finding> findings, AnalysisReport.WatchSummary summary, String note, List<WatchEvent> events,
+                       long unlisted) {}
+
+  /** What happens to one playlist, and which problems it has right now. */
+  private final class History {
+    final String source;
+    final String name;
+    final List<WatchEvent> first = new ArrayList<>();
+    long unlisted;
+    Long stalledSince;
+    Long failingSince;
+
+    History(String source, String name) {
+      this.source = source;
+      this.name = name;
+    }
+
+    void add(long now, Severity severity, String code, String message, boolean over, Long since) {
+      WatchEvent e = new WatchEvent(Instant.ofEpochMilli(now), severity, code, name, source, message, over,
+          since == null ? null : (now - since) / 1000.0);
+      if (first.size() < MAX_EVENTS) {
+        first.add(e);
+      } else {
+        unlisted++;
+      }
+      events.accept(e);
+      progress.accept(TIME.format(e.time()) + " " + (over ? "OVER" : severity) + " " + code + ", " + name + ": " + message);
+    }
+
+    void failing(long now, long requested, String why) {
+      if (failingSince == null) {
+        failingSince = requested;
+        add(now, Severity.WARNING, "PLAYLIST_RELOAD_FAILED", "The playlist couldn't be loaded: " + why + ".", false, null);
+      }
+    }
+
+    void loaded(long now) {
+      if (failingSince != null) {
+        add(now, Severity.WARNING, "PLAYLIST_RELOAD_FAILED", "The playlist loads again after " + seconds(now - failingSince) + ".", true,
+            failingSince);
+        failingSince = null;
+      }
+    }
+
+    /** @param told whether the start of this stall is among the findings, which are told anyway */
+    void stall(long now, Long ms, boolean told, Playlist p) {
+      if (ms != null && stalledSince == null) {
+        stalledSince = now - ms;
+        if (!told) {
+          add(now, Severity.WARNING, "STREAM_STALLED", "No new segment for " + seconds(ms) + ", again.", false, stalledSince);
+        }
+      } else if (ms == null && stalledSince != null) {
+        add(now, Severity.WARNING, "STREAM_STALLED", p.hasEndList() ? "The stream ended after " + seconds(now - stalledSince)
+            + " without a new segment." : "New segments again after " + seconds(now - stalledSince) + ".", true, stalledSince);
+        stalledSince = null;
+      }
+    }
+
+    private String seconds(long ms) {
+      return String.format(Locale.ROOT, "%.0fs", ms / 1000.0);
+    }
+  }
 
   public Result watch(URI uri, Duration duration) {
     progress.accept("Watching " + uri + " for " + duration.toSeconds() + "s");
@@ -193,6 +280,8 @@ public final class LiveWatcher {
     LiveTrack.Next next = null; // what to wait for in the next reload, or null to reload at intervals
     boolean blockingWorks = true;
     int blocking = 0;
+    History history = new History(source, name);
+    int deltaRequests = more == null ? MAX_DELTA_REQUESTS : 0; // a recording has only what the player asked for
 
     int told = 0;
     while (true) {
@@ -208,6 +297,7 @@ public final class LiveWatcher {
           cur = PlaylistParser.parse(resp.text(), resp.finalUri());
         } else {
           failed++;
+          history.failing(clockMillis.getAsLong(), requested, "HTTP " + resp.status());
           // After three target durations without news, 503 is the right answer.
           boolean stalled = resp.status() == 503 && track.last() != null
               && LiveTrack.stalled(track.last(), clockMillis.getAsLong() - requested + 1);
@@ -221,11 +311,15 @@ public final class LiveWatcher {
       } catch (FetchException e) {
         reloads++;
         failed++;
+        if (!Thread.currentThread().isInterrupted()) {
+          history.failing(clockMillis.getAsLong(), requested, e.getMessage());
+        }
       }
       long now = clockMillis.getAsLong();
 
       boolean over = false;
       if (cur != null) {
+        history.loaded(now);
         over = !track.load(cur, now);
         if (!over && cur.isMedia() && cur.skippedSegments() == 0) {
           if (asked != null && cur.startsWithExtM3u() && !asked.isIn(cur)) {
@@ -238,6 +332,9 @@ public final class LiveWatcher {
           if (more == null && blockingWorks && cur.first("EXT-X-SERVER-CONTROL").filter(t ->
               "YES".equals(t.attributes().getOrNull("CAN-BLOCK-RELOAD"))).isPresent()) {
             next = LiveTrack.Next.after(cur);
+          }
+          if (deltaRequests > 0 && DeltaUpdate.expected(cur)) {
+            deltaRequests = delta(uri, cur, track) ? 0 : deltaRequests - 1;
           }
         }
       }
@@ -252,10 +349,16 @@ public final class LiveWatcher {
       if (behind != null) {
         track.findings().add(behind);
       }
+      boolean stallTold = false;
       // Watching can take hours, and nobody wants to wait for the report to hear about it.
       for (; told < track.findings().size(); told++) {
         Finding f = track.findings().get(told);
-        progress.accept(TIME.format(Instant.ofEpochMilli(now)) + " " + f.severity() + " " + f.code() + ", " + name + ": " + f.message());
+        Long stalled = f.code().equals("STREAM_STALLED") ? track.stalledFor(now) : null;
+        stallTold |= stalled != null;
+        history.add(now, f.severity(), f.code(), f.message(), false, stalled == null ? null : now - stalled);
+      }
+      if (cur != null && cur.isMedia()) {
+        history.stall(now, track.stalledFor(now), stallTold, cur);
       }
       long remaining = deadline - clockMillis.getAsLong();
       if (over || remaining <= 0) {
@@ -289,7 +392,24 @@ public final class LiveWatcher {
         blocking > 0 ? " (" + blocking + " blocking)" : "", track.newSegments(),
         firstSeq != null && lastSeq != null ? ", media sequence " + firstSeq + " -> " + lastSeq : "",
         avg != null ? String.format(", updated every %.1fs on average", avg) : "");
-    return new Result(findings, summary, note);
+    return new Result(findings, summary, note, history.first, history.unlisted);
+  }
+
+  /** Asks for a delta update once. Returns false when there was no answer, to try it again later. */
+  private boolean delta(URI uri, Playlist full, LiveTrack track) {
+    String source = uri.toString();
+    try {
+      Response r = fetcher.get(DeltaUpdate.request(uri));
+      boolean busy = r.status() >= 500 || r.status() == 429;
+      Finding f = r.ok() ? DeltaUpdate.check(full, PlaylistParser.parse(r.text(), r.finalUri()), source)
+          : busy ? null : DeltaUpdate.failed(r.status(), source);
+      if (f != null) {
+        track.findings().add(f);
+      }
+      return !busy;
+    } catch (FetchException e) {
+      return false;
+    }
   }
 
   /** The media playlist to watch: the input itself, or the first live variant of a master playlist. */

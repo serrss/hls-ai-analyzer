@@ -80,7 +80,7 @@ async function watch(value, focus = true) {
   ].filter(Boolean).map((x) => el("li", x)));
   const open = url !== EXAMPLE;
   history.replaceState(null, "", `${location.pathname}#url=${encodeURIComponent(open ? url : "/example/live/master.m3u8")}`);
-  if (open) $("command").textContent = `java -jar hls-analyzer.jar --no-ai --watch 30m ${/^[\w./:%~+,@-]+$/.test(url) ? url : `'${url.replaceAll("'", "%27")}'`}`;
+  if (open) $("command").textContent = `java -jar hls-analyzer.jar --no-ai --watch 8h --events live.jsonl ${/^[\w./:%~+,@-]+$/.test(url) ? url : `'${url.replaceAll("'", "%27")}'`}`;
   $("stop").textContent = "Stop";
   $("result").hidden = false;
   move(mine); tick(mine);

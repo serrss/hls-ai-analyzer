@@ -71,27 +71,64 @@ public record AnalysisReport(
    *
    * @param newSeconds how much media was published in that time
    * @param others     the other playlists of the stream, followed at the same time, or null
+   * @param events     what happened, in all playlists, in that order, or null when nothing did
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record WatchSummary(String uri, double seconds, int reloads, int failedReloads, int newSegments,
                              Long firstMediaSequence, Long lastMediaSequence, Double averageUpdateSeconds,
-                             boolean ended, Double newSeconds, List<WatchSummary> others) {
+                             boolean ended, Double newSeconds, List<WatchSummary> others, List<WatchEvent> events) {
+
+    public WatchSummary(String uri, double seconds, int reloads, int failedReloads, int newSegments, Long firstMediaSequence,
+                        Long lastMediaSequence, Double averageUpdateSeconds, boolean ended, Double newSeconds,
+                        List<WatchSummary> others) {
+      this(uri, seconds, reloads, failedReloads, newSegments, firstMediaSequence, lastMediaSequence, averageUpdateSeconds, ended,
+          newSeconds, others, null);
+    }
 
     public WatchSummary(String uri, double seconds, int reloads, int failedReloads, int newSegments, Long firstMediaSequence,
                         Long lastMediaSequence, Double averageUpdateSeconds, boolean ended) {
       this(uri, seconds, reloads, failedReloads, newSegments, firstMediaSequence, lastMediaSequence, averageUpdateSeconds, ended,
-          null, null);
+          null, null, null);
     }
 
-    public WatchSummary with(List<WatchSummary> all) {
+    public WatchSummary with(List<WatchSummary> all, List<WatchEvent> happened) {
       return new WatchSummary(uri, seconds, reloads, failedReloads, newSegments, firstMediaSequence, lastMediaSequence,
-          averageUpdateSeconds, ended, newSeconds, all.isEmpty() ? null : List.copyOf(all));
+          averageUpdateSeconds, ended, newSeconds, all.isEmpty() ? null : List.copyOf(all),
+          happened.isEmpty() ? null : List.copyOf(happened));
     }
 
     WatchSummary redacted() {
       return new WatchSummary(Secrets.redact(uri), seconds, reloads, failedReloads, newSegments, firstMediaSequence,
           lastMediaSequence, averageUpdateSeconds, ended, newSeconds,
-          others == null ? null : others.stream().map(WatchSummary::redacted).toList());
+          others == null ? null : others.stream().map(WatchSummary::redacted).toList(),
+          events == null ? null : events.stream().map(WatchEvent::redacted).toList());
+    }
+
+    WatchSummary without(IgnoreRules rules) {
+      return events == null ? this : new WatchSummary(uri, seconds, reloads, failedReloads, newSegments, firstMediaSequence,
+          lastMediaSequence, averageUpdateSeconds, ended, newSeconds, others, null).with(others == null ? List.of() : others,
+          events.stream().filter(e -> !rules.ignores(e.finding())).toList());
+    }
+  }
+
+  /**
+   * Something that happened to a live playlist while it was watched.
+   *
+   * @param playlist its name, such as the resolution
+   * @param over     whether this is the end of a problem that began before
+   * @param seconds  how long the problem has lasted, or null when it is about one moment
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record WatchEvent(Instant time, Severity severity, String code, String playlist, String uri, String message, boolean over,
+                           Double seconds) {
+
+    public WatchEvent redacted() {
+      return new WatchEvent(time, severity, code, Secrets.redact(playlist), Secrets.redact(uri), Secrets.redact(message), over, seconds);
+    }
+
+    /** What {@code --ignore} looks at. */
+    public Finding finding() {
+      return new Finding(severity, code, message, uri, null, null);
     }
   }
 
@@ -129,7 +166,7 @@ public record AnalysisReport(
         kept.add(f);
       }
     }
-    return dropped.isEmpty() ? this : keeping(kept, "Ignored by --ignore: " + dropped.entrySet().stream()
+    return dropped.isEmpty() ? this : keeping(kept, watch == null ? null : watch.without(rules), "Ignored by --ignore: " + dropped.entrySet().stream()
         .map(e -> e.getKey() + " (" + e.getValue() + ")").collect(java.util.stream.Collectors.joining(", ")) + ".");
   }
 
@@ -138,15 +175,15 @@ public record AnalysisReport(
     List<Finding> kept = baseline.newOnes(findings, url);
     java.util.Set<Finding> unchanged = new java.util.HashSet<>(kept);
     long known = findings.stream().filter(f -> !unchanged.contains(f)).count();
-    return known == 0 ? this : keeping(kept, "Left out by --baseline: " + known + " known finding(s).");
+    return known == 0 ? this : keeping(kept, watch, "Left out by --baseline: " + known + " known finding(s).");
   }
 
-  private AnalysisReport keeping(List<Finding> kept, String note) {
+  private AnalysisReport keeping(List<Finding> kept, WatchSummary watched, String note) {
     List<String> n = new java.util.ArrayList<>(notes);
     n.add(note);
     Counts c = Counts.of(kept);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
-        List.copyOf(kept), watch, ai, fixes, comparison, simulation, List.copyOf(n), excerpts);
+        List.copyOf(kept), watched, ai, fixes, comparison, simulation, List.copyOf(n), excerpts);
   }
 
   /**
