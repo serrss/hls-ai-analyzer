@@ -8,7 +8,6 @@ import ai.hlsanalyzer.validate.Finding;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -16,7 +15,7 @@ import java.util.Locale;
 
 /**
  * Segments with any timestamps, without real media: each one contains what ffprobe says about it, and the ffprobe used
- * here only repeats that. Needs a POSIX shell.
+ * here only repeats that.
  */
 public final class ProbedMedia {
 
@@ -28,10 +27,7 @@ public final class ProbedMedia {
   private final Ffprobe ffprobe;
 
   public ProbedMedia(Path dir) throws IOException {
-    Path script = Files.writeString(dir.resolve("ffprobe"), "#!/bin/sh\nfor last; do :; done\ncat \"$last\"\n");
-    if (!script.toFile().setExecutable(true)) {
-      throw new IOException("can't make the script executable");
-    }
+    Path script = FakeProgram.write(dir, "ffprobe", "for last; do :; done", "cat \"$last\"");
     ffprobe = new Ffprobe(script.toString(), Duration.ofSeconds(20));
   }
 

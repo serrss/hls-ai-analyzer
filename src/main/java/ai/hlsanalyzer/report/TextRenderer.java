@@ -7,6 +7,7 @@ import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.play.Playback;
+import ai.hlsanalyzer.analysis.PictureQuality;
 import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Fixer;
@@ -84,6 +85,9 @@ public final class TextRenderer implements ReportRenderer {
     }
     if (r.comparison() != null) {
       compared(r.comparison(), out);
+    }
+    if (r.quality() != null) {
+      qualities(r.quality(), out);
     }
     if (r.simulation() != null) {
       simulated(r.simulation(), out);
@@ -204,6 +208,17 @@ public final class TextRenderer implements ReportRenderer {
     }
     if (f.changes().size() > MAX_CHANGES) {
       out.append("  and ").append(f.changes().size() - MAX_CHANGES).append(" more lines").append(nl);
+    }
+  }
+
+  private void qualities(PictureQuality q, StringBuilder out) {
+    String nl = System.lineSeparator();
+    out.append(nl).append(c(BOLD, PictureQuality.TITLE)).append(nl).append(lines(q.explained(), "  ", null)).append(nl);
+    int width = q.variants().stream().mapToInt(s -> Sanitize.text(s.name()).length()).max().orElse(0);
+    for (PictureQuality.Step s : q.variants()) {
+      String name = Sanitize.text(s.name());
+      out.append("  ").append(c(BOLD, name)).append(" ".repeat(width - name.length() + 2)).append(String.format(java.util.Locale.ROOT, "%-5s %7.0f kbps  %7s  %s",
+          Sanitize.text(s.codec()), s.bitrateKbps(), q.score(s), c(DIM, q.gain(s)))).append(nl);
     }
   }
 

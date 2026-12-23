@@ -248,7 +248,7 @@ const checkRows = groups.map((g) => `
 const count = (sev) => checks.filter((c) => c.severity.startsWith(sev)).length;
 
 const version = read(repo, "pom.xml").match(/<artifactId>hls-analyzer<\/artifactId>\s*<version>([^<]+)/)?.[1] ?? fail("no version in pom.xml");
-const versions = new Set([SESSION, SECURITY, stream, ...SINGLE, ...ROUNDS].map((s) => s.version));
+const versions = new Set([SESSION, SECURITY, stream, JSON.parse(read(site, "samples", "quality", "report.json")), ...SINGLE, ...ROUNDS].map((s) => s.version));
 if (versions.size !== 1) fail(`samples come from different versions: ${[...versions]}`);
 
 // ---- the latest evaluation
@@ -356,6 +356,28 @@ const sheet = content.rows.map((r) => {
     ? `<p>${esc(f.message.split(/\. |, although/)[0].replace(/ \d+\.\d+ Mbps/g, "").replace(/\.$/, ""))}.</p><p class="codes"><a data-check="${f.code}" href="/checks/${f.code}">${f.code}</a></p>` : "<p>Nothing wrong here.</p>"}</div>
           <div class="shots">${[1, 2, 3, 4].map((n) => `<img src="/sheet/${r.name}-${n}.jpg" width="240" height="136" loading="lazy" decoding="async" alt="">`).join("")}</div></div>`;
 }).join("");
+// ---- what each quality of a ladder adds, from site/tools/quality.mjs
+const ladder = JSON.parse(read(site, "samples", "quality", "report.json")), rungs = ladder.quality.variants;
+const small = ladder.findings.filter((f) => f.code === "QUALITY_GAIN_SMALL").map((f) => f.source);
+if (ladder.findings.length !== small.length || small.length !== 2 || small[1] !== "720p-high/index.m3u8") fail("samples/quality doesn't show what it should");
+const mbps = (r) => (r.bitrateKbps / 1000).toFixed(1), points = (x) => (Math.round(x * 10) / 10).toFixed(1), shape = (r) => `${r.height}p`;
+const quality = (() => {
+  const W = 720, H = 300, left = 44, right = 22, top = 26, bottom = 44, low = 70, most = 8;
+  const x = (r) => +(left + (r.bitrateKbps / 1000 / most) * (W - left - right)).toFixed(1), y = (v) => +(H - bottom - ((v - low) / (100 - low)) * (H - top - bottom)).toFixed(1);
+  if (rungs.some((r) => r.score < low || r.bitrateKbps > most * 1000)) fail("the chart of samples/quality needs another scale");
+  const lines = [70, 80, 90, 100].map((v) => `<line x1="${left}" x2="${W - right}" y1="${y(v)}" y2="${y(v)}"/><text x="${left - 12}" y="${y(v) + 4.5}" text-anchor="end">${v}</text>`).join("");
+  const marks = [0, 2, 4, 6, 8].map((v) => `<text x="${x({ bitrateKbps: v * 1000 })}" y="${H - 16}" text-anchor="${v === most ? "end" : "middle"}">${v}${v === most ? " Mbps" : ""}</text>`).join("");
+  const dots = rungs.map((r) => `<circle cx="${x(r)}" cy="${y(r.score)}" r="5.5"${small.includes(r.uri) ? ' class="less"' : ""}/><text class="q-name" x="${x(r)}" y="${y(r.score) + 26}" text-anchor="middle">${shape(r)}</text>`).join("");
+  const rows = rungs.map((r, i) => `<tr${small.includes(r.uri) ? ' class="less"' : ""}><th scope="row">${r.width}x${r.height}</th><td>${mbps(r)}</td><td>${i ? `+${Math.round((r.bitrateKbps / rungs[i - 1].bitrateKbps - 1) * 100)}%` : ""}</td><td>${points(r.score)}</td><td>${i ? `+${points(r.score - rungs[i - 1].score)}` : ""}</td></tr>`).join("");
+  return `<figure class="window q-fig">
+  <p class="bar"><span>Picture quality (VMAF)</span><span>by bandwidth</span></p>
+  <svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><g class="q-grid">${lines}${marks}</g><polyline points="${rungs.map((r) => `${x(r)},${y(r.score)}`).join(" ")}"/>${dots}</svg>
+  <table><thead><tr><th scope="col">Quality</th><th scope="col">Mbps</th><th scope="col">Extra</th><th scope="col">VMAF</th><th scope="col">Gain</th></tr></thead><tbody>${rows}</tbody></table>
+  <figcaption>The two marked steps gain less than three points.</figcaption>
+</figure>`;
+})();
+const spare = rungs.findIndex((r) => r.uri === small[1]), under = rungs[spare - 1];
+
 // ---- one stream on three connections, played by the module like on /simulate
 const { example: playExample } = await import(pathToFileURL(join(site, "src", "play-example.js")));
 const playUrl = "https://example.com/master.m3u8", playTop = { url: playUrl, text: await (await playExample(playUrl)).text() };
@@ -400,6 +422,7 @@ const specLink = (ref) => {
 const NEEDS = {
   "Across playlists": ["", "The analyzer compares the playlists of a stream, or how the server sends them."], Segments: ["", "The analyzer downloads segments and looks into them."],
   "Picture and sound": ["--content", "Decodes segments with ffmpeg, to look at the picture and listen to the sound."],
+  "Quality ladder": ["--quality", "Compares the picture of each quality with the best one, with ffmpeg."],
   Playback: ["--simulate 3g,4g,train", "Plays the stream on these connections, without downloading it."], "Live streams": ["--watch 5m", "Follows the live stream for five minutes."],
   Recordings: ["session.har", "Reads a recording of the browser's network tab instead of an address."], "Apple devices": ["--profile apple", "Adds Apple's rules to those of the RFC."],
 };
@@ -448,7 +471,19 @@ const rulePage = (c, group) => {
   };
 };
 
+// ---- articles: a comment with the title, the date and what it is about, then the text
+const articleFiles = readdirSync(join(site, "src", "articles")).filter((f) => f.endsWith(".html"));
+const articles = articleFiles.map((f) => {
+  const [, meta, text] = read(site, "src", "articles", f).match(/^<!-- ({.*}) -->\n([^]*)$/) ?? fail(`articles/${f} has no title`);
+  const words = text.replace(/<pre>[^]*?<\/pre>/g, " ").replace(/<[^>]+>/g, " ").split(/\s+/).length;
+  const { title, date, about } = JSON.parse(meta);
+  return { slug: f.replace(".html", ""), title: esc(title), about: esc(about), date, day: new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" }), minutes: Math.max(1, Math.round(words / 220)), text: text.trim() };
+}).sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+const articleList = articles.map((a) => `
+    <li><a href="/articles/${a.slug}"><h2>${a.title}</h2><p>${a.about}</p><span><time datetime="${a.date}">${a.day}</time>, ${a.minutes} min read</span></a></li>`).join("");
+
 const values = {
+  quality, qualityA: mbps(rungs[spare]), qualityAMore: Math.round((rungs[spare].bitrateKbps / under.bitrateKbps - 1) * 100), qualityAGain: points(rungs[spare].score - under.score), qualityTopMore: Math.round((rungs.at(-1).bitrateKbps / rungs.at(-2).bitrateKbps - 1) * 100), qualityTopGain: points(rungs.at(-1).score - rungs.at(-2).score), articleList,
   aiPlaylists: ai.answered, aiStatus: alone.statusRight, aiSeverity: alone.severitiesRight, aiIssues: alone.issues, aiInvented: alone.codesInvented, aiNamed: held.errorsNamed, aiErrors: held.errors,
   examples: examples.size, evalTop, brokenRows, brokenBar: bar(brokenSum), brokenWays: Object.keys(WAYS).length,
   ...Object.fromEntries(Object.entries(brokenSum).map(([k, n]) => [`broken${k[0].toUpperCase()}${k.slice(1)}`, num(n)])),
@@ -482,7 +517,7 @@ const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
   if (f === "player.js") writeFileSync(join(dist, f), read(dist, f).replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`)));
-  if (f === "sitemap.xml") writeFileSync(join(dist, f), read(dist, f).replace("</urlset>", `${checks.filter((c) => examples.has(c.code)).map((c) => `  <url><loc>https://hls-ai-analyzer.com/checks/${c.code}</loc></url>\n`).join("")}</urlset>`));
+  if (f === "sitemap.xml") writeFileSync(join(dist, f), read(dist, f).replace("</urlset>", `${checks.filter((c) => examples.has(c.code)).map((c) => `  <url><loc>https://hls-ai-analyzer.com/checks/${c.code}</loc></url>\n`).concat(articles.map((a) => `  <url><loc>https://hls-ai-analyzer.com/articles/${a.slug}</loc><lastmod>${a.date}</lastmod></url>\n`)).join("")}</urlset>`));
   if (f === "tested.css") writeFileSync(join(dist, f), `${read(dist, f)}${[...new Set(brokenRows.concat(values.brokenBar).match(/(?<= g)\d+(?=")/g))].map((n) => `i.g${n}{flex-grow:${n}}`).join("")}\n`);
   if (f === "style.css") writeFileSync(join(dist, f), `${read(dist, f)}${drawn}\n`);
   if (!f.endsWith(".html")) continue;
@@ -494,6 +529,14 @@ for (const f of readdirSync(dist)) {
   if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`${f} has inline script or style, which the CSP blocks`);
   writeFileSync(join(dist, f), html);
 }
+const articlePage = read(site, "src", "_article.html").replace(/{{(head|top|foot)}}/g, (_, k) => parts[k]);
+articles.forEach((a, i) => {
+  const next = articles[(i + 1) % articles.length], all = { ...values, ...a, nextSlug: next.slug, nextTitle: next.title };
+  const html = articlePage.replace("{{text}}", () => a.text).replace(/{{(\w+)}}/g, (_, k) => all[k] ?? fail(`articles/${a.slug} uses unknown value ${k}`));
+  for (const [, code] of html.matchAll(/data-check="([^"]+)"/g)) if (!known.has(code)) fail(`articles/${a.slug} names unknown check ${code}`);
+  if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`articles/${a.slug} has inline script or style, which the CSP blocks`);
+  writeFileSync(join(dist, "articles", `${a.slug}.html`), html);
+});
 mkdirSync(join(dist, "checks"));
 const template = read(site, "src", "_rule.html").replace(/{{(head|top|foot)}}/g, (_, k) => parts[k]);
 for (const g of groups) for (const c of g.checks) {

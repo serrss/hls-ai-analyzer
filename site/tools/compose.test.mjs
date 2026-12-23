@@ -14,7 +14,7 @@ const { DEFAULTS, TARGETS, compose, obstacle, settle } = await import(`data:text
 
 const WHERE = ["terminal", "github", "gitlab", "assistant"], WHAT = ["one", "list", "files", "har"];
 const AI = ["", "anthropic", "openai", "gemini", "ollama"], FAIL = ["error", "warning", "new"], LIVE = ["", "1m", "5m"];
-const CHECKS = ["apple", "content", "slow", "compare", "fix", "login"];
+const CHECKS = ["apple", "content", "quality", "slow", "compare", "fix", "login"];
 
 /** Every choice somebody can make, also those that don't go together. */
 const ALL = [];
@@ -75,14 +75,14 @@ test("settle changes nothing the second time and leaves nothing that doesn't go 
     const s = settle(c);
     assert.deepEqual(settle(s), s);
     assert.equal(obstacle(s.what, s), "", JSON.stringify(s));
-    for (const o of ["content", "live", "compare", "fix", "login", "ai", "fail"]) assert.ok(s[o] === DEFAULTS[o] || !obstacle(o, s), `${o}: ${JSON.stringify(s)}`);
+    for (const o of ["content", "quality", "live", "compare", "fix", "login", "ai", "fail"]) assert.ok(s[o] === DEFAULTS[o] || !obstacle(o, s), `${o}: ${JSON.stringify(s)}`);
     if (s.ai) assert.equal(obstacle(s.ai, s), "");
   }
 });
 
 test("settle keeps what goes together, and what somebody typed", () => {
   assert.deepEqual(settle({}), DEFAULTS);
-  const c = { ...DEFAULTS, where: "terminal", what: "one", target: "a", other: "b", apple: true, content: true, slow: true, live: "5m", compare: true, fix: true, login: true, ai: "ollama", fail: "new" };
+  const c = { ...DEFAULTS, where: "terminal", what: "one", target: "a", other: "b", apple: true, content: true, quality: true, slow: true, live: "5m", compare: true, fix: true, login: true, ai: "ollama", fail: "new" };
   assert.deepEqual(settle(c), c);
   assert.equal(settle({ what: "list", where: "assistant" }).what, "one");
   for (const s of SETTLED) assert.ok(s.where && TARGETS[s.what]);
@@ -259,7 +259,7 @@ test("the program refuses no combination", { skip: !existsSync(join(root, "targe
     const left = [...commands];
     await Promise.all(Array.from({ length: 4 }, async () => {
       for (let it; (it = left.pop());) {
-        const words = ffmpeg ? it.words : it.words.filter((w) => w !== "--content");
+        const words = ffmpeg ? it.words : it.words.filter((w) => w !== "--content" && w !== "--quality");
         const { code, err } = await new Promise((done) => execFile("java", ["-jar", join(root, "target/hls-analyzer.jar"), ...words],
           { cwd: dir, timeout: 60_000, env: { PATH: process.env.PATH, ...(it.c.login && { HLS_HEADERS: "Authorization: Bearer x" }) } }, (e, out, err) => done({ code: e?.code ?? 0, err })));
         assert.equal(code, 3, `${JSON.stringify(it.c)}\n${words.join(" ")}\n${err}`);

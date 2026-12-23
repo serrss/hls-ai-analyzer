@@ -14,6 +14,8 @@ import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.playlist.Rendition;
 import ai.hlsanalyzer.playlist.Variant;
+import ai.hlsanalyzer.probe.MediaFiles;
+import ai.hlsanalyzer.probe.QualityMeter;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.security.Secrets;
@@ -40,6 +42,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -54,12 +57,20 @@ public final class Analyzer {
   private final SegmentChecker segments;
   private final AnalysisOptions options;
   private final Consumer<String> progress;
+  private final QualityMeter meter; // null when the pictures aren't compared
   /** Set once per run before media playlists are processed; read-only while workers run. */
   private final Map<URI, Response> playlists = Collections.synchronizedMap(new LinkedHashMap<>());
   private volatile boolean masterIndependent;
   private volatile Map<String, String> masterVariables = Map.of();
+  private PictureQuality quality;
 
   public Analyzer(Fetcher fetcher, SegmentChecker segments, AnalysisOptions options, Consumer<String> progress) {
+    this(fetcher, segments, options, progress, null);
+  }
+
+  /** @param meter compares the pictures of the variants, whose media {@code segments} must keep, or null */
+  public Analyzer(Fetcher fetcher, SegmentChecker segments, AnalysisOptions options, Consumer<String> progress, QualityMeter meter) {
+    this.meter = meter;
     this.fetcher = fetcher;
     this.segments = segments;
     this.options = options;
@@ -72,6 +83,26 @@ public final class Analyzer {
    * @throws FetchException when the top-level playlist cannot be fetched at all
    */
   public AnalysisReport analyze(URI uri) throws FetchException {
+    try (MediaFiles media = segments.kept()) { // closes it, when there is one
+      return analyzeAll(uri);
+    }
+  }
+
+  /** After a cancel, the last downloads must not keep a file when the others are already deleted. */
+  private static void awaitEnd(ExecutorService pool) {
+    boolean interrupted = Thread.interrupted();
+    try {
+      pool.awaitTermination(5, TimeUnit.SECONDS);
+    } catch (InterruptedException e) {
+      interrupted = true;
+    }
+    if (interrupted) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private AnalysisReport analyzeAll(URI uri) throws FetchException {
+    quality = null;
     Instant started = Instant.now();
     long t0 = System.nanoTime();
     List<Finding> findings = new ArrayList<>();
@@ -106,6 +137,9 @@ public final class Analyzer {
       checkInterstitials(analyzeMaster(root, top, findings, reports, excerpts, notes), findings, reports, notes);
     } else {
       masterIndependent = false;
+      if (meter != null) {
+        notes.add("--quality: this is a playlist of one quality. Its master playlist has the others to compare it with.");
+      }
       SegmentChecker.Result seg = probe(root, null);
       findings.addAll(seg.findings());
       findings.addAll(TimestampRules.continuity(new TimestampRules.Checked(root, seg.segments())));
@@ -140,7 +174,7 @@ public final class Analyzer {
     return new AnalysisReport("hls-analyzer", Version.get(), top.finalUri().toString(),
         root.type().name().toLowerCase(Locale.ROOT), started, durationMs, AnalysisReport.statusOf(counts), counts,
         List.copyOf(reports), sorted, null, null, List.copyOf(notes), Map.copyOf(excerpts))
-        .withAccessibility(root.isMaster() ? Accessibility.of(root) : null);
+        .withAccessibility(root.isMaster() ? Accessibility.of(root) : null).withQuality(quality);
   }
 
   /** The playlists of the last analysis, as they were loaded, each once. The first is the one that a player opens. */
@@ -264,6 +298,9 @@ public final class Analyzer {
         throw new IllegalStateException(e.getCause());
       } finally {
         pool.shutdownNow();
+        if (segments.kept() != null) {
+          awaitEnd(pool);
+        }
       }
     }
 
@@ -301,6 +338,9 @@ public final class Analyzer {
     findings.addAll(CaptionRules.check(master, results.stream().filter(r -> r.loaded() != null && r.loaded().variant() != null && r.loaded().segments() != null)
         .map(r -> new CaptionRules.Quality(r.report().label() == null ? "one variant" : r.report().label(), r.loaded().variant(), r.loaded().segments()))
         .toList(), subtitles));
+    if (meter != null && segments.kept() != null) {
+      compareQualities(results, findings, notes);
+    }
     if (options.profile() == AnalysisOptions.Profile.APPLE) {
       findings.addAll(new AppleChecker(fetcher, master, top, loaded).check());
     }
@@ -312,6 +352,20 @@ public final class Analyzer {
       list.stream().filter(t -> t.role().equals("variant")).forEach(t -> fetchedVariants.addAll(versions(t.uri(), masterVariables)));
     }
     return fetchedVariants;
+  }
+
+  private void compareQualities(List<TargetResult> results, List<Finding> findings, List<String> notes) {
+    List<QualityRules.Quality> all = results.stream().filter(r -> r.loaded() != null && r.loaded().role().equals("variant"))
+        .map(r -> new QualityRules.Quality(r.report().label() == null ? "the other one" : r.report().label(), r.loaded().variant(),
+            new TimestampRules.Checked(r.loaded().playlist(), r.loaded().segments()))).toList();
+    // Each comparison keeps about four processors busy.
+    int jobs = Math.max(1, Math.min(options.jobs(), Runtime.getRuntime().availableProcessors() / 4));
+    quality = QualityRules.measure(all, segments.kept(), meter, jobs, progress, notes);
+    if (quality != null) {
+      Map<String, Double> rates = new HashMap<>();
+      all.stream().filter(q -> QualityRules.video(q) != null).forEach(q -> rates.put(q.checked().playlist().uri().toString(), QualityRules.rate(QualityRules.video(q))));
+      findings.addAll(QualityRules.check(quality, rates, notes));
+    }
   }
 
   private static List<ContentRules.Decoded> decoded(List<TargetResult> results, String role) {

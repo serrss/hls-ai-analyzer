@@ -1,17 +1,17 @@
 {
-  "version": "1.2.0",
+  "version": "1.3.0",
   "sets": {
     "six playlists": {
       "playlists": 6,
       "tried": 1569,
-      "noticed": 1386,
-      "valid": 177,
+      "noticed": 1390,
+      "valid": 173,
       "missed": 6,
       "ways": {
         "a line is missing": {
           "tried": 103,
-          "noticed": 72,
-          "valid": 28,
+          "noticed": 76,
+          "valid": 24,
           "missed": 3
         },
         "a line is there twice": {
@@ -133,14 +133,14 @@
     "the examples": {
       "playlists": 97,
       "tried": 7317,
-      "noticed": 6700,
-      "valid": 585,
-      "missed": 32,
+      "noticed": 6722,
+      "valid": 580,
+      "missed": 15,
       "ways": {
         "a line is missing": {
           "tried": 696,
-          "noticed": 606,
-          "valid": 77,
+          "noticed": 610,
+          "valid": 73,
           "missed": 13
         },
         "a line is there twice": {
@@ -151,9 +151,9 @@
         },
         "two lines are swapped": {
           "tried": 647,
-          "noticed": 339,
+          "noticed": 349,
           "valid": 297,
-          "missed": 11
+          "missed": 1
         },
         "a letter of a tag is wrong": {
           "tried": 589,
@@ -163,14 +163,14 @@
         },
         "the value of a tag is missing": {
           "tried": 408,
-          "noticed": 407,
+          "noticed": 408,
           "valid": 0,
-          "missed": 1
+          "missed": 0
         },
         "an attribute is missing": {
           "tried": 449,
-          "noticed": 344,
-          "valid": 105,
+          "noticed": 345,
+          "valid": 104,
           "missed": 0
         },
         "an attribute is there twice": {
@@ -187,21 +187,21 @@
         },
         "the value of an attribute is missing": {
           "tried": 493,
-          "noticed": 492,
+          "noticed": 493,
           "valid": 0,
-          "missed": 1
+          "missed": 0
         },
         "a text is empty": {
           "tried": 263,
-          "noticed": 259,
+          "noticed": 260,
           "valid": 3,
-          "missed": 1
+          "missed": 0
         },
         "quotes are missing or too many": {
           "tried": 493,
-          "noticed": 491,
+          "noticed": 493,
           "valid": 0,
-          "missed": 2
+          "missed": 0
         },
         "a number is negative": {
           "tried": 108,
@@ -211,15 +211,15 @@
         },
         "a number is zero": {
           "tried": 108,
-          "noticed": 94,
+          "noticed": 95,
           "valid": 13,
-          "missed": 1
+          "missed": 0
         },
         "a number is a thousand times as large": {
           "tried": 108,
-          "noticed": 94,
+          "noticed": 95,
           "valid": 12,
-          "missed": 2
+          "missed": 1
         },
         "a number has a unit": {
           "tried": 113,

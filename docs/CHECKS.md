@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-367 checks in total.
+369 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -84,7 +84,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_PART_TARGET_TOO_LARGE` | WARNING | RFC 8216bis, EXT-X-PART-INF | PART-TARGET is not shorter than EXT-X-TARGETDURATION. |
 | `LL_PART_TOO_SHORT` | WARNING | RFC 8216bis, EXT-X-PART | A partial segment is shorter than 85% of PART-TARGET, or has no duration at all. The last one of its parent may be short, and so may one with INDEPENDENT=YES, a gap and the one before a gap. |
 | `LL_PRELOAD_HINT_DUPLICATE` | WARNING | RFC 8216bis, EXT-X-PRELOAD-HINT | The playlist has more than one EXT-X-PRELOAD-HINT of the same TYPE, or for a key of the same KEYFORMAT. |
-| `LL_PRELOAD_HINT_INVALID_BYTERANGE` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | BYTERANGE-START and BYTERANGE-LENGTH on EXT-X-PRELOAD-HINT must be decimal integers. |
+| `LL_PRELOAD_HINT_INVALID_BYTERANGE` | ERROR / WARNING | RFC 8216bis, EXT-X-PRELOAD-HINT | BYTERANGE-START and BYTERANGE-LENGTH on EXT-X-PRELOAD-HINT must be decimal integers. A warning when the hinted part starts inside the last part of the same file, or far behind it. |
 | `LL_PRELOAD_HINT_INVALID_DATE` | WARNING | RFC 8216bis, June 2026 preview, EXT-X-PRELOAD-HINT | DATE-OF-FIRST-USE on EXT-X-PRELOAD-HINT is not an ISO 8601 date-time with a time zone. |
 | `LL_PRELOAD_HINT_INVALID_KEY` | ERROR | RFC 8216bis, June 2026 preview, EXT-X-PRELOAD-HINT | A hint for a key (TYPE=KEY) has no METHOD or one that needs no key, or another hint has METHOD, KEYFORMAT or KEYFORMATVERSIONS. |
 | `LL_PRELOAD_HINT_INVALID_TYPE` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | TYPE on EXT-X-PRELOAD-HINT must be PART, MAP or KEY. |
@@ -92,7 +92,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_RENDITION_REPORT_INVALID` | ERROR | RFC 8216bis, EXT-X-RENDITION-REPORT | LAST-MSN and LAST-PART on EXT-X-RENDITION-REPORT must be decimal integers. |
 | `LL_RENDITION_REPORT_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-RENDITION-REPORT | EXT-X-RENDITION-REPORT requires URI. |
 | `LL_SERVER_CONTROL_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | EXT-X-SERVER-CONTROL appears more than once. |
-| `LL_SERVER_CONTROL_INVALID` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | An EXT-X-SERVER-CONTROL attribute has an invalid value: CAN-BLOCK-RELOAD and CAN-SKIP-DATERANGES may only be YES, and the others must be non-negative numbers of seconds. |
+| `LL_SERVER_CONTROL_INVALID` | ERROR / WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | An EXT-X-SERVER-CONTROL attribute has an invalid value: CAN-BLOCK-RELOAD and CAN-SKIP-DATERANGES may only be YES, and the others must be non-negative numbers of seconds. A warning when it has no attribute at all. |
 | `LL_SERVER_CONTROL_MISSING` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | A Low-Latency playlist has no EXT-X-SERVER-CONTROL; clients need CAN-BLOCK-RELOAD=YES and PART-HOLD-BACK to play it at low latency. |
 | `LL_SKIP_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP appears more than once. |
 | `LL_SKIP_INVALID` | ERROR | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP requires SKIPPED-SEGMENTS, a decimal integer. |
@@ -254,6 +254,13 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `SOUND_SILENT` | WARNING / INFO |  | The sound is silent from the beginning to the end of a segment. A warning when that is so in all checked segments and there are at least two. |
 | `VARIANT_PICTURE_DIFFERS` | ERROR | RFC 8216 §6.2.4 | A quality shows something else than the others at the same time, or is black while they show a picture. |
 | `VARIANT_PICTURE_SHIFTED` | ERROR | RFC 8216 §6.2.4 | A quality shows the same picture at least half a second earlier or later than the others, although the timestamps are the same. Viewers see a part again, or miss it, when the player changes the quality. |
+
+## Quality ladder (`--quality`, compared with ffmpeg)
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `QUALITY_GAIN_SMALL` | INFO |  | A quality uses at least 25% more bandwidth than the one below it and gains less than 3 points of VMAF, which few viewers will notice. Only with VMAF. |
+| `QUALITY_NOT_BETTER` | WARNING / INFO |  | A quality uses at least 15% more bandwidth than another one with the same codec and doesn't look better. A hint when fewer than three segments were compared. |
 
 ## DRM and sample encryption
 

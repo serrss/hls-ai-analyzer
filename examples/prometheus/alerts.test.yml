@@ -1,0 +1,85 @@
+# promtool test rules alerts.test.yml
+rule_files: [alerts.yml]
+evaluation_interval: 30s
+tests:
+  - name: One quality stops and another goes on
+    interval: 30s
+    input_series:
+      - {series: 'hls_watch_running{job="node",instance="a"}', values: 1x60}
+      - {series: 'hls_playlist_last_load_timestamp_seconds{job="node",instance="a",stream="news",playlist="720p"}', values: 0+30x60}
+      - {series: 'hls_playlist_stalled{job="node",instance="a",stream="news",playlist="720p"}', values: 0x9 1x50}
+      - {series: 'hls_playlist_stalled{job="node",instance="a",stream="news",playlist="360p"}', values: 0x60}
+      - {series: 'hls_playlist_ended{job="node",instance="a",stream="news",playlist="720p"}', values: 0x60}
+      - {series: 'hls_playlist_ended{job="node",instance="a",stream="news",playlist="360p"}', values: 0x60}
+      - {series: 'hls_playlist_media_seconds_total{job="node",instance="a",stream="news",playlist="720p"}', values: 0+30x9 270x50}
+      - {series: 'hls_playlist_media_seconds_total{job="node",instance="a",stream="news",playlist="360p"}', values: 0+30x60}
+      - {series: 'hls_problems_total{job="node",instance="a",stream="news",playlist="720p",code="PLAYLIST_FALLS_BEHIND",severity="error"}', values: _x10 1x50}
+    alert_rule_test:
+      - {eval_time: 4m, alertname: HlsPlaylistStalled, exp_alerts: []}
+      - eval_time: 7m
+        alertname: HlsPlaylistStalled
+        exp_alerts:
+          - exp_labels: {severity: critical, job: node, instance: a, stream: news, playlist: 720p}
+            exp_annotations:
+              summary: "news: 720p gets no new segments"
+              description: The playlist loads, but nothing new is in it. Players run out of media and stop.
+      - eval_time: 7m
+        alertname: HlsProblem
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: a, stream: news, playlist: 720p, code: PLAYLIST_FALLS_BEHIND}
+            exp_annotations:
+              summary: "news: PLAYLIST_FALLS_BEHIND in 720p"
+              description: https://hls-ai-analyzer.com/checks/PLAYLIST_FALLS_BEHIND says what it means.
+      - {eval_time: 20m, alertname: HlsProblem, exp_alerts: []}
+      - eval_time: 20m
+        alertname: HlsPlaylistTooSlow
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: a, stream: news, playlist: 720p}
+            exp_annotations:
+              summary: "news: 720p grows slower than time passes"
+              description: It gets 0 seconds of media per second. Below 1, players come closer and closer to a stop.
+      - {eval_time: 20m, alertname: HlsWatchSilent, exp_alerts: []}
+
+  - name: One watch was killed, and another ended while a playlist was stalled
+    interval: 30s
+    input_series:
+      - {series: 'hls_watch_running{job="node",instance="a"}', values: 1x60}
+      - {series: 'hls_playlist_last_load_timestamp_seconds{job="node",instance="a",stream="news",playlist="720p"}', values: 0+30x9 270x50}
+      - {series: 'hls_watch_running{job="node",instance="b"}', values: 1x9 0x50}
+      - {series: 'hls_playlist_stalled{job="node",instance="b",stream="sports",playlist="720p"}', values: 0x8 1x51}
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HlsWatchSilent
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: a}
+            exp_annotations:
+              summary: hls-analyzer on a has loaded nothing for two minutes
+              description: It was probably killed, so its numbers are old.
+      - eval_time: 15m
+        alertname: HlsWatchEnded
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: b}
+            exp_annotations:
+              summary: Nobody is watching the streams of b
+              description: hls-analyzer has ended. Start it again, or remove its metrics file.
+      - {eval_time: 15m, alertname: HlsPlaylistStalled, exp_alerts: []}
+
+  - name: Reloads fail
+    interval: 30s
+    input_series:
+      - {series: 'hls_watch_running{job="node",instance="a"}', values: 1x60}
+      - {series: 'hls_playlist_reloads_total{job="node",instance="a",stream="news",playlist="720p"}', values: 0+10x60}
+      - {series: 'hls_playlist_reload_failures_total{job="node",instance="a",stream="news",playlist="720p"}', values: 0+1x60}
+      - {series: 'hls_playlist_failing{job="node",instance="a",stream="news",playlist="720p"}', values: 0x19 1x40}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HlsReloadsFail
+        exp_alerts:
+          - exp_labels: {severity: warning, job: node, instance: a, stream: news, playlist: 720p}
+            exp_annotations: {summary: "news: 10% of the reloads of 720p fail"}
+      - {eval_time: 9m, alertname: HlsPlaylistFailing, exp_alerts: []}
+      - eval_time: 12m
+        alertname: HlsPlaylistFailing
+        exp_alerts:
+          - exp_labels: {severity: critical, job: node, instance: a, stream: news, playlist: 720p}
+            exp_annotations: {summary: "news: 720p can't be loaded"}

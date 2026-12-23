@@ -6,6 +6,7 @@ import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.play.Playback;
+import ai.hlsanalyzer.analysis.PictureQuality;
 import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.validate.Finding;
 import java.util.List;
@@ -53,6 +54,13 @@ public final class MarkdownRenderer implements ReportRenderer {
         md.append("| ").append(History.time(e, events)).append(" | ").append(e.over() ? "over" : e.severity()).append(" | `")
             .append(e.code()).append("` | ").append(cell(e.playlist())).append(" | ").append(cell(e.message())).append(" |\n");
       }
+    }
+    if (r.quality() != null) {
+      PictureQuality q = r.quality();
+      md.append("\n## ").append(PictureQuality.TITLE).append("\n\n").append(q.explained()).append("\n\n| Quality | Codec | Bitrate | ").append(q.metric())
+          .append(" | Gain |\n|---|---|---|---|---|\n");
+      q.variants().forEach(s -> md.append("| ").append(cell(s.name())).append(" | ").append(cell(s.codec())).append(" | ").append(Math.round(s.bitrateKbps()))
+          .append(" kbps | ").append(q.score(s)).append(" | ").append(q.gain(s)).append(" |\n"));
     }
     if (r.simulation() != null) {
       simulated(md, r.simulation());

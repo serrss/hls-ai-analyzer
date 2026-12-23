@@ -3,7 +3,7 @@
 <head>
 {{head}}
 <title>More than the rules · HLS AI Analyzer</title>
-<meta name="description" content="Look at the picture, find lost captions, simulate slow connections, compare two streams, replay a browser session and correct playlists, with real results of the analyzer.">
+<meta name="description" content="Look at the picture, find lost captions and wasted bitrate, simulate slow connections, compare two streams, replay a browser session and correct playlists, with real results of the analyzer.">
 <link rel="canonical" href="https://hls-ai-analyzer.com/features">
 <meta property="og:title" content="More than the rules">
 <meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
@@ -24,6 +24,14 @@
       </div>
       <figcaption class="same">Four qualities of one stream, with the same time in the same column. The playlists have no mistakes. <a href="/example/report">Open the whole report</a>. Pictures: Big Buck Bunny, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</figcaption>
     </figure>
+  </div>
+</section>
+
+<section class="sec" id="quality">
+  <div class="wrap split">
+    <div class="title"><h2>Which qualities are worth it?</h2><p>Every quality costs storage and bandwidth, and some look like the one below. With <code>--quality</code>, the analyzer compares each of them with the best one, picture by picture, and says which step isn't worth its bits.</p>
+      <p><a href="/articles/is-the-top-quality-worth-it">How to read these numbers</a></p></div>
+    {{quality}}
   </div>
 </section>
 

@@ -46,7 +46,6 @@
     <dl class="t-list">
       <div><dt>A missing or misplaced <code>EXT-X-DISCONTINUITY</code></dt><dd>Only the media shows that the encoder started anew. With segments downloaded, <a href="/checks/TIMESTAMPS_JUMP">TIMESTAMPS_JUMP</a> can find it.</dd></div>
       <div><dt>A missing <code>EXT-X-KEY</code></dt><dd>The segments after it are still encrypted, and the playlist no longer says so.</dd></div>
-      <div><dt>A partial segment in the wrong place</dt><dd>One that slipped into the segment before it can belong there. Only names that count up show that <a href="/checks/LL_PARTS_OUT_OF_ORDER">two are swapped</a>.</dd></div>
       <div><dt>A missing <code>EXT-X-BYTERANGE</code></dt><dd>Without one, the segment is the whole file, which is allowed.</dd></div>
       <div><dt>A number that is wrong, but possible</dt><dd>A delta update can say that it skips 7,000 segments instead of 7, and only the full playlist shows that it doesn't.</dd></div>
     </dl>

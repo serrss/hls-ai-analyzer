@@ -66,7 +66,7 @@ function stillValid({ way, was, is, next, attribute }) {
     // A live playlist can end after any segment or part, and a master playlist after any variant.
     case "the file is cut off": return true;
     case "a number is negative": return attribute === "TIME-OFFSET"; // seconds before the end
-    case "a number is zero": return attribute === "TIME-OFFSET" || attribute === "BYTERANGE-START" || attribute === "LAST-MSN" || tag === "EXT-X-DATERANGE";
+    case "a number is zero": return attribute === "TIME-OFFSET" || attribute === "BYTERANGE-START" || attribute === "LAST-MSN" || attribute === "SKIPPED-SEGMENTS" || tag === "EXT-X-DATERANGE"; // nothing skipped
     case "a number is a thousand times as large": return /^(SCORE|LAST-MSN|CAN-SKIP-UNTIL)$/.test(attribute) || tag === "EXT-X-DATERANGE";
     case "the value of a tag is a thousand times as large": return /SEQUENCE$/.test(tag);
     default: return false;

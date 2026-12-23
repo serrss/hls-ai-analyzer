@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.hlsanalyzer.testutil.FakeProgram;
 import ai.hlsanalyzer.testutil.FfprobeSupport;
 import ai.hlsanalyzer.testutil.Fixtures;
 import java.nio.file.Files;
@@ -17,8 +18,6 @@ import java.util.List;
 import java.util.Locale;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class FfprobeTest {
@@ -371,19 +370,15 @@ class FfprobeTest {
     }
   }
 
-  /** Fake ffprobe executables (POSIX shell scripts) for the process-handling paths. */
+  /** Stand-ins for ffprobe, for the process-handling paths. */
   @Nested
-  @DisabledOnOs(OS.WINDOWS)
   class FakeExecutable {
 
     @TempDir
     Path dir;
 
     private Path script(String name, String body) throws Exception {
-      Path p = dir.resolve(name);
-      Files.writeString(p, "#!/bin/sh\n" + body + "\n");
-      assertTrue(p.toFile().setExecutable(true));
-      return p;
+      return FakeProgram.write(dir, name, body);
     }
 
     private Path media() throws Exception {
@@ -393,7 +388,7 @@ class FfprobeTest {
     @Test
     void probeRunsTheExecutableWithJsonArgumentsAndParsesItsOutput() throws Exception {
       Path args = dir.resolve("args.txt");
-      Path exe = script("ffprobe-ok", "printf '%s\\n' \"$@\" > '" + args + "'\n"
+      Path exe = script("ffprobe-ok", "printf '%s\\n' \"$@\" > " + FakeProgram.quoted(args) + "\n"
           + "echo '{\"format\":{\"format_name\":\"mpegts\",\"duration\":\"2.0\"},\"streams\":[]}'");
       Path file = media();
       ProbeResult r = new Ffprobe(exe.toString(), Duration.ofSeconds(10)).probe(file);
@@ -414,7 +409,7 @@ class FfprobeTest {
           + "{\"stream_index\":0,\"pts_time\":\"10.000000\",\"dts_time\":\"10.000000\",\"duration_time\":\"1.000000\"},"
           + "{\"stream_index\":1,\"pts_time\":\"11.250000\",\"dts_time\":\"11.250000\",\"duration_time\":\"1.000000\"},"
           + "{\"stream_index\":0,\"pts_time\":\"11.000000\",\"dts_time\":\"11.000000\",\"duration_time\":\"1.000000\"}]}");
-      Path exe = script("ffprobe-packets", "printf '%s\\n' \"$@\" > '" + args + "'\ncat '" + json + "'");
+      Path exe = script("ffprobe-packets", "printf '%s\\n' \"$@\" > " + FakeProgram.quoted(args) + "\ncat " + FakeProgram.quoted(json));
       Path file = media();
       ProbeResult r = new Ffprobe(exe.toString(), Duration.ofSeconds(10)).probe(file);
       List<String> passed = Files.readAllLines(args);
@@ -462,7 +457,7 @@ class FfprobeTest {
 
     @Test
     void timeoutKillsTheProcess() throws Exception {
-      Path exe = script("ffprobe-hang", "exec sleep 30");
+      Path exe = FakeProgram.hanging(dir, "ffprobe-hang");
       Ffprobe.ProbeException e = assertThrows(Ffprobe.ProbeException.class,
           () -> new Ffprobe(exe.toString(), Duration.ofMillis(300)).probe(media()));
       assertTrue(e.getMessage().startsWith("ffprobe timed out"), e.getMessage());
@@ -496,7 +491,7 @@ class FfprobeTest {
 
     @Test
     void firstVideoFrameIsKeyTimesOut() throws Exception {
-      Path exe = script("kf-hang", "exec sleep 30");
+      Path exe = FakeProgram.hanging(dir, "kf-hang");
       assertThrows(Ffprobe.ProbeException.class,
           () -> new Ffprobe(exe.toString(), Duration.ofMillis(300)).firstVideoFrameIsKey(media()));
     }

@@ -14,6 +14,7 @@ import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.testutil.CaptionMedia;
 import ai.hlsanalyzer.testutil.CaptionMedia.Sample;
 import ai.hlsanalyzer.testutil.DrmMedia;
+import ai.hlsanalyzer.testutil.FakeProgram;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.testutil.TestServer;
@@ -33,8 +34,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledOnOs;
-import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -288,11 +287,9 @@ class ImscTest {
 
   /** ffprobe says that a file with nothing but subtitles ends with its last text. */
   @Test
-  @DisabledOnOs(OS.WINDOWS) // the stand-in for ffprobe is a shell script
   void theDurationOfSubtitlesIsNotCompared(@TempDir Path dir) throws IOException {
-    Path script = Files.writeString(dir.resolve("ffprobe"), "#!/bin/sh\necho '{\"format\":{\"format_name\":\"mov,mp4\",\"start_time\":\"100\",\"duration\":\"1.5\"},"
-        + "\"streams\":[{\"index\":0,\"codec_type\":\"subtitle\",\"codec_name\":\"ttml\"}],\"packets\":[]}'\n");
-    assertTrue(script.toFile().setExecutable(true));
+    Path script = FakeProgram.write(dir, "ffprobe", "echo '{\"format\":{\"format_name\":\"mov,mp4\",\"start_time\":\"100\",\"duration\":\"1.5\"},"
+        + "\"streams\":[{\"index\":0,\"codec_type\":\"subtitle\",\"codec_name\":\"ttml\"}],\"packets\":[]}'");
     MapFetcher net = new MapFetcher().ok("https://example.com/subs/init.mp4", imscInit(), "video/mp4")
         .ok(URI_1, imsc(100, 6, ttml("", p("100s", "101.5s"))), "video/mp4");
     SegmentChecker.Result result = new SegmentChecker(net, new Ffprobe(script.toString(), Duration.ofSeconds(20))).check(PlaylistParser.parse(

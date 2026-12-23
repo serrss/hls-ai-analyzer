@@ -1,0 +1,64 @@
+# Alerts for the numbers that "hls-analyzer --watch 24h --metrics /path/hls.prom" writes. Add this file to rule_files in
+# prometheus.yml. The times are for live streams with segments of up to 10 seconds.
+groups:
+  - name: hls-ai-analyzer
+    rules:
+      # A watch that ends or is killed leaves its last numbers behind. These two alerts say so, and the others don't trust old numbers.
+      - alert: HlsWatchEnded
+        expr: hls_watch_running == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Nobody is watching the streams of {{ $labels.instance }}"
+          description: hls-analyzer has ended. Start it again, or remove its metrics file.
+      - alert: HlsWatchSilent
+        expr: |
+          hls_watch_running == 1
+            and on (job, instance) time() - max by (job, instance) (hls_playlist_last_load_timestamp_seconds) > 120
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "hls-analyzer on {{ $labels.instance }} has loaded nothing for two minutes"
+          description: It was probably killed, so its numbers are old.
+
+      - alert: HlsPlaylistStalled
+        expr: hls_playlist_stalled == 1 and on (job, instance) hls_watch_running == 1
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.stream }}: {{ $labels.playlist }} gets no new segments"
+          description: The playlist loads, but nothing new is in it. Players run out of media and stop.
+      - alert: HlsPlaylistFailing
+        expr: hls_playlist_failing == 1 and on (job, instance) hls_watch_running == 1
+        for: 30s
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.stream }}: {{ $labels.playlist }} can't be loaded"
+      - alert: HlsPlaylistTooSlow
+        expr: |
+          rate(hls_playlist_media_seconds_total[5m]) < 0.9
+            and hls_playlist_ended == 0
+            and on (job, instance) hls_watch_running == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.stream }}: {{ $labels.playlist }} grows slower than time passes"
+          description: "It gets {{ $value | humanize }} seconds of media per second. Below 1, players come closer and closer to a stop."
+      - alert: HlsReloadsFail
+        expr: |
+          rate(hls_playlist_reload_failures_total[10m]) / rate(hls_playlist_reloads_total[10m]) > 0.05
+            and on (job, instance) hls_watch_running == 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.stream }}: {{ $value | humanizePercentage }} of the reloads of {{ $labels.playlist }} fail"
+
+      # A problem gets its counter when it first happens, so increase() alone would miss it.
+      - alert: HlsProblem
+        expr: |
+          (hls_problems_total{severity="error"} unless hls_problems_total offset 10m)
+            or increase(hls_problems_total{severity="error"}[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.stream }}: {{ $labels.code }} in {{ $labels.playlist }}"
+          description: "https://hls-ai-analyzer.com/checks/{{ $labels.code }} says what it means."

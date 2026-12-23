@@ -9,7 +9,7 @@ const el = (name, text, className) => {
   return e;
 };
 const form = $("form"), field = form.elements;
-const CHECKS = ["apple", "content", "slow", "live", "compare", "login", "fix"];
+const CHECKS = ["apple", "content", "quality", "slow", "live", "compare", "login", "fix"];
 const TARGET_NAMES = { one: "Its address", list: "The file with their addresses", files: "The main playlist", har: "The file" };
 
 const wanted = () => ({

@@ -25,6 +25,7 @@
 --no-ai
 --output
 --profile
+--quality
 --quiet
 --redact
 --sample

@@ -518,8 +518,8 @@ public final class PlaylistValidator {
       List<Part> group = e.getValue();
       MediaSegment parent = p.segments().get(e.getKey());
       // Servers drop old parts as they age, so the oldest parent may list only its newest parts:
-      // there, only a sum that is too long is a real mismatch.
-      boolean mayBeTrimmed = oldestGroup;
+      // there, only a sum that is too long is a real mismatch. The last segment isn't old: parts stay for three target durations.
+      boolean mayBeTrimmed = oldestGroup && e.getKey() < p.segments().size() - 1;
       oldestGroup = false;
       if (parent.duration() != null && group.stream().allMatch(x -> x.duration() != null)) {
         double sum = group.stream().mapToDouble(Part::duration).sum();
@@ -642,6 +642,10 @@ public final class PlaylistValidator {
       addBis(Severity.WARNING, "LL_BLOCKING_RELOAD_MISSING", "Low-Latency HLS playlist without "
           + "CAN-BLOCK-RELOAD=YES; clients can't use blocking playlist reloads.", anchor, "EXT-X-SERVER-CONTROL");
     }
+    if (control != null && !lowLatency && sc.asMap().isEmpty()) {
+      addBis(Severity.WARNING, "LL_SERVER_CONTROL_INVALID", "EXT-X-SERVER-CONTROL has no attribute, so it tells players nothing.", anchor,
+          "EXT-X-SERVER-CONTROL");
+    }
     if (!partInfs.isEmpty() && !sc.has("PART-HOLD-BACK")) {
       addBis(Severity.ERROR, "LL_PART_HOLD_BACK_MISSING", "EXT-X-SERVER-CONTROL must include PART-HOLD-BACK when "
           + "the playlist has EXT-X-PART-INF.", anchor, "EXT-X-SERVER-CONTROL");
@@ -762,7 +766,27 @@ public final class PlaylistValidator {
               + " must be a decimal integer.", t.line(), "EXT-X-PRELOAD-HINT");
         }
       }
+      checkHintedRange(t, a);
       checkKeyHint(t, a, key);
+    }
+  }
+
+  /** The parts of one file follow each other. A few unused bytes between them are possible, but not more than all parts before. */
+  private void checkHintedRange(Tag t, AttributeList a) {
+    List<Part> parts = p.parts();
+    Part last = parts.isEmpty() ? null : parts.get(parts.size() - 1);
+    Long start = a.has("BYTERANGE-START") ? Playlist.parseLong(a.getOrNull("BYTERANGE-START")) : Long.valueOf(0);
+    if (!"PART".equals(a.getOrNull("TYPE")) || last == null || start == null || last.uri() == null || !last.uri().equals(a.getOrNull("URI"))) {
+      return;
+    }
+    ByteRange range = ByteRange.parse(last.attributes().getOrNull("BYTERANGE")).orElse(null);
+    if (range == null || range.offset() == null) {
+      return;
+    }
+    long end = range.offset() + range.length();
+    if (end >= 0 && (start < end || start / 2 > end)) { // below 0, it is beyond all numbers
+      addBis(Severity.WARNING, "LL_PRELOAD_HINT_INVALID_BYTERANGE", "The hinted part starts at byte " + start + ", but the last part of the same file ends at "
+          + end + ". Players load the wrong bytes early.", t.line(), "EXT-X-PRELOAD-HINT");
     }
   }
 

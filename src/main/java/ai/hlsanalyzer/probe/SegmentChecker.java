@@ -64,6 +64,7 @@ public final class SegmentChecker {
   private final Ffprobe ffprobe; // null when unavailable
   private final Sample sample;
   private final Ffmpeg ffmpeg; // null when the media isn't decoded
+  private final MediaFiles kept; // null when nobody needs the media afterwards
 
   public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe) {
     this(fetcher, ffprobe, Sample.FIRST);
@@ -75,6 +76,12 @@ public final class SegmentChecker {
 
   /** @param ffmpeg decodes each checked segment to see what it shows, or null */
   public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe, Sample sample, Ffmpeg ffmpeg) {
+    this(fetcher, ffprobe, sample, ffmpeg, null);
+  }
+
+  /** @param kept gets the media of each variant that has a picture, or null */
+  public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe, Sample sample, Ffmpeg ffmpeg, MediaFiles kept) {
+    this.kept = kept;
     this.fetcher = fetcher;
     this.ffprobe = ffprobe;
     this.sample = sample;
@@ -83,6 +90,11 @@ public final class SegmentChecker {
 
   public boolean canProbe() {
     return ffprobe != null;
+  }
+
+  /** The media of the variants, or null when nobody asked to keep it. */
+  public MediaFiles kept() {
+    return kept;
   }
 
   public boolean canDecode() {
@@ -306,6 +318,9 @@ public final class SegmentChecker {
         boolean locked = protection == null ? samples : !protection.clear() && (samples || sealed(protection));
         if (ffmpeg != null && !locked) {
           content = decode(tmp, probe, uri, findings);
+        }
+        if (kept != null && variant != null && !locked && !probe.ofType("video").isEmpty()) {
+          kept.keep(ctx.media.uri(), s.sequence(), tmp);
         }
       } catch (Ffprobe.ProbeException e) {
         error = e.getMessage();

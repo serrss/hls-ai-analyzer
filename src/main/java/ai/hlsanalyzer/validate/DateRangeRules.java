@@ -127,9 +127,9 @@ public final class DateRangeRules {
     if (uri != null) {
       problems.add("It " + uri);
     }
-    List<String> missing = java.util.stream.Stream.of("X-TARGET-ID", "X-TARGET-CLASS").filter(n -> !r.has(n)).toList();
+    List<String> missing = java.util.stream.Stream.of("X-TARGET-ID", "X-TARGET-CLASS").filter(n -> r.get(n) == null || r.get(n).isEmpty() || !r.isQuoted(n)).toList();
     if (!missing.isEmpty()) {
-      problems.add("It needs " + String.join(" and ", missing) + "," + (missing.size() == 1 ? " which says" : " which say") + " what the file is for.");
+      problems.add("It needs " + String.join(" and ", missing) + " as a text in quotes," + (missing.size() == 1 ? " which says" : " which say") + " what the file is for.");
     }
     if (!r.has("DURATION") && !r.has("END-DATE")) {
       problems.add("It needs DURATION or END-DATE, which say how long there is time to load the file.");

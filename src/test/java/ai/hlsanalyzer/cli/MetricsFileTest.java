@@ -9,6 +9,9 @@ import ai.hlsanalyzer.analysis.AnalysisReport.WatchEvent;
 import ai.hlsanalyzer.testutil.Reports;
 import ai.hlsanalyzer.validate.Severity;
 import ai.hlsanalyzer.watch.WatchListener;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,6 +100,37 @@ class MetricsFileTest {
         "hls_playlist_last_segment_timestamp_seconds" + labels + " 1767225596", "hls_playlist_failing" + labels + " 0", "hls_playlist_stalled" + labels + " 1",
         "hls_playlist_ended" + labels + " 0", "hls_problems_total{stream=\"News\",playlist=\"360p\",code=\"STREAM_STALLED\",severity=\"error\"} 2"), samples());
     assertEquals(List.of(), problems);
+  }
+
+  /** Alerts and charts about a number that nobody writes would stay silent. */
+  @Test
+  void theExamplesUseOnlyTheseNumbers() throws IOException {
+    try (MetricsFile m = open()) {
+      WatchListener news = m.of("News");
+      news.checked(Reports.report());
+      news.event(event(Severity.ERROR, "STREAM_STALLED", false));
+      news.loaded(state("360p", URL, 12, 42.5));
+    }
+    Set<String> written = new HashSet<>();
+    samples().forEach(l -> written.add(l.split("[{ ]")[0]));
+    String alerts = Files.readString(Path.of("examples/prometheus/alerts.yml"));
+    String dashboard = Files.readString(Path.of("examples/prometheus/dashboard.json"));
+    for (String text : List.of(alerts, dashboard)) {
+      Set<String> used = Pattern.compile("\\bhls_\\w+").matcher(text).results().map(r -> r.group()).collect(Collectors.toSet());
+      assertTrue(used.size() > 5, used.toString());
+      used.removeAll(written);
+      assertEquals(Set.of(), used, "not written by --metrics");
+    }
+    JsonNode panels = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(dashboard).path("panels");
+    assertTrue(panels.size() > 0, "no panels");
+    // There is no YAML parser here, so this only looks at what is easy to get wrong.
+    assertFalse(alerts.contains("\t"), "YAML allows no tabs");
+    assertTrue(alerts.contains("\ngroups:\n"), alerts);
+    long rules = alerts.lines().filter(l -> l.matches(" {6}- alert: [A-Za-z]+")).count();
+    assertTrue(rules > 0, alerts);
+    for (String key : List.of("expr", "labels", "annotations")) {
+      assertEquals(rules, alerts.lines().filter(l -> l.startsWith("        " + key + ":")).count(), key);
+    }
   }
 
   @Test

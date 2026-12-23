@@ -16,12 +16,14 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.testutil.DrmMedia;
+import ai.hlsanalyzer.testutil.FakeProgram;
 import ai.hlsanalyzer.testutil.FfmpegSupport;
 import ai.hlsanalyzer.testutil.FfprobeSupport;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
+import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -84,14 +86,15 @@ class FfmpegTest {
   // ---------------------------------------------------------------- ffmpeg that fails
 
   @Nested
-  @DisabledOnOs(OS.WINDOWS)
   class Failures {
+
+    /** The stand-in is a batch file there, which starts a shell with another process id. */
+    private static final String KILLING = "killing a batch file doesn't kill the shell that it started";
 
     /** Notes its process and its arguments, then does what {@code script} says. */
     private Ffmpeg fake(String script, Duration limit) throws Exception {
-      Path exe = Files.writeString(dir.resolve("ffmpeg"), "#!/bin/sh\n[ \"$1\" = -version ] && exit 0\necho $$ > '" + dir.resolve("pid") + "'\nprintf '%s\\n' \"$@\" > '"
-          + dir.resolve("arguments") + "'\n" + script + "\n");
-      assertTrue(exe.toFile().setExecutable(true));
+      Path exe = FakeProgram.write(dir, "ffmpeg", "[ \"$1\" = -version ] && exit 0", "echo $$ > " + FakeProgram.quoted(dir.resolve("pid")),
+          "printf '%s\\n' \"$@\" > " + FakeProgram.quoted(dir.resolve("arguments")), script);
       assertTrue(new Ffmpeg(exe.toString(), limit).available()); // macOS checks a new script for a while when it first runs
       return new Ffmpeg(exe.toString(), limit);
     }
@@ -101,7 +104,7 @@ class FfmpegTest {
     }
 
     private Path work() throws Exception {
-      return Files.readAllLines(dir.resolve("arguments")).stream().filter(a -> a.endsWith("/gray")).map(a -> Path.of(a).getParent())
+      return Files.readAllLines(dir.resolve("arguments")).stream().filter(a -> a.endsWith(File.separator + "gray")).map(a -> Path.of(a).getParent())
           .findFirst().orElseThrow();
     }
 
@@ -122,6 +125,7 @@ class FfmpegTest {
     }
 
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = KILLING)
     void itHangs() throws Exception {
       Ffmpeg f = fake("exec sleep 30", Duration.ofMillis(700));
       long start = System.nanoTime();
@@ -134,6 +138,7 @@ class FfmpegTest {
 
     /** A canceled call of the MCP server ends like this. Without the time limit, nothing else would stop ffmpeg. */
     @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = KILLING)
     void theAnalysisIsCanceled() throws Exception {
       Ffmpeg f = fake("exec sleep 30");
       AtomicReference<Throwable> thrown = new AtomicReference<>();
@@ -187,10 +192,9 @@ class FfmpegTest {
     }
 
     private Ffprobe ffprobe() throws Exception {
-      Path exe = Files.writeString(dir.resolve("ffprobe"), "#!/bin/sh\necho '{\"format\":{\"format_name\":\"mpegts\",\"start_time\":\"0\"},"
+      Path exe = FakeProgram.write(dir, "ffprobe", "echo '{\"format\":{\"format_name\":\"mpegts\",\"start_time\":\"0\"},"
           + "\"streams\":[{\"index\":0,\"codec_type\":\"video\",\"codec_name\":\"h264\"},{\"index\":1,\"codec_type\":\"audio\","
-          + "\"codec_name\":\"aac\"}]}'\n");
-      assertTrue(exe.toFile().setExecutable(true));
+          + "\"codec_name\":\"aac\"}]}'");
       return new Ffprobe(exe.toString(), Duration.ofSeconds(20));
     }
 
@@ -202,10 +206,18 @@ class FfmpegTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
         "exit 0 | it got nothing out of it",
-        "echo '[error] Something is missing' >&2; exit 1 | Something is missing",
-        "exec sleep 30 | ffmpeg timed out after 0s"})
+        "echo '[error] Something is missing' >&2; exit 1 | Something is missing"})
     void theReportSaysSo(String script, String reason) throws Exception {
-      Ffmpeg f = fake(script, script.contains("sleep") ? Duration.ofMillis(700) : Duration.ofSeconds(20));
+      theReportSaysSo(fake(script), reason);
+    }
+
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = KILLING)
+    void theReportSaysThatItHangs() throws Exception {
+      theReportSaysSo(fake("exec sleep 30", Duration.ofMillis(700)), "ffmpeg timed out after 0s");
+    }
+
+    private void theReportSaysSo(Ffmpeg f, String reason) throws Exception {
       SegmentChecker.Result r = check(new MapFetcher().ok(DIR + "a.ts", Fixtures.bytes("media/seg0.ts"), null),
           parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", "a.ts"), f);
       Finding not = single(r.findings(), "SEGMENT_NOT_DECODED");
