@@ -33,6 +33,9 @@ final class AttributeRules {
   private static final Set<String> INTERSTITIAL = Set.of("X-ASSET-URI", "X-ASSET-LIST", "X-RESUME-OFFSET", "X-PLAYOUT-LIMIT", "X-SNAP",
       "X-RESTRICT", "X-CONTENT-MAY-VARY", "X-TIMELINE-OCCUPIES", "X-TIMELINE-STYLE");
 
+  /** A file that isn't a playlist of anyone can have thousands. */
+  private static final int MAX_UNKNOWN = 20;
+
   private AttributeRules() {}
 
   private static Map<String, Map<String, Form>> known() {
@@ -95,7 +98,7 @@ final class AttributeRules {
 
   static List<Finding> check(Playlist p, String source) {
     List<Finding> out = new ArrayList<>();
-    Map<String, List<Integer>> unknown = new LinkedHashMap<>();
+    Map<String, Unknown> unknown = new LinkedHashMap<>();
     for (Tag t : p.tags()) {
       Map<String, Form> known = KNOWN.get(t.name());
       if (known == null) {
@@ -108,8 +111,8 @@ final class AttributeRules {
       a.asMap().forEach((name, value) -> {
         if (!known.containsKey(name)) {
           // Others are malformed, or up to who uses them, except for those that Apple defined for interstitials.
-          if (name.matches("[A-Z0-9-]+") && (!name.startsWith("X-") || meant(t, name) != null)) {
-            unknown.computeIfAbsent(t.name() + " " + name, k -> new ArrayList<>()).add(t.line());
+          if (name.matches("[A-Z0-9-]+") && (!name.startsWith("X-") || meant(t.name(), a, name) != null)) {
+            unknown.merge(t.name() + " " + name, new Unknown(t.name(), name, a, t.line(), 1), (x, y) -> x.again());
           }
         } else if (!value.quoted() && mustBeQuoted(t.name(), name, value.raw()) && !name.equals("CLOSED-CAPTIONS")) {
           out.add(new Finding(Severity.ERROR, "ATTRIBUTE_NOT_QUOTED", t.name() + ": " + name + " must be a quoted-string.", source,
@@ -123,7 +126,12 @@ final class AttributeRules {
         }
       });
     }
-    unknown.forEach((key, lines) -> out.add(unknown(p, key, lines, source)));
+    unknown.values().stream().limit(MAX_UNKNOWN).forEach(u -> out.add(unknown(u, source)));
+    if (unknown.size() > MAX_UNKNOWN) {
+      Unknown next = unknown.values().stream().skip(MAX_UNKNOWN).findFirst().orElseThrow();
+      out.add(new Finding(Severity.INFO, "ATTRIBUTE_UNKNOWN", (unknown.size() - MAX_UNKNOWN) + " more attribute names are not in the "
+          + "specification; players ignore them.", source, next.line(), "RFC 8216 §6.3.1"));
+    }
     return out;
   }
 
@@ -140,31 +148,38 @@ final class AttributeRules {
             : "Without a value, it has to be left out."), source, t.line(), "RFC 8216bis §4.2");
   }
 
-  private static Finding unknown(Playlist p, String key, List<Integer> lines, String source) {
-    String tag = key.substring(0, key.indexOf(' '));
-    String name = key.substring(key.indexOf(' ') + 1);
-    String meant = meant(p.tags().stream().filter(t -> t.line() == lines.get(0)).findFirst().orElseThrow(), name);
-    String times = lines.size() == 1 ? "" : " (" + lines.size() + "x)";
+  /** An attribute that the specification doesn't have, where it is first and how often. */
+  private record Unknown(String tag, String name, AttributeList attributes, int line, int times) {
+    Unknown again() {
+      return new Unknown(tag, name, attributes, line, times + 1);
+    }
+  }
+
+  private static Finding unknown(Unknown u, String source) {
+    String tag = u.tag();
+    String name = u.name();
+    String meant = meant(tag, u.attributes(), name);
+    String times = u.times() == 1 ? "" : " (" + u.times() + "x)";
     if (meant != null) {
       return new Finding(Severity.WARNING, "ATTRIBUTE_MISSPELLED", tag + " has no attribute " + name + times + ". Is it " + meant
-          + "? Players ignore what they don't know.", source, lines.get(0), "RFC 8216 §4.2");
+          + "? Players ignore what they don't know.", source, u.line(), "RFC 8216 §4.2");
     }
     return new Finding(Severity.INFO, "ATTRIBUTE_UNKNOWN", tag + " has no attribute " + name + " in the specification" + times + "; "
         + (name.startsWith("REQ-") ? "players that don't know it must ignore the whole tag." : "players ignore it."), source,
-        lines.get(0), name.startsWith("REQ-") ? "RFC 8216bis §6.3.1" : "RFC 8216 §6.3.1");
+        u.line(), name.startsWith("REQ-") ? "RFC 8216bis §6.3.1" : "RFC 8216 §6.3.1");
   }
 
   /** The attribute that this one could be, when it isn't there itself. Null when no name is similar. */
-  private static String meant(Tag t, String name) {
+  private static String meant(String tag, AttributeList attributes, String name) {
     if (INTERSTITIAL.contains(name) || KNOWN.values().stream().anyMatch(m -> m.containsKey(name))) {
       return null;
     }
-    Map<String, AttributeList.Value> there = t.attributes().asMap();
+    Map<String, AttributeList.Value> there = attributes.asMap();
     boolean custom = name.startsWith("X-");
-    if (custom && !DateRange.INTERSTITIAL_CLASS.equals(t.attributes().getOrNull("CLASS"))) {
+    if (custom && !DateRange.INTERSTITIAL_CLASS.equals(attributes.getOrNull("CLASS"))) {
       return null;
     }
-    return (custom ? INTERSTITIAL : KNOWN.get(t.name()).keySet()).stream().filter(k -> !there.containsKey(k) && (custom ? similar(name.substring(2), k.substring(2)) : similar(name, k)))
+    return (custom ? INTERSTITIAL : KNOWN.get(tag).keySet()).stream().filter(k -> !there.containsKey(k) && (custom ? similar(name.substring(2), k.substring(2)) : similar(name, k)))
         .sorted().findFirst().orElse(null);
   }
 

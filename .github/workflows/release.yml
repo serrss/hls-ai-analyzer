@@ -6,6 +6,10 @@ on:
 
 permissions: {}
 
+env:
+  # Maven Central answers 429 to some of GitHub's machines. This waits up to 5 minutes in all.
+  MAVEN_OPTS: -Daether.connector.http.retryHandler.count=8 -Daether.connector.http.retryHandler.interval=8000
+
 jobs:
   release:
     runs-on: ubuntu-latest

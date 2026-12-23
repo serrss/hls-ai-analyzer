@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-rc.1 (2026-12-22)
+## 1.0.0 (2026-12-22)
 
 The first version with a promise: what you build on it keeps working until 2.0.
 

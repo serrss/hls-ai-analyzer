@@ -4,9 +4,11 @@ import static ai.hlsanalyzer.testutil.Fixtures.codes;
 import static ai.hlsanalyzer.testutil.Fixtures.describe;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.Fixtures;
+import java.time.Duration;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -573,6 +575,16 @@ class UnusualValuesTest {
       clean(live(3, 6, "#EXT-X-PLAYLIST-TYPE:EVENT", start.formatted("0"), segments(1, 6)));
       only(live(3, 6, "#EXT-X-PLAYLIST-TYPE:EVENT", start.formatted("-6"), segments(4, 6)), "START_NEAR_LIVE_EDGE");
       only(live(3, 6, start.formatted("12"), segments(4, 6)), "START_NEAR_LIVE_EDGE");
+    }
+
+    @Test
+    void manyUnknownAttributesAreCountedInOneFinding() {
+      String variants = IntStream.range(0, 30_000).mapToObj(i -> "#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\",Q" + i
+          + "=1\n" + i + ".m3u8").collect(Collectors.joining("\n"));
+      List<Finding> found = assertTimeout(Duration.ofSeconds(5), () -> check(master(variants)))
+          .stream().filter(f -> f.code().equals("ATTRIBUTE_UNKNOWN")).toList();
+      assertEquals(21, found.size());
+      assertTrue(found.get(20).message().startsWith("29980 more"), found.get(20).message());
     }
   }
 }

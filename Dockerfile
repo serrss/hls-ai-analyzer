@@ -7,6 +7,8 @@
 # The jar is the same for every processor, so it is built on the one of the machine.
 FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /src
+# Maven Central sometimes answers 429 to machines that many people share
+ENV MAVEN_OPTS="-Daether.connector.http.retryHandler.count=8 -Daether.connector.http.retryHandler.interval=8000"
 COPY pom.xml .
 RUN mvn -B -q dependency:go-offline
 COPY src ./src
