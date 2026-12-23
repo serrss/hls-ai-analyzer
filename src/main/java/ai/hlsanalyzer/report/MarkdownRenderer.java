@@ -39,6 +39,10 @@ public final class MarkdownRenderer implements ReportRenderer {
       findings(md, r);
     }
 
+    if (r.accessibility() != null) {
+      md.append("\n## Accessibility\n\n| What | Languages |\n|---|---|\n");
+      r.accessibility().lines().forEach(l -> md.append("| ").append(l.title()).append(" | ").append(cell(l.text())).append(" |\n"));
+    }
     if (r.comparison() != null) {
       compared(md, r.comparison());
     }

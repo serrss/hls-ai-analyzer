@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -497,6 +498,13 @@ public final class PlaylistValidator {
           overTarget.size(), trim(partTarget), first.line(), trim(max)), first.line(), "EXT-X-PART");
     }
 
+    List<Part> empty = parts.stream().filter(x -> x.duration() != null && x.duration() == 0 && !x.gap()).toList();
+    if (!empty.isEmpty()) {
+      addBis(Severity.WARNING, "LL_PART_TOO_SHORT", empty.size() + " partial segment(s) have a DURATION of 0 (first at line "
+          + empty.get(0).line() + "), so they have nothing to play.", empty.get(0).line(), "EXT-X-PART");
+    }
+    checkPartOrder(parts);
+
     // Group the parts of each completed parent segment.
     Map<Integer, List<Part>> byParent = new java.util.TreeMap<>();
     for (Part part : parts) {
@@ -523,10 +531,12 @@ public final class PlaylistValidator {
         }
       }
       if (partTarget != null) {
-        // Every part except the last of its parent should be at least 85% of the part target.
+        // Every part must have at least 85% of the part target, except the last of its parent, one with an independent
+        // frame, a gap, and the one before a gap.
         for (int i = 0; i < group.size() - 1; i++) {
           Part part = group.get(i);
-          if (part.duration() != null && part.duration() < 0.85 * partTarget - EPSILON) {
+          boolean mayBeShort = part.independent() || part.gap() || group.get(i + 1).gap();
+          if (!mayBeShort && part.duration() != null && part.duration() > 0 && part.duration() < 0.85 * partTarget - EPSILON) {
             tooShort.add(part);
           }
         }
@@ -537,6 +547,79 @@ public final class PlaylistValidator {
           + "their parent are shorter than 85%% of PART-TARGET %ss (first at line %d).", tooShort.size(),
           trim(partTarget), tooShort.get(0).line()), tooShort.get(0).line(), "EXT-X-PART");
     }
+  }
+
+  /** Names are free to choose, so only parts that can be put in order without a doubt are compared. */
+  private void checkPartOrder(List<Part> parts) {
+    Map<Integer, List<Part>> groups = new LinkedHashMap<>();
+    parts.forEach(x -> groups.computeIfAbsent(x.parentIndex(), k -> new ArrayList<>()).add(x));
+    for (List<Part> group : groups.values()) {
+      List<Long> places = places(group);
+      for (int i = 1; i < places.size(); i++) {
+        if (places.get(i) < places.get(i - 1)) {
+          addBis(Severity.WARNING, "LL_PARTS_OUT_OF_ORDER", "The partial segment " + group.get(i).uri() + " comes after "
+              + (group.get(i).uri().equals(group.get(i - 1).uri()) ? "a later range of the same file" : group.get(i - 1).uri())
+              + ". Players play them in the order of the playlist.", group.get(i).line(), "EXT-X-PART");
+          break;
+        }
+      }
+    }
+  }
+
+  private static final Pattern NUMBER = Pattern.compile("[0-9]+");
+
+  /**
+   * Where each part of a segment belongs: its offset when all are ranges of one file, or its number when the names differ in
+   * one number only and these numbers have no gap. Empty when neither is the case.
+   */
+  private static List<Long> places(List<Part> group) {
+    if (group.size() < 2 || group.stream().anyMatch(x -> x.uri() == null)) {
+      return List.of();
+    }
+    String first = group.get(0).uri();
+    if (group.stream().allMatch(x -> x.uri().equals(first))) {
+      List<Long> offsets = new ArrayList<>();
+      for (Part part : group) {
+        Long offset = part.attributes().get("BYTERANGE").flatMap(ByteRange::parse).map(ByteRange::offset).orElse(null);
+        if (offset == null) {
+          return List.of();
+        }
+        offsets.add(offset);
+      }
+      return offsets;
+    }
+    String shape = NUMBER.matcher(first).replaceAll("0");
+    List<List<String>> numbers = new ArrayList<>();
+    for (Part part : group) {
+      if (!NUMBER.matcher(part.uri()).replaceAll("0").equals(shape)) {
+        return List.of();
+      }
+      List<String> of = new ArrayList<>();
+      Matcher m = NUMBER.matcher(part.uri());
+      while (m.find()) {
+        of.add(m.group());
+      }
+      numbers.add(of);
+    }
+    int counter = -1;
+    for (int i = 0; i < numbers.get(0).size(); i++) {
+      int at = i;
+      if (numbers.stream().anyMatch(n -> !n.get(at).equals(numbers.get(0).get(at)))) {
+        if (counter >= 0) {
+          return List.of();
+        }
+        counter = i;
+      }
+    }
+    int at = counter;
+    if (numbers.stream().anyMatch(n -> n.get(at).length() > 18)) {
+      return List.of();
+    }
+    List<Long> places = numbers.stream().map(n -> Long.parseLong(n.get(at))).toList();
+    long least = places.stream().mapToLong(Long::longValue).min().orElse(0);
+    long most = places.stream().mapToLong(Long::longValue).max().orElse(0);
+    boolean complete = most - least == places.size() - 1 && places.stream().distinct().count() == places.size();
+    return complete ? places : List.of();
   }
 
   private void checkServerControl(List<Tag> controls, List<Tag> partInfs, List<Part> parts, Long target,
@@ -591,11 +674,14 @@ public final class PlaylistValidator {
       }
     }
     // An event has all of its media, so it is short at first.
-    if (p.isLive() && !isEvent() && target != null && p.skippedSegments() == 0 && p.totalDuration() >= 3.0 * target) {
+    // Segments that a delta update skips can't be longer than the target duration.
+    double longest = target == null ? 0 : p.totalDuration() + (double) p.skippedSegments() * target;
+    if (p.isLive() && !isEvent() && target != null && longest >= 3.0 * target) {
+      String lasts = p.skippedSegments() == 0 ? "lasts only " + trim(longest) + "s." : "can't last longer than " + trim(longest)
+          + "s, with the skipped segments.";
       for (String name : List.of("HOLD-BACK", "PART-HOLD-BACK")) {
-        sc.decimal(name).filter(d -> d > p.totalDuration() + target).ifPresent(d -> addBis(Severity.WARNING, "LL_HOLD_BACK_TOO_LONG",
-            name + " keeps players " + trim(d) + "s behind the live edge, but the playlist lasts only " + trim(p.totalDuration()) + "s.",
-            anchor, "EXT-X-SERVER-CONTROL"));
+        sc.decimal(name).filter(d -> d > longest + target).ifPresent(d -> addBis(Severity.WARNING, "LL_HOLD_BACK_TOO_LONG",
+            name + " keeps players " + trim(d) + "s behind the live edge, but the playlist " + lasts, anchor, "EXT-X-SERVER-CONTROL"));
       }
     }
     Double skipUntil = sc.decimal("CAN-SKIP-UNTIL").orElse(null);
@@ -635,17 +721,36 @@ public final class PlaylistValidator {
     }
   }
 
+  /** RFC 8216bis §4.4.6.1, and the one for speech that Apple added. */
+  private static final Set<String> ACCESSIBILITY = Set.of("public.accessibility.transcribes-spoken-dialog", "public.accessibility.describes-music-and-sound",
+      "public.accessibility.describes-video", "public.accessibility.enhances-speech-intelligibility");
+
+  /** Players compare these names as they are, so a typing mistake hides the rendition from the people who need it. */
+  private void checkCharacteristics(Rendition r) {
+    for (String c : r.attributes().get("CHARACTERISTICS").orElse("").split(",")) {
+      String name = c.strip();
+      if (name.toLowerCase(Locale.ROOT).startsWith("public.accessib") && !ACCESSIBILITY.contains(name)) {
+        addBis(Severity.WARNING, "CHARACTERISTIC_UNKNOWN", "Players don't know the characteristic '" + name + "', so the people who need this "
+            + "rendition don't get it. Known are " + String.join(", ", ACCESSIBILITY.stream().sorted().toList()) + ".", r.line(), "EXT-X-MEDIA");
+      }
+    }
+  }
+
+  /** What only the hint for a key can have. */
+  private static final List<String> KEY_HINT = List.of("METHOD", "KEYFORMAT", "KEYFORMATVERSIONS");
+
   private void checkPreloadHints() {
-    Map<String, Integer> seen = new HashMap<>();
+    Set<String> seen = new HashSet<>();
     for (Tag t : p.tags("EXT-X-PRELOAD-HINT")) {
       AttributeList a = t.attributes();
       String type = a.getOrNull("TYPE");
-      if (type == null || !(type.equals("PART") || type.equals("MAP"))) {
-        addBis(Severity.ERROR, "LL_PRELOAD_HINT_INVALID_TYPE", "EXT-X-PRELOAD-HINT TYPE must be PART or MAP"
+      boolean key = "KEY".equals(type);
+      if (type == null || !(key || type.equals("PART") || type.equals("MAP"))) {
+        addBis(Severity.ERROR, "LL_PRELOAD_HINT_INVALID_TYPE", "EXT-X-PRELOAD-HINT TYPE must be PART, MAP or KEY"
             + (type == null ? "." : ", got '" + type + "'."), t.line(), "EXT-X-PRELOAD-HINT");
-      } else if (seen.put(type, t.line()) != null) {
+      } else if (!seen.add(type + (key ? " " + a.get("KEYFORMAT").orElse("identity") : ""))) { // each DRM system has its own key
         addBis(Severity.WARNING, "LL_PRELOAD_HINT_DUPLICATE", "More than one EXT-X-PRELOAD-HINT with TYPE=" + type
-            + ".", t.line(), "EXT-X-PRELOAD-HINT");
+            + (key ? " and the same KEYFORMAT" : "") + ".", t.line(), "EXT-X-PRELOAD-HINT");
       }
       if (!a.has("URI")) {
         addBis(Severity.ERROR, "LL_PRELOAD_HINT_MISSING_URI", "EXT-X-PRELOAD-HINT requires URI.", t.line(),
@@ -657,8 +762,35 @@ public final class PlaylistValidator {
               + " must be a decimal integer.", t.line(), "EXT-X-PRELOAD-HINT");
         }
       }
+      checkKeyHint(t, a, key);
     }
   }
+
+  /** Hints for keys are new in the draft of June 2026. */
+  private void checkKeyHint(Tag t, AttributeList a, boolean key) {
+    String method = a.getOrNull("METHOD");
+    String problem = null;
+    if (!key) {
+      List<String> only = KEY_HINT.stream().filter(a::has).toList();
+      problem = only.isEmpty() || a.getOrNull("TYPE") == null ? null : String.join(", ", only) + (only.size() == 1 ? " is" : " are")
+          + " only allowed with TYPE=KEY.";
+    } else if (method == null) {
+      problem = "TYPE=KEY needs the METHOD of the key that comes, so that players know it when it is there.";
+    } else if (method.equals("NONE") || !KEY_METHODS.contains(method) && !BIS_KEY_METHODS.contains(method)) {
+      problem = "METHOD is '" + method + "', which is no encryption that needs a key.";
+    }
+    if (problem != null) {
+      findings.add(new Finding(Severity.ERROR, "LL_PRELOAD_HINT_INVALID_KEY", problem, source, t.line(), PREVIEW + "EXT-X-PRELOAD-HINT"));
+    }
+    String date = a.getOrNull("DATE-OF-FIRST-USE");
+    if (date != null && parseDateTime(date) == null) {
+      findings.add(new Finding(Severity.WARNING, "LL_PRELOAD_HINT_INVALID_DATE", "DATE-OF-FIRST-USE '" + date + "' is not an ISO 8601 date-time with a time "
+          + "zone, so players can't spread their requests until then.", source, t.line(), PREVIEW + "EXT-X-PRELOAD-HINT"));
+    }
+  }
+
+  /** Apple's version of the draft for its conference of 2026. It is newer than draft 22 and may still change. */
+  static final String PREVIEW = "RFC 8216bis, June 2026 preview, ";
 
   private void checkRenditionReports() {
     for (Tag t : p.tags("EXT-X-RENDITION-REPORT")) {
@@ -821,7 +953,18 @@ public final class PlaylistValidator {
     }
   }
 
+  /** Bits per second, far more than any video has that is made for streaming. */
+  private static final double MAX_SEGMENT_BITRATE = 500_000_000;
+
   private void checkByteRanges() {
+    p.danglingByteRangeLine().ifPresent(line -> add(Severity.WARNING, "BYTERANGE_WITHOUT_URI", "No segment follows this EXT-X-BYTERANGE, "
+        + "so it applies to nothing. It belongs before the URI of its segment.", line, "§4.3.2.2"));
+    // Pictures of an I-frame playlist can be there for a very short time.
+    boolean iFramesOnly = p.iFramesOnly(); // looks at every tag
+    p.segments().stream().filter(s -> !iFramesOnly && s.byteRange() != null && s.duration() != null && s.duration() >= 1
+        && s.byteRange().length() * 8.0 / s.duration() > MAX_SEGMENT_BITRATE).findFirst().ifPresent(s -> add(Severity.WARNING,
+            "VALUE_IMPLAUSIBLE", "EXT-X-BYTERANGE has " + s.byteRange().length() + " bytes for " + trim(s.duration()) + "s, which is "
+                + Math.round(s.byteRange().length() * 8.0 / s.duration() / 1_000_000) + " Mbit/s.", s.line(), "§4.3.2.2"));
     for (Tag t : p.tags("EXT-X-BYTERANGE")) {
       if (ByteRange.parse(t.value()).isEmpty()) {
         add(Severity.ERROR, "BYTERANGE_INVALID", "EXT-X-BYTERANGE must be <n>[@<o>].", t.line(), "§4.3.2.2");
@@ -943,6 +1086,7 @@ public final class PlaylistValidator {
   private void checkVariants() {
     Map<String, Set<String>> groups = new HashMap<>();
     for (Rendition r : p.renditions()) {
+      checkCharacteristics(r);
       if (r.type() != null && r.groupId() != null) {
         groups.computeIfAbsent(r.type(), k -> new HashSet<>()).add(r.groupId());
       }
@@ -1000,8 +1144,8 @@ public final class PlaylistValidator {
     }
   }
 
-  /** The numbers that variants and I-frame variants have. */
-  private void checkNumbers(AttributeList a, int line) {
+  /** The numbers that variants and I-frame variants have. Returns whether they are possible. */
+  private boolean checkNumbers(AttributeList a, int line) {
     Long peak = Playlist.parseLong(a.getOrNull("BANDWIDTH"));
     Long average = Playlist.parseLong(a.getOrNull("AVERAGE-BANDWIDTH"));
     if (a.has("BANDWIDTH") && peak == null) {
@@ -1036,6 +1180,7 @@ public final class PlaylistValidator {
     if (!odd.isEmpty()) {
       add(Severity.WARNING, "VALUE_IMPLAUSIBLE", String.join(" ", odd) + " Players choose the variant by these numbers.", line, "§4.3.4.2");
     }
+    return odd.isEmpty();
   }
 
   private void checkRenditions() {
@@ -1110,16 +1255,36 @@ public final class PlaylistValidator {
   }
 
   private void checkIFrameVariants() {
+    Map<String, Long> highest = new HashMap<>();
+    if (!p.iFrameVariants().isEmpty()) {
+      for (Variant v : p.variants()) {
+        Long bits = Playlist.parseLong(v.attributes().getOrNull("BANDWIDTH"));
+        if (bits != null && bits >= 1000 && v.attributes().has("RESOLUTION")) {
+          highest.merge(v.attributes().getOrNull("RESOLUTION"), bits, Math::max);
+        }
+      }
+    }
     for (IFrameVariant v : p.iFrameVariants()) {
       AttributeList a = v.attributes();
       if (!a.has("BANDWIDTH")) {
         add(Severity.ERROR, "IFRAME_BANDWIDTH_MISSING", "EXT-X-I-FRAME-STREAM-INF requires BANDWIDTH.", v.line(),
             "§4.3.4.3");
       }
-      checkNumbers(a, v.line());
+      if (checkNumbers(a, v.line())) {
+        checkIFrameBandwidth(a, highest.get(a.getOrNull("RESOLUTION")), v.line());
+      }
       if (!a.has("URI")) {
         add(Severity.ERROR, "IFRAME_URI_MISSING", "EXT-X-I-FRAME-STREAM-INF requires URI.", v.line(), "§4.3.4.3");
       }
+    }
+  }
+
+  /** The I-frames are a part of the video, so they can't need many times its bitrate. */
+  private void checkIFrameBandwidth(AttributeList a, Long video, int line) {
+    Long bits = Playlist.parseLong(a.getOrNull("BANDWIDTH"));
+    if (bits != null && video != null && bits / 10 > video) {
+      add(Severity.WARNING, "VALUE_IMPLAUSIBLE", "BANDWIDTH of the I-frames is " + bits + " bits per second, more than ten times that of "
+          + "the whole video in " + a.getOrNull("RESOLUTION") + " (" + video + ").", line, "§4.3.4.3");
     }
   }
 

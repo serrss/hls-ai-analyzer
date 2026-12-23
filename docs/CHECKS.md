@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-334 checks in total.
+367 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -23,6 +23,8 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `BYTERANGE_MISSING` | WARNING | RFC 8216 §4.3.2.2 | A segment is all of a file, and the one next to it is only a part of the same file. |
 | `BYTERANGE_MISSING_OFFSET` | ERROR | RFC 8216 §4.3.2.2 | EXT-X-BYTERANGE has no offset, but the previous segment is not a sub-range of the same resource. |
 | `BYTERANGE_OVERLAP` | WARNING | RFC 8216 §4.3.2.2 | A byte range starts before the end of the one before it in the same file, so some media plays twice or a length is wrong. |
+| `BYTERANGE_WITHOUT_URI` | WARNING | RFC 8216 §4.3.2.2 | No segment follows the last EXT-X-BYTERANGE, so it applies to nothing. It belongs before the URI of its segment. |
+| `CHARACTERISTIC_UNKNOWN` | WARNING | RFC 8216bis, EXT-X-MEDIA | CHARACTERISTICS has a name for accessibility that players don't know, usually a typing mistake. The people who need the rendition don't get it. |
 | `CLOSED_CAPTIONS_NONE_INCONSISTENT` | ERROR | RFC 8216 §4.3.4.2 | CLOSED-CAPTIONS=NONE is used on some variants but not all. |
 | `CODECS_MISSING` | WARNING | RFC 8216 §4.3.4.2 | EXT-X-STREAM-INF should include CODECS so players can skip variants they cannot decode. |
 | `CONTROL_CHARACTERS` | ERROR | RFC 8216 §4.1 | Control characters (other than CR/LF and TAB) are not allowed in playlists. |
@@ -67,6 +69,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_HOLD_BACK_TOO_LONG` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | HOLD-BACK or PART-HOLD-BACK is longer than the live playlist, for example because it is in milliseconds. |
 | `LL_HOLD_BACK_TOO_SMALL` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | HOLD-BACK must be at least 3 x the target duration. |
 | `LL_PARTS_DURATION_MISMATCH` | WARNING | RFC 8216bis, EXT-X-PART | The partial segments of a segment don't add up to its EXTINF duration. |
+| `LL_PARTS_OUT_OF_ORDER` | WARNING | RFC 8216bis, EXT-X-PART | The partial segments of a segment are in another order than their numbers or their byte ranges. Only names that differ in one number, without a gap, are compared. |
 | `LL_PART_EXCEEDS_TARGET` | ERROR | RFC 8216bis, EXT-X-PART | A partial segment is longer than PART-TARGET. |
 | `LL_PART_HOLD_BACK_LOW` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | PART-HOLD-BACK should be at least 3 x PART-TARGET. |
 | `LL_PART_HOLD_BACK_MISSING` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | EXT-X-SERVER-CONTROL must include PART-HOLD-BACK when the playlist has EXT-X-PART-INF. |
@@ -79,10 +82,12 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_PART_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART requires URI. |
 | `LL_PART_TARGET_INVALID` | ERROR | RFC 8216bis, EXT-X-PART-INF | EXT-X-PART-INF requires PART-TARGET, a decimal number of seconds. |
 | `LL_PART_TARGET_TOO_LARGE` | WARNING | RFC 8216bis, EXT-X-PART-INF | PART-TARGET is not shorter than EXT-X-TARGETDURATION. |
-| `LL_PART_TOO_SHORT` | WARNING | RFC 8216bis, EXT-X-PART | A partial segment, other than the last of its parent, is shorter than 85% of PART-TARGET. |
-| `LL_PRELOAD_HINT_DUPLICATE` | WARNING | RFC 8216bis, EXT-X-PRELOAD-HINT | The playlist has more than one EXT-X-PRELOAD-HINT of the same TYPE. |
+| `LL_PART_TOO_SHORT` | WARNING | RFC 8216bis, EXT-X-PART | A partial segment is shorter than 85% of PART-TARGET, or has no duration at all. The last one of its parent may be short, and so may one with INDEPENDENT=YES, a gap and the one before a gap. |
+| `LL_PRELOAD_HINT_DUPLICATE` | WARNING | RFC 8216bis, EXT-X-PRELOAD-HINT | The playlist has more than one EXT-X-PRELOAD-HINT of the same TYPE, or for a key of the same KEYFORMAT. |
 | `LL_PRELOAD_HINT_INVALID_BYTERANGE` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | BYTERANGE-START and BYTERANGE-LENGTH on EXT-X-PRELOAD-HINT must be decimal integers. |
-| `LL_PRELOAD_HINT_INVALID_TYPE` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | TYPE on EXT-X-PRELOAD-HINT must be PART or MAP. |
+| `LL_PRELOAD_HINT_INVALID_DATE` | WARNING | RFC 8216bis, June 2026 preview, EXT-X-PRELOAD-HINT | DATE-OF-FIRST-USE on EXT-X-PRELOAD-HINT is not an ISO 8601 date-time with a time zone. |
+| `LL_PRELOAD_HINT_INVALID_KEY` | ERROR | RFC 8216bis, June 2026 preview, EXT-X-PRELOAD-HINT | A hint for a key (TYPE=KEY) has no METHOD or one that needs no key, or another hint has METHOD, KEYFORMAT or KEYFORMATVERSIONS. |
+| `LL_PRELOAD_HINT_INVALID_TYPE` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | TYPE on EXT-X-PRELOAD-HINT must be PART, MAP or KEY. |
 | `LL_PRELOAD_HINT_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | EXT-X-PRELOAD-HINT requires URI. |
 | `LL_RENDITION_REPORT_INVALID` | ERROR | RFC 8216bis, EXT-X-RENDITION-REPORT | LAST-MSN and LAST-PART on EXT-X-RENDITION-REPORT must be decimal integers. |
 | `LL_RENDITION_REPORT_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-RENDITION-REPORT | EXT-X-RENDITION-REPORT requires URI. |
@@ -122,12 +127,15 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `NO_VARIANTS` | WARNING | RFC 8216 §4.3.4.2 | Master playlist has no EXT-X-STREAM-INF variants. |
 | `PLAYLIST_TYPE_DUPLICATE` | ERROR | RFC 8216 §4.3.3.5 | EXT-X-PLAYLIST-TYPE appears more than once. |
 | `PLAYLIST_TYPE_INVALID` | ERROR | RFC 8216 §4.3.3.5 | EXT-X-PLAYLIST-TYPE must be EVENT or VOD. |
+| `PRELOAD_RANGE_INVALID` | ERROR | RFC 8216bis, Appendix F | A date range that tells players to load something early (`com.apple.hls.preload`) lacks its address, its target or its duration, or has CUE or END-ON-NEXT. |
+| `PRELOAD_RANGE_USELESS` | WARNING | RFC 8216bis, Appendix F | What players load early isn't what the target date range uses: its CLASS or its address is another one. |
 | `PROGRAM_DATE_TIME_DRIFT` | WARNING |  | EXT-X-PROGRAM-DATE-TIME jumps relative to the segment durations in between, without an EXT-X-DISCONTINUITY (a heuristic). |
 | `PROGRAM_DATE_TIME_INVALID` | WARNING | RFC 8216 §4.3.2.6 | EXT-X-PROGRAM-DATE-TIME is not an ISO 8601 date and time with a time zone. |
 | `PROGRAM_ID_REMOVED` | WARNING | RFC 8216 §7 | PROGRAM-ID was removed in protocol version 6. |
 | `RESERVED_QUERY_PARAMETER` | WARNING | RFC 8216bis, Delivery Directives Interface | An address has a query parameter of its own whose name begins with `_HLS_`. These names are reserved for the specification. |
 | `RESOLUTION_INVALID` | ERROR | RFC 8216 §4.3.4.2 | RESOLUTION must be <width>x<height>. |
 | `RESOLUTION_MISSING` | WARNING | RFC 8216 §4.3.4.2 | Video variant should include RESOLUTION. |
+| `SCHEDULE_URI_INVALID` | ERROR | RFC 8216bis, June 2026 preview, Appendix H | A Date Range Schedule (`com.apple.hls.daterange-schedule`) has no X-URI, or one that isn't a quoted, valid address. |
 | `SCORE_INVALID` | ERROR | RFC 8216bis, EXT-X-STREAM-INF | SCORE must be a positive decimal number. |
 | `SCTE35_CANCELED` | WARNING | RFC 8216 §4.3.2.7.1 | SCTE35-OUT, SCTE35-IN or SCTE35-CMD contains a message that cancels an ad break. A canceled break should not be in the playlist. |
 | `SCTE35_CHECKSUM_WRONG` | WARNING | ANSI/SCTE 35 | The checksum (CRC_32) of an SCTE-35 message is wrong: it was changed or cut, or its checksum was never set. Ad servers may reject it. |
@@ -158,7 +166,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `TARGETDURATION_TOO_LONG` | WARNING / INFO | RFC 8216 §4.3.3.1 | EXT-X-TARGETDURATION is at least 5 times as long as the longest segment. In a live stream, players look for new segments too rarely and stay far behind. |
 | `UNDEFINED_VARIABLE` | ERROR | RFC 8216bis, EXT-X-DEFINE | `{$name}` is used, but no EXT-X-DEFINE before it defines it, or its definition refers to a variable or query parameter that doesn't exist. Players must refuse the playlist. |
 | `UNKNOWN_TAG` | INFO | RFC 8216 §4.1 | A tag is not in the specification; standard clients ignore it. |
-| `VALUE_IMPLAUSIBLE` | WARNING | RFC 8216 §4.3.4.2 | BANDWIDTH or AVERAGE-BANDWIDTH is under 1,000 bits per second, which looks like kilobits, or more than uncompressed video of this RESOLUTION has, or FRAME-RATE is under 1 or over 300. |
+| `VALUE_IMPLAUSIBLE` | WARNING | RFC 8216 §4.3.4.2 | BANDWIDTH or AVERAGE-BANDWIDTH is under 1,000 bits per second, which looks like kilobits, or more than uncompressed video of this RESOLUTION has, or FRAME-RATE is under 1 or over 300. Also an I-frame playlist with more than ten times the BANDWIDTH of the video in the same RESOLUTION, and a byte range of more than 500 Mbit/s. |
 | `VARIABLE_NOT_AVAILABLE` | INFO | RFC 8216bis, EXT-X-DEFINE | A variable comes from the master playlist or the playlist's URL, which this analysis doesn't have. URIs that use it were not checked. |
 | `VERSION_DUPLICATE` | ERROR | RFC 8216 §4.3.1.2 | EXT-X-VERSION appears more than once. |
 | `VERSION_INVALID` | ERROR | RFC 8216 §4.3.1.2 | EXT-X-VERSION must be a decimal integer. |
@@ -171,12 +179,24 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 
 | Code | Severity | Reference | Meaning |
 |---|---|---|---|
+| `CAPTIONS_EMPTY` | INFO |  | The declared closed captions have data, but no text in three or more checked segments. |
+| `CAPTIONS_MISSING` | WARNING / INFO | RFC 8216 §4.3.4.2 | The playlist promises closed captions, but the video has none. A hint when fewer than three segments were checked. |
+| `CAPTIONS_NOT_DECLARED` | WARNING | RFC 8216 §4.3.4.2 | The video has closed captions that the playlist doesn't declare, or it says CLOSED-CAPTIONS=NONE. |
+| `CAPTIONS_NOT_IN_ALL_QUALITIES` | WARNING | RFC 8216 §4.3.4.2 | Some qualities have closed captions and others don't, in the same segment. They disappear when the player switches. |
 | `IFRAME_PLAYLIST_NOT_IFRAMES_ONLY` | ERROR | RFC 8216 §4.3.4.3 | EXT-X-I-FRAME-STREAM-INF points to a playlist without EXT-X-I-FRAMES-ONLY. |
+| `IMSC_CODECS_MISSING` | WARNING | RFC 8216 §4.3.4.2 | The subtitles are IMSC, but CODECS of the variants doesn't have `stpp`. |
 | `LIVE_PLAYLIST_CACHED` | WARNING | RFC 8216bis, Appendix B.1 | Caches may keep a live playlist for longer than the target duration (`Cache-Control`), or a cache delivered a copy that was already too old (`Age`). Players then see new segments too late and stall. |
+| `MEDIA_SELECTION_INVALID` | ERROR | RFC 8216bis, Appendix G | The file that describes the menu for audio and subtitles (`_hls.media-presentation-settings`) has entries that players can't use. |
+| `MEDIA_SELECTION_NOT_TRANSLATED` | WARNING | RFC 8216bis, Appendix G | Some entries of that menu have no name in a language that others have. |
+| `MEDIA_SELECTION_UNUSED` | WARNING | RFC 8216bis, Appendix G | That menu offers a characteristic that no rendition has. |
 | `NOT_A_PLAYLIST_RESPONSE` | ERROR | RFC 8216 §4.3.1.1 | A playlist URI did not return an HLS playlist (no #EXTM3U on the first line). |
 | `PLAYLIST_CONTENT_TYPE` | WARNING | RFC 8216 §4 | The playlist URI doesn't end in .m3u8 and its Content-Type isn't one for HLS. |
 | `PLAYLIST_UNREACHABLE` | ERROR |  | A playlist could not be fetched. |
 | `RENDITION_DURATION_MISMATCH` | WARNING | RFC 8216 §6.2.4 | The audio or the subtitle playlist of a VOD stream is longer or shorter than the video by more than a target duration. |
+| `RENDITION_NAMES_INVALID` | ERROR | RFC 8216bis, Appendix E | The file with the translated names of audio and subtitles (`_hls.localized-rendition-names`) isn't an object with a name for each language. |
+| `RENDITION_NAMES_UNUSED` | WARNING | RFC 8216bis, Appendix E | There are translations for a NAME that no EXT-X-MEDIA has. |
+| `SESSION_DATA_NOT_JSON` | ERROR | RFC 8216bis, EXT-X-SESSION-DATA | A file of EXT-X-SESSION-DATA isn't JSON, and FORMAT=RAW is missing. |
+| `SESSION_DATA_UNREACHABLE` | WARNING | RFC 8216bis, EXT-X-SESSION-DATA | A file of EXT-X-SESSION-DATA can't be loaded. |
 | `SUBTITLES_OUT_OF_SYNC` | WARNING | RFC 8216 §3.5 | The subtitles of a segment belong to another time than the one at which the segment plays. Usually X-TIMESTAMP-MAP ignores that the video doesn't start at 0 on the media timeline. |
 | `VARIANTS_LIVE_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | Some variant playlists are live (no EXT-X-ENDLIST) while the others are not. |
 | `VARIANT_DATERANGES_DIFFER` | WARNING | RFC 8216bis §6.2.4 | Variant playlists have different date ranges, the same one with different attributes, or simultaneous interstitials in another order. A player that switches variants may miss an ad or play it twice. |
@@ -195,6 +215,11 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `BYTERANGE_IGNORED` | WARNING | RFC 8216 §4.3.2.2 | The server ignored the Range request and returned the whole resource; byte-range playlists need servers that honour Range. |
 | `CODECS_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | A segment contains a codec that the variant's CODECS attribute doesn't list. |
 | `DECRYPTION_FAILED` | ERROR | RFC 8216 §5.2 | A segment could not be decrypted with its AES-128 key and IV (wrong key, wrong IV or bad padding). |
+| `IMSC_IMAGE_PROFILE` | WARNING | RFC 8216bis §3.1.5 | IMSC subtitles are pictures. HLS allows only the Text Profile. |
+| `IMSC_INVALID` | ERROR | RFC 8216bis §3.1.5 | IMSC subtitles aren't readable: broken XML, not TTML, not UTF-8, or with a document type definition. |
+| `IMSC_STYLE_UNDEFINED` | WARNING | RFC 8216bis §3.1.5 | IMSC subtitles use a style or a region that their segment doesn't define. |
+| `IMSC_TIMES_OUTSIDE` | WARNING | RFC 8216bis §3.1.5 | The times in IMSC subtitles belong to another part of the stream than their segment. Often they count from the start of the segment. |
+| `IMSC_TIME_INVALID` | WARNING | TTML2 §12.3 | A time in IMSC subtitles can't be read. |
 | `INDEPENDENT_SEGMENT_NO_KEYFRAME` | ERROR | RFC 8216 §4.3.5.1 | EXT-X-INDEPENDENT-SEGMENTS is declared, but a segment doesn't start with a video key frame, so it can't be decoded on its own. |
 | `INIT_SEGMENT_UNREACHABLE` | ERROR | RFC 8216 §4.3.2.5 | The init section named by EXT-X-MAP could not be fetched or is empty. |
 | `KEY_NOT_AUTHORIZED` | WARNING |  | The key server refused the request, probably because it needs credentials; encrypted segments were not checked. |
@@ -282,6 +307,7 @@ A model of a player plays the stream on the given connections. Only a connection
 | `DELTA_UPDATE_WRONG` | ERROR | RFC 8216bis §6.2.5.1 | A playlist delta update doesn't fit the full playlist: a wrong SKIPPED-SEGMENTS, another segment, or a date range that is missing. |
 | `DISCONTINUITY_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE went backwards between reloads. |
 | `DISCONTINUITY_SEQUENCE_WRONG` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE doesn't match the number of discontinuity tags removed between reloads. |
+| `KEY_HINT_WRONG` | WARNING | RFC 8216bis, June 2026 preview, EXT-X-PRELOAD-HINT | EXT-X-PRELOAD-HINT announced another key than the one that came, or another METHOD. |
 | `MEDIA_SEQUENCE_REGRESSED` | ERROR | RFC 8216 §6.2.2 | EXT-X-MEDIA-SEQUENCE went backwards between reloads. |
 | `PART_CHANGED` | ERROR | RFC 8216bis §6.2.1 | A part that was already published got another address, byte range or duration between reloads. |
 | `PART_REMOVED` | ERROR | RFC 8216bis §6.2.2 | Parts of the segment in production disappeared between reloads. |
@@ -324,6 +350,13 @@ The analyzer loads the first 3 interstitials of a recording, or the last 3 of a 
 | `INTERSTITIAL_OUTSIDE_PLAYLIST` | WARNING | RFC 8216bis, Appendix D | An interstitial of a recording is scheduled before its start or after its end, so it is never played there. CUE="PRE" and CUE="POST" exist for that. |
 | `INTERSTITIAL_REPLACES_CONTENT` | INFO | RFC 8216bis, Appendix D | An interstitial in a recording has no X-RESUME-OFFSET, so viewers miss as much of the content as the interstitial is long. X-RESUME-OFFSET=0 inserts it without skipping anything. |
 | `INTERSTITIAL_UNREACHABLE` | ERROR | RFC 8216bis, Appendix D | The asset list or a playlist of an interstitial could not be fetched. |
+| `SCHEDULE_CUE_MISMATCH` | ERROR | RFC 8216bis, June 2026 preview, Appendix H | A date range in a schedule plays before the content (CUE=PRE) but the schedule doesn't, or the schedule is for after the content (CUE=POST) and the date range isn't. |
+| `SCHEDULE_DUPLICATE_ID` | ERROR | RFC 8216bis, June 2026 preview, Appendix H | A date range in a schedule has the ID of another one in the playlist or in a schedule. |
+| `SCHEDULE_INVALID` | ERROR | RFC 8216bis, June 2026 preview, Appendix H | A Date Range Schedule isn't a JSON object with DATERANGES, or an entry lacks its CLASS or has not exactly one of START-DATE and X-SCHEDULE-OFFSET. |
+| `SCHEDULE_LONG` | INFO | RFC 8216bis, June 2026 preview, Appendix H | A schedule has more than 200 date ranges, more than 10 problems or more than 1 MB, and only the first ones are listed. |
+| `SCHEDULE_NESTED_TOO_DEEP` | WARNING | RFC 8216bis, June 2026 preview, Appendix H | Schedules are nested more than three levels deep. |
+| `SCHEDULE_OUTSIDE` | WARNING | RFC 8216bis, June 2026 preview, Appendix H | A date range starts before or after the schedule that it is in, so players ignore it. |
+| `SCHEDULE_UNREACHABLE` | ERROR | RFC 8216bis, June 2026 preview, Appendix H | A Date Range Schedule can't be loaded, so nothing in it is played. |
 
 ## Apple devices (`--profile apple`)
 

@@ -64,6 +64,10 @@ public final class TextRenderer implements ReportRenderer {
         out.append(lines(Sanitize.text(f.message()), "           ", f.reference())).append(nl);
       }
     }
+    if (r.accessibility() != null) {
+      out.append(nl).append(c(BOLD, "Accessibility")).append(nl);
+      r.accessibility().lines().forEach(l -> out.append("  ").append(String.format("%-19s", l.title())).append(Sanitize.text(l.text())).append(nl));
+    }
     List<AnalysisReport.WatchEvent> events = History.of(r);
     if (!events.isEmpty()) {
       out.append(nl).append(c(BOLD, History.TITLE)).append(nl);

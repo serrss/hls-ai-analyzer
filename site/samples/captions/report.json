@@ -1,0 +1,45 @@
+{
+  "version": "1.2.0",
+  "counts": {
+    "errors": 0,
+    "warnings": 1,
+    "info": 0
+  },
+  "findings": [
+    {
+      "severity": "WARNING",
+      "code": "CAPTIONS_NOT_IN_ALL_QUALITIES",
+      "message": "The closed captions are missing in this quality: 1920x1080 14.00 Mbps. In the same segment, 640x360 3.00 Mbps has them. They disappear when the player switches.",
+      "source": "https://example.com/film/master.m3u8",
+      "line": 13,
+      "reference": "RFC 8216 §4.3.4.2"
+    }
+  ],
+  "accessibility": {
+    "closedCaptions": [
+      {
+        "language": "en",
+        "name": "English",
+        "channel": "CC1"
+      }
+    ],
+    "sdhSubtitles": [
+      {
+        "language": "en",
+        "name": "English (SDH)"
+      }
+    ],
+    "subtitles": [
+      {
+        "language": "es",
+        "name": "Español"
+      }
+    ],
+    "audioDescription": [
+      {
+        "language": "en",
+        "name": "English, described"
+      }
+    ]
+  }
+}

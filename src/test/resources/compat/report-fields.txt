@@ -1,3 +1,12 @@
+Accessibility.audioDescription array? of AccessibilityOffer
+Accessibility.closedCaptions array? of AccessibilityOffer
+Accessibility.sdhSubtitles array? of AccessibilityOffer
+Accessibility.subtitles array? of AccessibilityOffer
+AccessibilityOffer.channel string
+AccessibilityOffer.easyToRead boolean
+AccessibilityOffer.language string
+AccessibilityOffer.machineGenerated boolean
+AccessibilityOffer.name string
 AiSummary.issues array of AiSummaryIssue
 AiSummary.model string
 AiSummary.status string
@@ -8,6 +17,7 @@ AiSummaryIssue.explanation string?
 AiSummaryIssue.recommendation string?
 AiSummaryIssue.severity string?
 AiSummaryIssue.title string?
+AnalysisReport.accessibility Accessibility
 AnalysisReport.ai AiSummary
 AnalysisReport.comparison StreamComparisonResult
 AnalysisReport.counts AnalysisReportCounts
@@ -50,6 +60,8 @@ AnalysisReportWatchSummary.others array of AnalysisReportWatchSummary
 AnalysisReportWatchSummary.reloads integer
 AnalysisReportWatchSummary.seconds number
 AnalysisReportWatchSummary.uri string
+Captions.channels array? of string
+Captions.present boolean
 Content.black number
 Content.damage integer
 Content.firstError string
@@ -166,6 +178,7 @@ ProtectionTrack.scheme string
 ProtectionTrack.type string
 SegmentReport.bitrateKbps number
 SegmentReport.bytes integer
+SegmentReport.captions Captions
 SegmentReport.content Content
 SegmentReport.contentType string
 SegmentReport.cues WebVttCues
@@ -205,4 +218,5 @@ StreamComparisonResult.playlists integer
 StreamComparisonResult.reference string?
 WebVttCues.count integer
 WebVttCues.end number
+WebVttCues.format string
 WebVttCues.start number

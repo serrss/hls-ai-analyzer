@@ -25,9 +25,15 @@ public record WebVtt(boolean hasHeader, boolean utf8, boolean hasMap, String map
    *
    * @param start when the first one appears
    * @param end   when the last one disappears
+   * @param format "imsc", or null for WebVTT
    */
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record Cues(int count, double start, double end) {}
+  public record Cues(int count, double start, double end, String format) {
+
+    public Cues(int count, double start, double end) {
+      this(count, start, end, null);
+    }
+  }
 
   private static final String TIME = "(?:(\\d{2,9}):)?([0-5]\\d):([0-5]\\d)\\.(\\d{3})";
   private static final Pattern TIMING = Pattern.compile("[ \\t]*" + TIME + "[ \\t]*-->[ \\t]*" + TIME + "(?:[ \\t].*)?");

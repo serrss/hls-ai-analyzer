@@ -50,6 +50,7 @@ public final class Playlist {
   final List<Integer> strayUriLines = new ArrayList<>();
   final List<Integer> danglingStreamInfLines = new ArrayList<>();
   final List<Integer> danglingExtinfLines = new ArrayList<>();
+  Integer danglingByteRangeLine;
   final List<Tag> tags = new ArrayList<>();
   final List<MediaSegment> segments = new ArrayList<>();
   final List<Variant> variants = new ArrayList<>();
@@ -86,6 +87,8 @@ public final class Playlist {
   public List<Integer> strayUriLines() { return Collections.unmodifiableList(strayUriLines); }
   public List<Integer> danglingStreamInfLines() { return Collections.unmodifiableList(danglingStreamInfLines); }
   public List<Integer> danglingExtinfLines() { return Collections.unmodifiableList(danglingExtinfLines); }
+  /** An EXT-X-BYTERANGE after the last segment, without an EXTINF. */
+  public Optional<Integer> danglingByteRangeLine() { return Optional.ofNullable(danglingByteRangeLine); }
   public List<Tag> tags() { return Collections.unmodifiableList(tags); }
   public List<MediaSegment> segments() { return Collections.unmodifiableList(segments); }
   public List<Variant> variants() { return Collections.unmodifiableList(variants); }

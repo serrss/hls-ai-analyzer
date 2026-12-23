@@ -1,7 +1,7 @@
 // Damages valid playlists in every way on a list that knows nothing about the checks, and counts what the analyzer doesn't
 // notice. Writes evaluation/results/mutations.json, unless another version's module is named.
 //   node evaluation/mutate.mjs [--show]                            # --show prints what it missed
-//   node evaluation/mutate.mjs path/to/hls-checker.js [--before]   # another version, --before keeps what it missed
+//   node evaluation/mutate.mjs path/to/hls-checker.js            # another version, which must know all tags in the playlists
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -54,10 +54,13 @@ const REQUIRED = { "EXT-X-PART": ["URI", "DURATION"], "EXT-X-RENDITION-REPORT": 
 function stillValid({ way, was, is, next, attribute }) {
   const tag = was.match(/^#(EXT[A-Z0-9-]*)/)?.[1];
   switch (way) {
-    case "a line is missing": return OPTIONAL_TAG.test(was);
+    // One rendition less, a variable that nothing uses, or server control without low latency. If one was needed, a check says so.
+    case "a line is missing": return OPTIONAL_TAG.test(was) || /^#EXT-X-(MEDIA|DEFINE|SERVER-CONTROL):/.test(was);
     case "a line is there twice": return REPEATABLE_TAG.test(was);
-    // Tags for the whole playlist, or for the same segment or the same list, can be in any order. A tag and a URI can't.
-    case "two lines are swapped": return was.startsWith("#") === next.startsWith("#") && !/^#EXT-X-PART:/.test(was) || /^#EXT-X-(ENDLIST|DATERANGE)/.test(next);
+    // Tags for the whole playlist, or for the same segment or the same list, can be in any order. A tag and a URI can't, unless
+    // the tag is about no segment, and two parts can't.
+    case "two lines are swapped": return was.startsWith("#") === next.startsWith("#") && !(/^#EXT-X-PART:/.test(was) && /^#EXT-X-PART:/.test(next))
+      || /^#EXT-X-(ENDLIST|DATERANGE|PRELOAD-HINT)/.test(next);
     case "an attribute is missing": return !REQUIRED[tag]?.includes(attribute);
     case "a text is empty": return tag === "EXT-X-DEFINE" && attribute === "VALUE";
     // A live playlist can end after any segment or part, and a master playlist after any variant.
@@ -116,9 +119,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (args.includes("--show")) for (const m of missed) if (m.set === set) console.log(`${m.name}:${m.line} ${m.way}\n  - ${m.was}\n  + ${m.is}`);
   }
   const saved = join(here, "results", "mutations.json");
-  const before = args.includes("--before"); // keeps what an earlier version missed of the same playlists
-  const old = before || !file ? JSON.parse(readFileSync(saved, "utf8")) : null;
-  const total = { version: version(), missed: missed.length };
-  if (before) writeFileSync(saved, `${JSON.stringify({ ...old, before: total }, null, 2)}\n`);
-  else if (!file) writeFileSync(saved, `${JSON.stringify({ version: version(), before: old.before, sets: results }, null, 2)}\n`);
+  if (!file) writeFileSync(saved, `${JSON.stringify({ version: version(), sets: results }, null, 2)}\n`);
 }

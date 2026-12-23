@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.2.0 (2026-12-23)
+
+Captions and subtitles are checked inside the media, alerts go where people see them, and the changes that Apple published for HLS in June 2026 are supported.
+
+### Added
+- **Closed captions are read from the video**, in H.264 and HEVC, MPEG-TS and fMP4, also from a caption track of its own. `CAPTIONS_MISSING`: the playlist promises them, but a transcoder lost them. `CAPTIONS_NOT_DECLARED`: they are there and players don't offer them. `CAPTIONS_NOT_IN_ALL_QUALITIES`: they disappear when the player switches. `CAPTIONS_EMPTY`: there is caption data without any text. (#56)
+- **IMSC subtitles** (TTML in fMP4) are checked like WebVTT: `IMSC_INVALID`, `IMSC_TIMES_OUTSIDE`, `IMSC_TIME_INVALID`, `IMSC_STYLE_UNDEFINED`, `IMSC_IMAGE_PROFILE` and `IMSC_CODECS_MISSING`. `SUBTITLES_OUT_OF_SYNC` works for them, too. (#57)
+- **Accessibility** is a section of every report of a master playlist: closed captions, subtitles for deaf and hard-of-hearing viewers, other subtitles and audio description, by language. It says what is there, not whether that is enough for any law. `CHARACTERISTIC_UNKNOWN` finds a mistyped name that would hide a rendition from the people who need it. (#59)
+- **`--metrics FILE`** writes numbers about the watched playlists for Prometheus after each reload. (#51)
+- **`--webhook URL`** sends each warning and error to Slack, Discord or any other address when it begins, and again when it is over. (#58)
+- **Date Range Schedules**: the JSON file with the ad breaks of an evening is loaded and checked, with the interstitials in it (`SCHEDULE_*`), and so are date ranges that announce what to load early (`PRELOAD_RANGE_*`). (#54)
+- **Names and menus** for audio and subtitles in `EXT-X-SESSION-DATA`: `RENDITION_NAMES_*`, `MEDIA_SELECTION_*` and `SESSION_DATA_*`. (#55)
+- `KEY_HINT_WRONG`: while watching, the next key isn't the one that `EXT-X-PRELOAD-HINT` announced. (#53)
+- **Broken playlists that nothing noticed before**: `LL_PARTS_OUT_OF_ORDER`, when partial segments are in another order than their numbers or byte ranges, and `BYTERANGE_WITHOUT_URI`, when an `EXT-X-BYTERANGE` comes after the last segment, where it applies to nothing. (#50)
+
+Checks that follow Apple's draft of June 2026 say "June 2026 preview" in their reference, because it can still change.
+
+### Changed
+- `LL_PART_TOO_SHORT` also reports partial segments with a duration of 0.
+- `VALUE_IMPLAUSIBLE` also reports I-frame playlists with more than ten times the bitrate of the video in the same resolution, and byte ranges of more than 500 Mbit/s.
+- `LL_HOLD_BACK_TOO_LONG` works in delta updates, too.
+
+### Fixed
+- `EXT-X-PRELOAD-HINT` with `TYPE=KEY` was an error. It is new in the draft of June 2026, and its attributes are checked now. (#53)
+- `SEGMENT_DURATION_MISMATCH` was a false alarm for IMSC subtitles.
+- `LL_PART_TOO_SHORT` was a false alarm for partial segments that the current draft allows to be short: those with `INDEPENDENT=YES`, gaps, and the one before a gap.
+- The [test with damaged playlists](evaluation/README.md#broken-playlists) counted some that are still valid as missed, such as one with a preload hint in another place. With that corrected, this version misses 38 of 8,886.
+
 ## 1.1.0 (2026-12-22)
 
 Low-latency streams are checked from one reload to the next, and `--watch` says when things happened.

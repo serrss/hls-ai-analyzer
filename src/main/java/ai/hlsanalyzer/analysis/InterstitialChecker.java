@@ -58,13 +58,13 @@ final class InterstitialChecker {
     return reports;
   }
 
-  /** An interstitial to load, with the playlist that schedules it. */
-  private record Break(DateRange range, URI uri, boolean list, Playlist playlist) {
-
-    String source() {
-      return playlist.uri() == null ? "(input)" : playlist.uri().toString();
-    }
-  }
+  /**
+   * An interstitial to load.
+   *
+   * @param source the playlist or the schedule that has it
+   * @param line   its line in the playlist, or null when it is from a schedule
+   */
+  private record Break(DateRange range, URI uri, boolean list, String source, Integer line) {}
 
   /**
    * Checks up to {@code max} interstitials.
@@ -75,16 +75,19 @@ final class InterstitialChecker {
     // The same ad may be scheduled several times, and by every variant. It is loaded once.
     Map<URI, Map<String, Break>> byUri = new LinkedHashMap<>();
     boolean live = false;
+    ScheduleLoader schedules = new ScheduleLoader(fetcher, progress, max == 0 ? 0 : fetcher.isRecorded() ? Integer.MAX_VALUE : max);
     for (Playlist p : playlists) {
       live |= p.isLive();
+      String source = p.uri() == null ? "(input)" : p.uri().toString();
       for (DateRange r : DateRange.of(p)) {
-        Break b = r.isInterstitial() ? toLoad(r, p) : null;
-        if (b != null) {
-          byUri.computeIfAbsent(b.uri(), k -> new LinkedHashMap<>()).putIfAbsent(r.id() == null ? "line " + r.line()
-              : r.id(), b);
+        if (r.isInterstitial()) {
+          add(toLoad(r, p.uri(), source, r.line()), byUri);
+        } else if (r.isSchedule()) {
+          schedules.load(r, p).forEach(s -> add(toLoad(s.range(), s.file(), s.file().toString(), null), byUri));
         }
       }
     }
+    findings.addAll(schedules.findings());
     List<Map<String, Break>> all = List.copyOf(byUri.values());
     // The player decided which ones to load. The others in a recording are skipped without a word.
     int n = fetcher.isRecorded() && max > 0 ? all.size() : Math.min(max, all.size());
@@ -93,20 +96,27 @@ final class InterstitialChecker {
     return all.size();
   }
 
-  private static Break toLoad(DateRange r, Playlist p) {
+  private static void add(Break b, Map<URI, Map<String, Break>> byUri) {
+    if (b != null) {
+      byUri.computeIfAbsent(b.uri(), k -> new LinkedHashMap<>()).putIfAbsent(b.range().id() == null ? "line " + b.line() : b.range().id(), b);
+    }
+  }
+
+  /** @param base what the address of a list is relative to */
+  private static Break toLoad(DateRange r, URI base, String source, Integer line) {
     boolean list = r.has("X-ASSET-LIST");
     String raw = r.get(list ? "X-ASSET-LIST" : "X-ASSET-URI");
     if (raw == null || list == r.has("X-ASSET-URI")) {
       return null; // already reported by DateRangeRules
     }
-    URI uri = Uris.resolve(list ? p.uri() : null, raw);
-    return uri == null || !uri.isAbsolute() ? null : new Break(r, uri, list, p);
+    URI uri = Uris.resolve(list ? base : null, raw);
+    return uri == null || !uri.isAbsolute() ? null : new Break(r, uri, list, source, line);
   }
 
   /** Loads what all these date ranges schedule. */
   private void load(List<Break> breaks) {
     Break first = breaks.get(0);
-    Double total = first.list() ? loadList(first) : loadAsset(first.uri(), first.source(), first.range().line());
+    Double total = first.list() ? loadList(first) : loadAsset(first.uri(), first.source(), first.line());
     if (total != null) {
       breaks.forEach(b -> compare(b, total));
     }
@@ -127,14 +137,14 @@ final class InterstitialChecker {
     boolean limited = limit != null && limit < total && declared != null && Math.abs(declared - limit) <= TOLERANCE;
     if (declared != null && !limited && Math.abs(declared - total) > TOLERANCE) {
       add(Severity.WARNING, "INTERSTITIAL_DURATION_MISMATCH", String.format("%s is %.1fs, but the interstitial lasts "
-          + "%.1fs.", name, declared, total), b.source(), b.range().line());
+          + "%.1fs.", name, declared, total), b.source(), b.line());
     }
   }
 
   /** Loads an asset list and its assets. Returns how long they last together, or null if that isn't known. */
   private Double loadList(Break b) {
     progress.accept("interstitial list " + b.uri());
-    Response r = fetch(b.uri(), MAX_LIST_BYTES, "asset list", b.source(), b.range().line());
+    Response r = fetch(b.uri(), MAX_LIST_BYTES, "asset list", b.source(), b.line());
     if (r == null) {
       return null;
     }

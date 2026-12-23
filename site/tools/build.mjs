@@ -107,6 +107,15 @@ const sessionRows = requests.map((r) => {
 const sessionFindings = SESSION.findings.map((f) => `
         <li class="${level(f.severity)}"><p class="f-top"><b><a data-check="${f.code}" href="/checks/${f.code}">${f.code}</a></b></p><p class="f-msg">${esc(f.message)}</p></li>`).join("");
 
+// ---- what a stream offers to people who can't hear or see it, and the quality that lost its captions
+const HEARD = JSON.parse(read(site, "samples", "captions", "report.json"));
+if (HEARD.findings.length !== 1) fail("the stream with captions should have one finding");
+const language = new Intl.DisplayNames(["en"], { type: "language" });
+const offers = [["closedCaptions", "Closed captions"], ["sdhSubtitles", "Subtitles with sounds"], ["subtitles", "Other subtitles"], ["audioDescription", "Audio description"]].map(([key, label]) => `
+        <div><dt>${label}</dt><dd>${HEARD.accessibility[key].map((r) => `${esc(language.of(r.language))}${r.channel ? `, channel ${esc(r.channel)}` : ""}`).join(", ") || "None"}</dd></div>`).join("");
+const captionFinding = HEARD.findings.map((f) => `
+        <li class="${level(f.severity)}"><p class="f-top"><b><a data-check="${f.code}" href="/checks/${f.code}">${f.code}</a></b><em>line ${f.line}</em></p><p class="f-msg">${esc(f.message)}</p></li>`).join("");
+
 // ---- the example on the home page: a stream drawn over time, and where in it each finding is
 const LANES = [["1080p", "Video 1080p", "film"], ["720p", "Video 720p", "film"], ["360p", "Video 360p", "film"], ["audio", "Sound", "sound"], ["subs", "Subtitles", "text"]].map(([name, label, kind]) => {
   const lane = { name, label, kind, file: `${name}.m3u8`, blocks: [], cuts: 0, key: 0, total: 0 };
@@ -441,8 +450,8 @@ const rulePage = (c, group) => {
 
 const values = {
   aiPlaylists: ai.answered, aiStatus: alone.statusRight, aiSeverity: alone.severitiesRight, aiIssues: alone.issues, aiInvented: alone.codesInvented, aiNamed: held.errorsNamed, aiErrors: held.errors,
-  examples: examples.size, evalTop, brokenRows, brokenBar: bar(brokenSum), brokenWays: Object.keys(WAYS).length, brokenBefore: damage.before.version,
-  brokenMissedBefore: num(damage.before.missed), ...Object.fromEntries(Object.entries(brokenSum).map(([k, n]) => [`broken${k[0].toUpperCase()}${k.slice(1)}`, num(n)])),
+  examples: examples.size, evalTop, brokenRows, brokenBar: bar(brokenSum), brokenWays: Object.keys(WAYS).length,
+  ...Object.fromEntries(Object.entries(brokenSum).map(([k, n]) => [`broken${k[0].toUpperCase()}${k.slice(1)}`, num(n)])),
   hlsjs: HLSJS,
   evalStreams: run.streams, evalFail: run.status.FAIL, evalWarn: run.status.WARN, evalClean: run.status.OK, evalGone: run.notFetched, strip,
   evalSeconds: run.medianSeconds, evalVersion: run.version,
@@ -450,7 +459,7 @@ const values = {
   version, total, errors: count("ERROR"), warnings: count("WARNING"), infos: count("INFO"),
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
-  sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
+  sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, offers, captionFinding, captionSummary: summary(HEARD.counts), sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
   streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame, sheet, runs,
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };

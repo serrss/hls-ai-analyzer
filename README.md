@@ -18,7 +18,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 
 ## What it checks
 
-Every check has a page with what it means, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET). 187 of them have [an example](docs/EXAMPLES.md): a playlist with the mistake, and the same playlist without it. `--explain` prints it:
+Every check has a page with what it means, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET). 196 of them have [an example](docs/EXAMPLES.md): a playlist with the mistake, and the same playlist without it. `--explain` prints it:
 
 ```
 $ java -jar hls-analyzer.jar --explain MEDIA_DEFAULT_WITHOUT_AUTOSELECT
@@ -39,13 +39,15 @@ https://hls-ai-analyzer.com/checks/MEDIA_DEFAULT_WITHOUT_AUTOSELECT
 - **Master playlists**: `BANDWIDTH`/`CODECS`/`RESOLUTION`/`FRAME-RATE` on every variant, `AUDIO`/`VIDEO`/`SUBTITLES`/`CLOSED-CAPTIONS` group references, `EXT-X-MEDIA` rendition rules (names, defaults, `INSTREAM-ID`), I-frame playlists, session data.
 - **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations and media timestamps that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
 - **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, timestamps that jump from one segment to the next, WebVTT headers, cue times and `X-TIMESTAMP-MAP` (§3.5), and subtitles that don't appear at the same time as the video they belong to. **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
+- **Captions and subtitles**: whether the closed captions that the playlist promises (CEA-608 and CEA-708) are really in the video, in every quality, and whether there are any that it doesn't mention. IMSC subtitles (TTML in fMP4) are read like WebVTT: broken XML, times that belong to another segment, styles that aren't there. Each report of a master playlist lists what the stream offers to people who are deaf, hard of hearing or blind, by language.
+- **Names and menus** for audio and subtitles (RFC 8216bis draft, Appendix E and G): the JSON files behind `EXT-X-SESSION-DATA` load, and fit the renditions of the playlist.
 - **Picture and sound** (only with `--content`): black, frozen and silent segments, broken data, steps in loudness, and qualities that don't show the same picture at the same time, [see below](#look-at-the-picture).
 - **DRM** with FairPlay, Widevine and PlayReady, without a license: systems that ask for different keys, segments encrypted with another key or scheme than the playlist says, data that can't be read, and media that should be encrypted and isn't, [see below](#with-drm).
 - **Low-Latency HLS** (RFC 8216bis draft): partial segments against `PART-TARGET` and their parent segment's duration, required `EXT-X-PART`/`EXT-X-PART-INF` attributes, `EXT-X-SERVER-CONTROL` (blocking reload, `HOLD-BACK` ≥ 3 × target duration, `PART-HOLD-BACK` ≥ 2–3 × part target, `CAN-SKIP-UNTIL` ≥ 6 × target duration), preload hints, rendition reports, and delta updates with `EXT-X-SKIP` (sequence numbers stay correct). LL-HLS playlists show their part target in the report.
 - **Content steering** (RFC 8216bis draft): the tag, pathways that don't offer the same variants, and the steering manifest from the server. It must name pathways that exist, and the clones it describes must lead to playlists that load.
-- **Live streams**: a playlist that caches keep too long. With `--watch`, all qualities and languages at the same time: segments only appended at the end and removed from the start, published segments, their dates and announced ad breaks never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls, and a quality that falls behind the others, [see below](#watch-a-live-stream). Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it. Their parts may not change or disappear, preload hints have to come true, and a delta update (`_HLS_skip=YES`) has to fit the full playlist.
+- **Live streams**: a playlist that caches keep too long. With `--watch`, all qualities and languages at the same time: segments only appended at the end and removed from the start, published segments, their dates and announced ad breaks never change, media and discontinuity sequence numbers move correctly, target duration stays put, stalls, and a quality that falls behind the others, [see below](#watch-a-live-stream). Servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, like a low-latency player does, and must hold back the answer until they have it. Their parts may not change or disappear, preload hints for parts and keys have to come true, and a delta update (`_HLS_skip=YES`) has to fit the full playlist.
 - **Playback** (only with `--simulate`): how the stream plays on 3G, in a train or on any other connection, with the real size of each segment. When the first picture comes, which quality is on screen, and where playback stops, [see below](#simulate-playback).
-- **Interstitials** (ads and other content that `EXT-X-DATERANGE` inserts, RFC 8216bis draft): the tag's attributes, the schedule, and the same breaks in every variant. The asset list is requested from the ad server and the playlist of each asset is loaded and checked like any other: it must be complete and as long as declared.
+- **Interstitials** (ads and other content that `EXT-X-DATERANGE` inserts, RFC 8216bis draft): the tag's attributes, the schedule, and the same breaks in every variant. The asset list is requested from the ad server and the playlist of each asset is loaded and checked like any other: it must be complete and as long as declared. A Date Range Schedule, the JSON file with many breaks that Apple's draft of June 2026 introduced, is loaded and checked with everything in it.
 - **SCTE-35** ad signals in `EXT-X-DATERANGE`: `SCTE35-OUT`, `SCTE35-IN` and `SCTE35-CMD` are decoded. The message must be complete, with a correct checksum, in the attribute for its direction, and agree with `PLANNED-DURATION`.
 - **Recordings** (`.har` files): what a player really got, [see below](#recordings-of-a-player). Every reload of a live playlist against the one before, failed requests, and segments that took longer to download than to play.
 - **Apple devices** (only with `--profile apple`): more than 50 rules from Apple's [HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html), [see below](#for-apple-devices). Among them: codecs and levels that iPhone and Apple TV can play, captions and audio descriptions, I-frame playlists, key frames every two seconds, declared against real bitrates, FairPlay and HDCP, and playlists that the server compresses.
@@ -93,7 +95,7 @@ java -jar hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```
-hls-analyzer 1.1.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.2.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -169,7 +171,7 @@ java -jar hls-analyzer.jar --no-ai --streams channels.txt --html report.html
 ```
 
 ```
-hls-analyzer 1.1.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+hls-analyzer 1.2.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
 
 Streams
   GONE  Music   not loaded: HTTP 404
@@ -224,6 +226,8 @@ A live playlist can be correct each time you look and still go wrong from one lo
 {"time":"2026-12-22T13:15:20Z","severity":"WARNING","code":"STREAM_STALLED","playlist":"1280x720 3.00 Mbps","uri":"https://example.com/live/720p.m3u8","message":"New segments again after 37s.","over":true,"seconds":37.0}
 ```
 
+- `--webhook URL` sends each warning and error to a chat or an alerting system when it begins, and again when it is over. Slack and Discord get a message, any other address the JSON above. `--webhook env:NAME` takes the address from an environment variable, because whoever has it can write to your channel. Tokens in stream addresses are always replaced.
+- `--metrics FILE` writes numbers for [Prometheus](https://prometheus.io) after each reload: reloads and failures, new segments, the time of the last one, and whether a playlist is stalled. Its node exporter reads the file when the name ends in `.prom` (`--collector.textfile.directory`). An alert needs one line, such as `hls_playlist_stalled == 1` or `time() - hls_playlist_last_load_timestamp_seconds > 60`.
 - The exit code is the same as without `--watch`, so a scheduled job can watch a stream for a few minutes and fail when something is wrong.
 
 [hls-ai-analyzer.com/live](https://hls-ai-analyzer.com/live) does the same in the browser and draws each quality as it arrives, when the server lets other sites read its playlists (CORS). It has an example stream to try.
@@ -366,6 +370,8 @@ const { findings } = check([{ url, text }]);
 | `--simulate CONNECTIONS` | Also [simulate playback](#simulate-playback) on these connections, e.g. `3g,4g,train,5mbps/100ms`. |
 | `--watch DURATION` | Also [watch a live stream](#watch-a-live-stream) for e.g. `90s` or `5m`. |
 | `--events FILE` | With `--watch`: write what happens to `FILE` while it does, one JSON object per line. Adds to a file that exists. |
+| `--metrics FILE` | With `--watch`: write numbers about the playlists to `FILE` after each reload, in the text format of Prometheus. |
+| `--webhook URL` | With `--watch`: send warnings and errors to `URL` when they begin and when they are over. `env:NAME` takes it from an environment variable. |
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
 | `--timeout SECONDS` | How long to wait for an answer, and for more data once it has begun (default `15`). A response may take 10 times as long in all. |
 | `--config FILE` | Properties file with AI settings. |

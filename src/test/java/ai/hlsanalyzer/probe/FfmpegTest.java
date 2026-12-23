@@ -107,7 +107,7 @@ class FfmpegTest {
 
     private ProcessHandle started() throws Exception {
       Path pid = dir.resolve("pid");
-      for (int i = 0; i < 1000 && (!Files.exists(dir.resolve("arguments")) || Files.size(dir.resolve("arguments")) == 0); i++) {
+      for (int i = 0; i < 1000 && (!Files.exists(dir.resolve("arguments")) || !Files.readString(dir.resolve("arguments")).contains("/gray\n")); i++) {
         Thread.sleep(10);
       }
       return ProcessHandle.of(Long.parseLong(Files.readString(pid).strip())).orElse(null);

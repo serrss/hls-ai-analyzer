@@ -198,6 +198,16 @@ public final class Main implements Callable<Integer> {
           + "alert. Adds to a file that exists.")
   Path events;
 
+  @Option(names = "--metrics", paramLabel = "FILE",
+      description = "With --watch: write numbers about the playlists to FILE after each reload, in the text format of "
+          + "Prometheus. Its node exporter reads files that end in .prom.")
+  Path metrics;
+
+  @Option(names = "--webhook", paramLabel = "URL",
+      description = "With --watch: send each warning and error to URL when it begins and when it is over. Slack and Discord "
+          + "get a message, other addresses the JSON of --events. env:NAME takes the URL from an environment variable.")
+  String webhook;
+
   @Option(names = "--stream", paramLabel = "TEXT",
       description = "With a .har file that has several streams: check the one with TEXT in its URL (default: the one with "
           + "the most requests).")
@@ -306,16 +316,16 @@ public final class Main implements Callable<Integer> {
     return cl;
   }
 
-  private EventLog eventLog;
+  private Monitoring monitoring;
 
   @Override
   public Integer call() {
     try {
       return check();
     } finally {
-      if (eventLog != null) {
+      if (monitoring != null) {
         try {
-          eventLog.close();
+          monitoring.close();
         } catch (IOException e) {
           // each line was written on its own, so nothing is lost
         }
@@ -382,8 +392,9 @@ public final class Main implements Callable<Integer> {
         return EXIT_USAGE;
       }
     }
-    if (events != null && watchFor == null) {
-      err.println("hls-analyzer: --events goes with --watch: it is about what happens over time");
+    String monitored = events != null ? "--events" : metrics != null ? "--metrics" : webhook != null ? "--webhook" : null;
+    if (monitored != null && watchFor == null) {
+      err.println("hls-analyzer: " + monitored + " goes with --watch: it is about what happens over time");
       return EXIT_USAGE;
     }
     List<Network> networks = new ArrayList<>();
@@ -417,11 +428,23 @@ public final class Main implements Callable<Integer> {
     int parallel = streams == null ? jobs : Math.min(jobs, 2);
     StreamCheck check = new StreamCheck(timeout, new AnalysisOptions(variants, segments, parallel, interstitials, profile), sample,
         probe ? ffprobe : null, decoder, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4, ignored, workingDir);
-    if (events != null) {
+    if (monitored != null) {
+      String option = null;
       try {
-        eventLog = new EventLog(events, redact, s -> err.println("hls-analyzer: " + Sanitize.text(s)));
-      } catch (IOException e) {
-        err.println("hls-analyzer: --events: cannot write " + events + ": " + Sanitize.text(firstLine(e)));
+        Consumer<String> problem = m -> err.println("hls-analyzer: " + Sanitize.text(m));
+        option = "--webhook";
+        URI address = webhook == null ? null : Webhook.address(webhook, System::getenv);
+        option = "--metrics: cannot write " + metrics;
+        MetricsFile numbers = metrics == null ? null : new MetricsFile(metrics, problem);
+        if (numbers != null) {
+          // A service manager or Ctrl+C ends a long watch, and the file must not say that it goes on.
+          Runtime.getRuntime().addShutdownHook(new Thread(numbers::close, "metrics"));
+        }
+        option = "--events: cannot write " + events;
+        EventLog log = events == null ? null : new EventLog(events, redact, problem);
+        monitoring = new Monitoring(log, numbers, address == null ? null : new Webhook(address, problem));
+      } catch (IOException | IllegalArgumentException e) {
+        err.println("hls-analyzer: " + option + ": " + Sanitize.text(firstLine(e)));
         return EXIT_USAGE;
       }
     }
@@ -497,7 +520,7 @@ public final class Main implements Callable<Integer> {
     AnalysisReport report;
     try {
       report = check.run(new StreamCheck.Target(uri, recorded, referenceUri, ownHeaders, fix, known), progress,
-          eventLog == null ? null : eventLog.of(null));
+          monitoring == null ? null : monitoring.of(null, uri.toString()));
     } catch (FetchException e) {
       err.println("hls-analyzer: could not fetch " + Sanitize.text(clean(e.uri() + ": " + e.getMessage())));
       return EXIT_FETCH;
@@ -551,7 +574,7 @@ public final class Main implements Callable<Integer> {
     }
     Overview overview;
     try {
-      overview = new ListCheck(check, lines, fix, known, progress, eventLog).run(list, jobs);
+      overview = new ListCheck(check, lines, fix, known, progress, monitoring).run(list, jobs);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return EXIT_ERROR;
@@ -691,7 +714,7 @@ public final class Main implements Callable<Integer> {
   }
 
   /** Jackson puts the position, and parts of the file, on the lines after the first. */
-  private static String firstLine(IOException e) {
+  private static String firstLine(Exception e) {
     String message = e instanceof java.nio.file.NoSuchFileException ? "no such file" : String.valueOf(e.getMessage());
     return message.lines().findFirst().orElse(message);
   }

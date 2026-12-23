@@ -254,6 +254,11 @@ table { width: 100%; border-collapse: collapse; }
 .leak .found, .session .found { border-left: 0; border-top: 1px solid var(--line); }
 .leak .found ul { height: 264px; }
 .leak .f-msg { font-size: 14px; }
+.offers { margin: 0; padding: 8px 20px; }
+.offers div { display: flex; justify-content: space-between; gap: 24px; padding: 11px 0; font-size: 15px; }
+.offers div + div { border-top: 1px solid var(--line); }
+.offers dt { color: var(--muted); }
+.offers dd { margin: 0; text-align: right; }
 .falls { padding: 12px 20px 14px; }
 .falls p { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; color: var(--faint); }
 .falls span { font: 400 12px/1.5 var(--mono); font-stretch: 87.5%; }

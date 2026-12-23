@@ -26,6 +26,8 @@ public final class DateRangeRules {
   private static final String RFC = "RFC 8216 §4.3.2.7";
   private static final String BIS = "RFC 8216bis, EXT-X-DATERANGE";
   public static final String APPENDIX = "RFC 8216bis, Appendix D";
+  private static final String PRELOADS = "RFC 8216bis, Appendix F";
+  public static final String SCHEDULES = PlaylistValidator.PREVIEW + "Appendix H";
   private static final String SPLICES = "RFC 8216 §4.3.2.7.1";
   private static final String SPLICE_OUT = "SCTE35-OUT";
   private static final String SPLICE_IN = "SCTE35-IN";
@@ -47,15 +49,32 @@ public final class DateRangeRules {
   /** The lines of messages with a wrong checksum, by the attribute they are in. An encoder that gets it wrong always does. */
   private final Map<String, List<Integer>> checksums = new LinkedHashMap<>();
 
-  private DateRangeRules(Playlist p, String source) {
+  /** What relative addresses are relative to: the playlist, or the schedule that a date range comes from. */
+  private final URI base;
+
+  private DateRangeRules(Playlist p, String source, URI base) {
+    this.base = base;
     this.p = p;
     this.source = source;
   }
 
   static List<Finding> check(Playlist p, String source) {
-    DateRangeRules rules = new DateRangeRules(p, source);
+    DateRangeRules rules = new DateRangeRules(p, source, p.uri());
     rules.run();
     return rules.out;
+  }
+
+  /** What is wrong with a date range from a schedule. The findings have no line, because the file isn't a playlist. */
+  public static List<Finding> scheduled(DateRange r, Playlist p, URI schedule) {
+    DateRangeRules rules = new DateRangeRules(p, schedule.toString(), schedule);
+    rules.checkRange(r);
+    if (r.isInterstitial()) {
+      rules.checkInterstitial(r);
+    } else if (r.isSchedule()) {
+      rules.checkScheduleTag(r);
+    }
+    String which = r.id() == null ? "A date range without ID: " : "Date range \"" + shorten(r.id()) + "\": ";
+    return rules.out.stream().map(f -> new Finding(f.severity(), f.code(), which + f.message(), f.source(), null, f.reference())).toList();
   }
 
   private void run() {
@@ -79,6 +98,81 @@ public final class DateRangeRules {
       interstitials.forEach(this::checkInterstitial);
       checkSchedule(interstitials);
     }
+    ranges.stream().filter(DateRange::isSchedule).forEach(this::checkScheduleTag);
+    ranges.stream().filter(DateRange::isPreload).forEach(r -> checkPreload(r, ranges));
+  }
+
+  // ---------------------------------------------------------------- schedules and preloading
+
+  private void checkScheduleTag(DateRange r) {
+    String problem = uriProblem(r, "X-URI");
+    if (problem != null) {
+      add(Severity.ERROR, "SCHEDULE_URI_INVALID", "A Date Range Schedule " + problem + " Players find nothing to schedule.", r.line(), SCHEDULES);
+    }
+  }
+
+  /** What is wrong with an address that a date range must have, or null. */
+  private String uriProblem(DateRange r, String name) {
+    String value = r.get(name);
+    if (value == null || value.isBlank()) {
+      return "needs " + name + " with an address.";
+    }
+    return !r.isQuoted(name) ? "needs quotes around " + name + "." : !hasUnknownVariable(value) && Uris.resolve(base, value) == null
+        ? "has an " + name + " that isn't a valid URI." : null;
+  }
+
+  private void checkPreload(DateRange r, List<DateRange> all) {
+    List<String> problems = new ArrayList<>();
+    String uri = uriProblem(r, "X-URI");
+    if (uri != null) {
+      problems.add("It " + uri);
+    }
+    List<String> missing = java.util.stream.Stream.of("X-TARGET-ID", "X-TARGET-CLASS").filter(n -> !r.has(n)).toList();
+    if (!missing.isEmpty()) {
+      problems.add("It needs " + String.join(" and ", missing) + "," + (missing.size() == 1 ? " which says" : " which say") + " what the file is for.");
+    }
+    if (!r.has("DURATION") && !r.has("END-DATE")) {
+      problems.add("It needs DURATION or END-DATE, which say how long there is time to load the file.");
+    }
+    List<String> extra = java.util.stream.Stream.of("CUE", "END-ON-NEXT").filter(r::has).toList();
+    if (!extra.isEmpty()) {
+      problems.add("It must not have " + String.join(" or ", extra) + ".");
+    }
+    String join = r.get("X-DURATION-AT-JOIN");
+    if (join != null && (r.isQuoted("X-DURATION-AT-JOIN") || seconds(join) == null || seconds(join) == 0)) {
+      problems.add("X-DURATION-AT-JOIN must be a number of seconds above 0, without quotes.");
+    }
+    if (!problems.isEmpty()) {
+      add(Severity.ERROR, "PRELOAD_RANGE_INVALID", "This date range tells players to load something early, but they can't use it. "
+          + String.join(" ", problems), r.line(), PRELOADS);
+    }
+    DateRange target = all.stream().filter(t -> t.id() != null && t.id().equals(r.get("X-TARGET-ID"))).findFirst().orElse(null);
+    if (target == null || !missing.isEmpty() || uri != null) {
+      return; // it usually comes later
+    }
+    String wasted = null;
+    if (!r.get("X-TARGET-CLASS").equals(target.get("CLASS"))) {
+      wasted = "X-TARGET-CLASS is \"" + shorten(r.get("X-TARGET-CLASS")) + "\", but \"" + shorten(target.id()) + "\" "
+          + (target.has("CLASS") ? "has the CLASS \"" + shorten(target.get("CLASS")) + "\"" : "has no CLASS");
+    } else {
+      List<String> loads = java.util.stream.Stream.of("X-ASSET-URI", "X-ASSET-LIST", "X-URI").map(target::get).filter(java.util.Objects::nonNull).toList();
+      if (!loads.isEmpty() && loads.stream().noneMatch(u -> sameAddress(u, r.get("X-URI")))) {
+        wasted = "X-URI is not the address that \"" + shorten(target.id()) + "\" loads";
+      }
+    }
+    if (wasted != null) {
+      add(Severity.WARNING, "PRELOAD_RANGE_USELESS", wasted + ". Players throw away what they loaded early, and load the right file when "
+          + "they need it.", r.line(), PRELOADS);
+    }
+  }
+
+  private boolean sameAddress(String a, String b) {
+    if (a.equals(b) || hasUnknownVariable(a) || hasUnknownVariable(b)) {
+      return true;
+    }
+    URI x = Uris.resolve(base, a);
+    URI y = Uris.resolve(base, b);
+    return x == null || x.equals(y);
   }
 
   // ---------------------------------------------------------------- every date range
@@ -284,10 +378,10 @@ public final class DateRangeRules {
       String value = r.get(name);
       if (value != null && !r.isQuoted(name)) {
         invalid(name + " must be a quoted-string.", line);
-      } else if (value != null && !hasUnknownVariable(value) && Uris.resolve(p.uri(), value) == null) {
+      } else if (value != null && !hasUnknownVariable(value) && Uris.resolve(base, value) == null) {
         invalid(name + " is not a valid URI.", line);
       } else if (name.equals("X-ASSET-URI") && isRelative(value)) {
-        invalid("X-ASSET-URI must be an absolute URI. Only X-ASSET-LIST may be relative to the playlist.", line);
+        invalid("X-ASSET-URI must be an absolute URI. Only X-ASSET-LIST may be relative.", line);
       }
     }
     checkNumber(r, "X-RESUME-OFFSET", SIGNED_FLOAT, "a number of seconds");
