@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.0.0-rc.1 (2026-12-22)
+
+The first version with a promise: what you build on it keeps working until 2.0.
+
+### Added
+- **What stays the same**: check codes, options, exit codes, the JSON report and the JavaScript module are stable for all 1.x versions. [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) says what that includes and what can still change. Tests compare each build with what 1.0.0 had.
+- **A schema for the JSON report**: [report.schema.json](docs/report.schema.json). Reports start with `schemaVersion`.
+- **Homebrew**: `brew install serrss/tap/hls-analyzer` brings Java and FFmpeg along.
+- **Docker image**: `ghcr.io/serrss/hls-ai-analyzer`, for Intel and ARM, with FFmpeg. It is signed like the jar.
+- **`uses: serrss/hls-ai-analyzer@v1`**: the GitHub Action can follow the newest 1.x version. Full versions such as `@v1.0.0` still work.
+- **19 checks**, 326 in all. They come from damaging 96 valid playlists in 7,826 ways and looking at what went unnoticed: misspelled, unknown, empty and repeated attributes, tags that are there twice, byte ranges that overlap or don't exist, a missing `EXT-X-MAP`, a start outside the playlist, and values that can't be meant. 0.18.0 missed 1,080 of these playlists, this version misses 84.
+- [How it's tested](https://hls-ai-analyzer.com/tested), with what it misses, [features](https://hls-ai-analyzer.com/features) and [installation](https://hls-ai-analyzer.com/install) are pages of their own on the website. The home page is shorter.
+- [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Changed
+- **The AI review is held to the findings.** Each point names the findings it is based on. Its severity and the status come from the checks, a code that no check reported is dropped, and what no check confirms is marked as an observation. Errors that the review leaves out are listed in a note.
+- **A stream without findings isn't sent to a model.** In [a test](evaluation/README.md#the-ai-review), a small model called flawless playlists broken.
+- `VERSION_TOO_LOW` knows the features of versions 8 to 12, too, and from version 13 on, `INSTREAM-ID` is allowed for other renditions than closed captions.
+
+### Upgrading from 0.18.0
+- A stream that passed can have new findings. `--baseline` with an earlier report shows only what is new, and `--ignore` leaves a check out.
+
 ## 0.18.0 (2026-12-20)
 
 ### Added

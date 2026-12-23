@@ -267,7 +267,7 @@ class LowLatencyParserTest {
     }
 
     /**
-     * APP BUG: {@link Playlist#partTarget()} is documented as "null when absent or malformed", but
+     * {@link Playlist#partTarget()} is documented as "null when absent or malformed", but
      * uses Double.parseDouble, so values that are not an RFC 8216 decimal-floating-point are returned
      * as numbers.
      */

@@ -9,7 +9,6 @@ const el = (name, text, className) => {
   return e;
 };
 const form = $("form"), field = form.elements;
-const version = document.querySelector("[data-version]").dataset.version;
 const CHECKS = ["apple", "content", "slow", "live", "compare", "login", "fix"];
 const TARGET_NAMES = { one: "Its address", list: "The file with their addresses", files: "The main playlist", har: "The file" };
 
@@ -76,7 +75,7 @@ function show() {
   $("target-name").textContent = TARGET_NAMES[c.what];
   field.target.placeholder = TARGETS[c.what];
 
-  const { files, parts, needs } = compose(c, version);
+  const { files, parts, needs } = compose(c);
   $("files").replaceChildren(...files.map(block));
   $("parts").replaceChildren(...parts.map(({ code, text }) => { const d = el("div"), t = el("dt"); t.append(el("code", code)); d.append(t, el("dd", text)); return d; }));
   $("needs").textContent = `You need ${needs.length > 1 ? `${needs.slice(0, -1).join(", ")} and ${needs.at(-1)}` : needs[0]}.`;

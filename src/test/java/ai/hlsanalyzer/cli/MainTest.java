@@ -98,6 +98,11 @@ class MainTest {
     return Files.writeString(work.resolve(name), lines(lines));
   }
 
+  /** Without errors or warnings, but with something to explain, so the model is asked. */
+  private String withInfo() throws IOException {
+    return write("info.m3u8", "#EXTM3U", "#EXT-X-TARGETDURATION:6", "#EXT-X-FOO", "#EXTINF:6,", "a.ts", "#EXT-X-ENDLIST").toString();
+  }
+
   private static String fixture(String resource) {
     return Fixtures.path(resource).toString();
   }
@@ -511,7 +516,7 @@ class MainTest {
               + "\\\"cut \\\\ud83d\\\",\\\"issues\\\":[]}\"}}]}"));
       Path html = work.resolve("r.html");
       Run r = run(env("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", server.base()), "-q", "--segments", "0", "--ffprobe",
-          work.resolve("x").toString(), "--html", html.toString(), fixture("media/valid-media.m3u8"));
+          work.resolve("x").toString(), "--html", html.toString(), withInfo());
       assertEquals(0, r.code(), r.err());
       assertTrue(Files.readString(html).contains("<p>cut "));
     }
@@ -809,7 +814,7 @@ class MainTest {
     private static final String OK_COMPLETION = "{\"choices\":[{\"message\":{\"content\":\"{\\\"status\\\":"
         + "\\\"FAIL\\\",\\\"summary\\\":\\\"Fix the target duration.\\\",\\\"issues\\\":[{\\\"severity\\\":"
         + "\\\"error\\\",\\\"title\\\":\\\"EXTINF too long\\\",\\\"explanation\\\":\\\"Two segments exceed it.\\\","
-        + "\\\"recommendation\\\":\\\"Raise it to 8.\\\"}]}\"}}],\"usage\":{\"total_tokens\":99}}";
+        + "\\\"recommendation\\\":\\\"Raise it to 8.\\\",\\\"codes\\\":[\\\"EXTINF_EXCEEDS_TARGET\\\"]}]}\"}}],\"usage\":{\"total_tokens\":99}}";
 
     @Test
     void reviewIsAddedWithKeyFromEnvironment() throws Exception {
@@ -834,7 +839,7 @@ class MainTest {
       Path cfg = Files.writeString(work.resolve("ai.properties"), "openai.api.key=" + KEY + "\nopenai.base.url="
           + server.base() + "\nopenai.model=file-model\nopenai.project.id=proj_file\n");
       Run r = run(Map.of(), "-q", "--segments", "0", "--config", cfg.toString(), "--ffprobe",
-          work.resolve("x").toString(), fixture("media/valid-media.m3u8"));
+          work.resolve("x").toString(), withInfo());
       assertEquals(0, r.code(), r.err());
       assertTrue(r.out().contains("AI review (file-model)"), r.out());
       assertEquals("proj_file", server.requests("/v1/chat/completions").get(0).header("OpenAI-Project"));
@@ -849,12 +854,35 @@ class MainTest {
       assertTrue(r.out().contains("note: AI review skipped"), r.out());
     }
 
+    /** Asked about a clean stream, models make problems up. */
+    @Test
+    void aCleanStreamIsNotReviewed() {
+      server.route("/v1/chat/completions", TestServer.text(200, "application/json", OK_COMPLETION));
+      Run r = run(env("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", server.base()), "--segments", "0", "--ffprobe",
+          work.resolve("x").toString(), fixture("media/valid-media.m3u8"));
+      assertEquals(0, r.code(), r.err());
+      assertTrue(r.out().contains("note: AI review skipped: the checks found nothing to explain."), r.out());
+      assertFalse(r.out().contains("AI review ("), r.out());
+      assertFalse(r.err().contains("Asking"), r.err());
+      assertTrue(server.requests().isEmpty());
+    }
+
+    @Test
+    void errorsThatTheReviewIsSilentAboutAreListed() {
+      server.route("/v1/chat/completions", TestServer.text(200, "application/json", OK_COMPLETION));
+      Run r = run(env("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", server.base()), "-q", "--segments", "0", "--ffprobe",
+          work.resolve("x").toString(), fixture("playlists/media-broken.m3u8"));
+      assertTrue(r.out().contains("Based on EXTINF_EXCEEDS_TARGET"), r.out());
+      String note = r.out().lines().filter(l -> l.contains("The AI review doesn't mention these errors: ")).findFirst().orElseThrow();
+      assertTrue(note.contains("KEY_MISSING_URI") && !note.contains("EXTINF_EXCEEDS_TARGET"), note);
+    }
+
     @Test
     void failedReviewIsANoteAndDoesNotChangeTheExitCode() throws Exception {
       server.route("/v1/chat/completions", TestServer.text(500, "application/json",
           "{\"error\":{\"message\":\"server overloaded\"}}"));
       Run r = run(env("OPENAI_API_KEY", KEY, "OPENAI_BASE_URL", server.base()), "-q", "--segments", "0",
-          "--ffprobe", work.resolve("x").toString(), fixture("media/valid-media.m3u8"));
+          "--ffprobe", work.resolve("x").toString(), withInfo());
       assertEquals(0, r.code());
       assertTrue(r.out().contains("note: AI review failed: OpenAI returned HTTP 500: server overloaded"), r.out());
       assertFalse(r.out().contains("AI review ("), r.out());
@@ -887,15 +915,15 @@ class MainTest {
       server.route(OLLAMA, TestServer.text(200, "application/json", "{\"message\":{\"content\":\"" + ANSWER + "\"}}"));
     }
 
-    private Run review(Map<String, String> env, String... args) {
+    private Run review(Map<String, String> env, String... args) throws IOException {
       List<String> all = new ArrayList<>(List.of("--segments", "0", "--ffprobe", work.resolve("x").toString()));
       all.addAll(List.of(args));
-      all.add(fixture("media/valid-media.m3u8"));
+      all.add(withInfo());
       return run(env, all.toArray(String[]::new));
     }
 
     @Test
-    void theKeyPicksTheProvider() {
+    void theKeyPicksTheProvider() throws Exception {
       Run r = review(env("ANTHROPIC_API_KEY", KEY, "ANTHROPIC_BASE_URL", server.base()));
       assertEquals(0, r.code(), r.err());
       assertTrue(r.out().contains("AI review (" + AiProvider.ANTHROPIC.defaultModel() + "): OK"), r.out());
@@ -903,7 +931,7 @@ class MainTest {
     }
 
     @Test
-    void theOptionBeatsTheEnvironment() {
+    void theOptionBeatsTheEnvironment() throws Exception {
       Run r = review(env("HLS_AI_PROVIDER", "openai", "OPENAI_API_KEY", "other-key", "ANTHROPIC_API_KEY", KEY,
           "ANTHROPIC_BASE_URL", server.base()), "--ai-provider", "Claude", "--model", "m");
       assertTrue(r.out().contains("AI review (m): OK"), r.out());
@@ -911,7 +939,7 @@ class MainTest {
     }
 
     @Test
-    void ollamaRunsWithoutAKey() {
+    void ollamaRunsWithoutAKey() throws Exception {
       Run r = review(env("HLS_AI_PROVIDER", "ollama", "OLLAMA_MODEL", "qwen-test", "OLLAMA_BASE_URL", server.base()));
       assertEquals(0, r.code(), r.err());
       assertTrue(r.out().contains("AI review (qwen-test): OK"), r.out());
@@ -919,7 +947,7 @@ class MainTest {
     }
 
     @Test
-    void skipNoteNamesTheKeysThatWouldHelp() {
+    void skipNoteNamesTheKeysThatWouldHelp() throws Exception {
       assertTrue(review(env()).out().contains("AI review skipped: set OPENAI_API_KEY, ANTHROPIC_API_KEY or "
           + "GEMINI_API_KEY (or use a --config file), or pass --no-ai."));
       Run gemini = review(env("OPENAI_API_KEY", KEY), "--ai-provider", "gemini");
@@ -928,7 +956,7 @@ class MainTest {
     }
 
     @Test
-    void invalidProviderSettingsAreUsageErrors() {
+    void invalidProviderSettingsAreUsageErrors() throws Exception {
       Run unknown = review(env(), "--ai-provider", "gpt");
       assertEquals(2, unknown.code());
       assertTrue(unknown.err().contains("unknown AI provider 'gpt' (use openai, anthropic, gemini, ollama)"),
@@ -938,16 +966,16 @@ class MainTest {
       assertTrue(noModel.err().contains("Ollama needs a model"), noModel.err());
     }
 
-    /** APP BUG: the AI settings are checked even though --no-ai means they won't be used. */
+    /** the AI settings are checked even though --no-ai means they won't be used. */
     @Test
-    void noAiDoesNotNeedValidAiSettings() {
+    void noAiDoesNotNeedValidAiSettings() throws Exception {
       Run r = review(env("HLS_AI_PROVIDER", "ollama"), "--no-ai");
       assertEquals(0, r.code(), r.err());
     }
 
-    /** APP BUG: the key is printed, and the whole report is lost with exit code 4. */
+    /** the key is printed, and the whole report is lost with exit code 4. */
     @Test
-    void malformedKeyIsANoteAndIsNotPrinted() {
+    void malformedKeyIsANoteAndIsNotPrinted() throws Exception {
       Run r = review(env("ANTHROPIC_API_KEY", "\u201c" + KEY + "\u201d", "ANTHROPIC_BASE_URL", server.base()));
       assertFalse((r.out() + r.err()).contains(KEY), r.out() + r.err());
       assertTrue(r.out().contains("note: AI review failed"), r.out());

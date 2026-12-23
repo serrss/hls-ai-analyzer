@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/install.css">
+<title>Install the HLS analyzer · HLS AI Analyzer</title>
+<meta name="description" content="Install HLS AI Analyzer with Homebrew, Docker or as a jar, use it in GitHub Actions, check where a download comes from, and see what stays the same until 2.0.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/install">
+<meta property="og:title" content="Install the HLS analyzer">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-install">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    <h1>Install it</h1>
+    <p class="lede">Version {{version}}. Pick what fits your machine; the analyzer is the same in each. To check only the text of playlists, you don't have to install anything: <a href="/check">use the browser</a>.</p>
+  </div>
+
+  <div class="i-ways">
+    <section id="homebrew"><div><h2>Homebrew</h2><p>For macOS and Linux. Brings Java and FFmpeg along, and the command is <code>hls-analyzer</code>.</p></div>
+      <div class="window code"><button class="copy" type="button">Copy</button><pre><code>brew install serrss/tap/hls-analyzer
+hls-analyzer --no-ai https://example.com/master.m3u8</code></pre></div></section>
+    <section id="docker"><div><h2>Docker</h2><p>With FFmpeg inside, for Intel and ARM. <code>:1</code> is the newest 1.x version, <code>:{{version}}</code> always this one.</p></div>
+      <div class="window code"><button class="copy" type="button">Copy</button><pre><code>docker run --rm ghcr.io/serrss/hls-ai-analyzer:1 \
+  --no-ai https://example.com/master.m3u8
+
+# files of this folder
+docker run --rm -v "$PWD:/data:ro" ghcr.io/serrss/hls-ai-analyzer:1 \
+  --no-ai /data/master.m3u8</code></pre></div></section>
+    <section id="jar"><div><h2>One jar</h2><p>Needs Java 17 or newer. Without FFmpeg it still checks playlists and responses, and says which segment checks it left out.</p></div>
+      <div class="window code"><button class="copy" type="button">Copy</button><pre><code>curl -LO \
+  https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
+java -jar hls-analyzer.jar --no-ai https://example.com/master.m3u8</code></pre></div></section>
+    <section id="actions"><div><h2>GitHub Actions</h2><p><code>@v1</code> gets new checks as they come out. Use <code>@v{{version}}</code> when a build must not change by itself.</p></div>
+      <div class="window code"><button class="copy" type="button">Copy</button><pre><code>- uses: serrss/hls-ai-analyzer@v1
+  with:
+    url: out/master.m3u8
+    fail-on: warning</code></pre></div></section>
+  </div>
+
+  <section class="sec" id="verify">
+    <div class="title">
+      <h2>Check where it comes from</h2>
+      <p>GitHub signs which commit and which workflow built the jar and the image. This compares your download with it.</p>
+    </div>
+    <div class="window code"><button class="copy" type="button">Copy</button><pre><code>gh attestation verify hls-analyzer.jar --repo serrss/hls-ai-analyzer
+gh attestation verify oci://ghcr.io/serrss/hls-ai-analyzer:{{version}} \
+  --repo serrss/hls-ai-analyzer</code></pre></div>
+  </section>
+
+  <section class="sec" id="stable">
+    <div class="title">
+      <h2>What stays the same until 2.0</h2>
+      <p>Scripts and pipelines that work with 1.0 work with every 1.x version. Tests compare each build with what 1.0.0 had.</p>
+    </div>
+    <dl class="t-list">
+      <div><dt>Check codes</dt><dd>A code keeps its name and its meaning, so <code>--ignore</code>, baselines and links stay valid.</dd></div>
+      <div><dt>Options and exit codes</dt><dd>With the inputs and outputs of the GitHub Action.</dd></div>
+      <div><dt>The JSON report</dt><dd>No field goes away or gets another type. <a href="/report.schema.json">The schema</a> describes all of them.</dd></div>
+      <div><dt>The JavaScript module</dt><dd>Its functions and what they return.</dd></div>
+    </dl>
+  </section>
+
+  <section class="sec" id="changes">
+    <div class="title">
+      <h2>What can change</h2>
+    </div>
+    <dl class="t-list">
+      <div><dt>New checks</dt><dd>A stream that passed can get a new finding. A fixed version or <code>--baseline</code> keeps a build from failing on it.</dd></div>
+      <div><dt>The words</dt><dd>Messages and the reports for people get better over time. In scripts, read the JSON report.</dd></div>
+      <div><dt>The AI review</dt><dd>A model writes it, so it can be different each time.</dd></div>
+    </dl>
+    <p class="t-note"><a href="https://github.com/serrss/hls-ai-analyzer/blob/main/docs/COMPATIBILITY.md">The whole promise</a> is in the repository.</p>
+  </section>
+</main>
+{{foot}}
+</body>
+</html>

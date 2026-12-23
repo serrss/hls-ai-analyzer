@@ -216,7 +216,7 @@ class SettingsTest {
           .provider());
     }
 
-    /** APP BUG: the URL is repeated as is, so a gateway password ends up in the terminal or CI log. */
+    /** the URL is repeated as is, so a gateway password ends up in the terminal or CI log. */
     @Test
     void passwordInTheBaseUrlIsNotShown() throws Exception {
       Settings.InvalidSettingsException e = assertThrows(Settings.InvalidSettingsException.class,

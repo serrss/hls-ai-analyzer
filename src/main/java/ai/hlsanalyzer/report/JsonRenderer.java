@@ -5,10 +5,14 @@ import ai.hlsanalyzer.analysis.Overview;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
-/** Pretty-printed JSON of the full report, for CI and scripts. */
+/** Pretty-printed JSON of the full report, for CI and scripts. docs/report.schema.json describes it. */
 public final class JsonRenderer implements ReportRenderer {
+
+  /** Goes up only when a field is removed, renamed or gets another meaning, which needs a new major version. */
+  public static final int SCHEMA_VERSION = 1;
 
   private static final ObjectMapper JSON = new ObjectMapper()
       .registerModule(new JavaTimeModule())
@@ -27,7 +31,9 @@ public final class JsonRenderer implements ReportRenderer {
 
   private static String json(Object report) {
     try {
-      return JSON.writeValueAsString(report) + System.lineSeparator();
+      ObjectNode out = JSON.createObjectNode().put("schemaVersion", SCHEMA_VERSION);
+      out.setAll((ObjectNode) JSON.valueToTree(report));
+      return JSON.writeValueAsString(out) + System.lineSeparator();
     } catch (JsonProcessingException e) {
       throw new IllegalStateException("could not serialize report", e);
     }

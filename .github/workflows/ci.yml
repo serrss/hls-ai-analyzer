@@ -160,3 +160,6 @@ jobs:
         run: >
           docker run --rm -v "$PWD/src/test/resources:/data:ro" hls-analyzer:ci
           --no-ai --fail-on warning /data/media/valid-master.m3u8
+
+      - name: Print an example, which comes from the docs folder
+        run: docker run --rm hls-analyzer:ci --explain EXTINF_EXCEEDS_TARGET | grep -F '#EXTINF'

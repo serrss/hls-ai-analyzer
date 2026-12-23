@@ -215,7 +215,7 @@ class PlaylistValidatorTest {
     }
 
     /**
-     * APP BUG: RFC 8216 §4.3.4.2 says CLOSED-CAPTIONS is "either a quoted-string or an
+     * RFC 8216 §4.3.4.2 says CLOSED-CAPTIONS is "either a quoted-string or an
      * enumerated-string with the value NONE". An unquoted group name is accepted silently.
      */
     @Test

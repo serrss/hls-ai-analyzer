@@ -200,7 +200,7 @@ class SecretsTest {
   @Nested
   class KnownLeaks {
 
-    /** APP BUG: Akamai's usual ACL is {@code /*}; the path pattern stops at its slash and leaves the HMAC. */
+    /** Akamai's usual ACL is {@code /*}; the path pattern stops at its slash and leaves the HMAC. */
     @Test
     void akamaiPathTokenWithASlashInItsAcl() {
       String out = Secrets.redact("https://h.example.com/hdntl=exp=1700000000~acl=/*~data=hdntl~hmac=canary/v/a.m3u8");
@@ -208,14 +208,14 @@ class SecretsTest {
       assertTrue(out.endsWith("/v/a.m3u8"), out);
     }
 
-    /** APP BUG: a comma ends the value, so the rest of the token is kept. */
+    /** a comma ends the value, so the rest of the token is kept. */
     @Test
     void commaInsideAQueryToken() {
       String out = Secrets.redact("https://h.example.com/a.m3u8?token=abc,canary&x=1");
       assertFalse(out.contains("canary"), out);
     }
 
-    /** APP BUG: an apostrophe is legal in user info but makes the pattern miss the whole password. */
+    /** an apostrophe is legal in user info but makes the pattern miss the whole password. */
     @Test
     void apostropheInAPassword() {
       String out = Secrets.redact("https://user:canary's@h.example.com/a.m3u8");
@@ -240,7 +240,7 @@ class SecretsTest {
       assertTrue(out.endsWith("&y=1"), out);
     }
 
-    /** APP BUG: a playlist line can be a relative URI whose first path segment is the token. */
+    /** a playlist line can be a relative URI whose first path segment is the token. */
     @Test
     void relativeUriStartingWithAPathToken() {
       String out = Secrets.redact("#EXTM3U\nhdntl=exp=1~acl=%2f*~hmac=canary/v/a.m3u8\n");

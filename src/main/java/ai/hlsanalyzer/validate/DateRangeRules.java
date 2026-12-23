@@ -122,6 +122,9 @@ public final class DateRangeRules {
       add(Severity.ERROR, "DATERANGE_END_MISMATCH", String.format("END-DATE is %.3fs after START-DATE, but DURATION is "
           + "%.3fs. They must agree.", epoch(end) - epoch(start), duration), line, RFC);
     }
+    if (r.has("END-ON-NEXT") && !"YES".equals(r.get("END-ON-NEXT"))) {
+      add(Severity.ERROR, "DATERANGE_INVALID_END_ON_NEXT", "END-ON-NEXT may only be YES, got '" + shorten(r.get("END-ON-NEXT")) + "'.", line, RFC);
+    }
     if ("YES".equals(r.get("END-ON-NEXT"))) {
       if (!r.has("CLASS")) {
         add(Severity.ERROR, "DATERANGE_END_ON_NEXT_WITHOUT_CLASS", "END-ON-NEXT=YES requires a CLASS attribute.", line,

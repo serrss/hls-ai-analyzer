@@ -1,0 +1,148 @@
+{
+  "date": "2026-12-23",
+  "version": "1.0.0-rc.1",
+  "arguments": "--no-ai -q --redact --segments 3 --sample spread",
+  "streams": 41,
+  "analyzed": 36,
+  "notFetched": 5,
+  "otherFailures": 0,
+  "playlists": 257,
+  "status": {
+    "OK": 9,
+    "WARN": 25,
+    "FAIL": 2
+  },
+  "findings": {
+    "ERROR": 7,
+    "WARNING": 80,
+    "INFO": 73
+  },
+  "medianSeconds": 4.4,
+  "codes": {
+    "DEPRECATED_TAG": {
+      "severity": "INFO",
+      "streams": 10,
+      "findings": 26
+    },
+    "BANDWIDTH_EXCEEDED": {
+      "severity": "WARNING",
+      "streams": 7,
+      "findings": 35
+    },
+    "TS_PAT_NOT_FIRST": {
+      "severity": "WARNING",
+      "streams": 7,
+      "findings": 7
+    },
+    "TAB_CHARACTER": {
+      "severity": "INFO",
+      "streams": 5,
+      "findings": 5
+    },
+    "ATTRIBUTE_UNKNOWN": {
+      "severity": "INFO",
+      "streams": 4,
+      "findings": 14
+    },
+    "SEC_KEY_CACHEABLE": {
+      "severity": "INFO",
+      "streams": 4,
+      "findings": 4
+    },
+    "SEC_KEY_PUBLIC": {
+      "severity": "WARNING",
+      "streams": 3,
+      "findings": 3
+    },
+    "WEBVTT_NO_TIMESTAMP_MAP": {
+      "severity": "WARNING",
+      "streams": 3,
+      "findings": 3
+    },
+    "AV_START_OFFSET": {
+      "severity": "WARNING",
+      "streams": 2,
+      "findings": 7
+    },
+    "CODECS_MISSING": {
+      "severity": "WARNING",
+      "streams": 2,
+      "findings": 8
+    },
+    "SEC_PARTLY_ENCRYPTED": {
+      "severity": "INFO",
+      "streams": 2,
+      "findings": 12
+    },
+    "SEGMENT_DURATION_MISMATCH": {
+      "severity": "WARNING",
+      "streams": 2,
+      "findings": 2
+    },
+    "SEGMENT_ENCRYPTED": {
+      "severity": "INFO",
+      "streams": 2,
+      "findings": 2
+    },
+    "CLOSED_CAPTIONS_NONE_INCONSISTENT": {
+      "severity": "ERROR",
+      "streams": 1,
+      "findings": 1
+    },
+    "KEY_INVALID_METHOD": {
+      "severity": "ERROR",
+      "streams": 1,
+      "findings": 6
+    },
+    "LL_PART_HOLD_BACK_LOW": {
+      "severity": "WARNING",
+      "streams": 1,
+      "findings": 6
+    },
+    "PROBE_FAILED": {
+      "severity": "WARNING",
+      "streams": 1,
+      "findings": 3
+    },
+    "PROGRAM_DATE_TIME_DRIFT": {
+      "severity": "WARNING",
+      "streams": 1,
+      "findings": 1
+    },
+    "PROGRAM_DATE_TIME_INVALID": {
+      "severity": "WARNING",
+      "streams": 1,
+      "findings": 3
+    },
+    "RESOLUTION_MISMATCH": {
+      "severity": "WARNING",
+      "streams": 1,
+      "findings": 1
+    },
+    "SEC_KEY_IV_REUSED": {
+      "severity": "INFO",
+      "streams": 1,
+      "findings": 1
+    },
+    "SEC_TOKEN_LONG_LIVED": {
+      "severity": "INFO",
+      "streams": 1,
+      "findings": 7
+    },
+    "SEGMENT_TAG_DUPLICATE": {
+      "severity": "WARNING",
+      "streams": 1,
+      "findings": 1
+    },
+    "UNKNOWN_TAG": {
+      "severity": "INFO",
+      "streams": 1,
+      "findings": 1
+    },
+    "VARIANT_TARGET_DURATIONS_DIFFER": {
+      "severity": "INFO",
+      "streams": 1,
+      "findings": 1
+    }
+  }
+}

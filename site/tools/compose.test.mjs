@@ -12,7 +12,6 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
 const { DEFAULTS, TARGETS, compose, obstacle, settle } = await import(`data:text/javascript;base64,${Buffer.from(read("site/src/compose.js")).toString("base64")}`);
 
-const VERSION = "1.2.3";
 const WHERE = ["terminal", "github", "gitlab", "assistant"], WHAT = ["one", "list", "files", "har"];
 const AI = ["", "anthropic", "openai", "gemini", "ollama"], FAIL = ["error", "warning", "new"], LIVE = ["", "1m", "5m"];
 const CHECKS = ["apple", "content", "slow", "compare", "fix", "login"];
@@ -94,7 +93,7 @@ test("every option is one of the program", () => {
   const known = new Set((existsSync(jar) ? execFileSync("java", ["-jar", jar, "--help"], { encoding: "utf8" }) : read("src/main/java/ai/hlsanalyzer/cli/Main.java")).match(/--[a-z][a-z-]*/g));
   assert.ok(known.has("--streams"));
   const used = new Set();
-  for (const c of SETTLED) for (const { text } of compose(c, VERSION).files) for (const o of text.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)) used.add(o[0]);
+  for (const c of SETTLED) for (const { text } of compose(c).files) for (const o of text.matchAll(/(?<![\w-])--[a-z][a-z-]*/g)) used.add(o[0]);
   assert.deepEqual([...used].filter((o) => !known.has(o)), []);
   assert.ok(used.size > 10, [...used].join(" "));
 });
@@ -104,7 +103,7 @@ test("every input is one of the action", () => {
   const known = [...section.matchAll(/^ {2}([a-z-]+):$/gm)].map((m) => m[1]);
   const used = new Set();
   for (const c of SETTLED.filter((c) => c.where === "github")) {
-    const i = inputs(compose(c, VERSION).files[0].text);
+    const i = inputs(compose(c).files[0].text);
     assert.ok(!!i.url !== !!i.streams, "either url or streams");
     Object.keys(i).forEach((n) => used.add(n));
   }
@@ -113,7 +112,7 @@ test("every input is one of the action", () => {
 });
 
 test("every command is valid in bash and has its address once, at the end", () => {
-  const choices = SETTLED.filter((c) => c.where !== "github" || c.fail === "new"), made = choices.map((c) => scripts(compose(c, VERSION)));
+  const choices = SETTLED.filter((c) => c.where !== "github" || c.fail === "new"), made = choices.map((c) => scripts(compose(c)));
   const runs = bash(made.flat());
   let at = 0;
   choices.forEach((c, i) => made[i].forEach((script) => {
@@ -143,7 +142,7 @@ const isUrl = (t) => /^\s*https?:/.test(t);
 
 test("whatever somebody types arrives as one word", () => {
   const choices = HOSTILE.flatMap((target) => WHAT.flatMap((what) => ["terminal", "gitlab"].map((where) => ({ where, what, target, fail: "new", other: target, compare: true }))));
-  const made = choices.map((c) => scripts(compose(c, VERSION)));
+  const made = choices.map((c) => scripts(compose(c)));
   const runs = bash(made.flat());
   let at = 0;
   choices.forEach((c, i) => made[i].forEach((script) => {
@@ -153,7 +152,7 @@ test("whatever somebody types arrives as one word", () => {
       const check = (word) => isUrl(c.target) ? assert.ok(/^https:\/\/example\.com\/[^\s"<>\\^`{|}]*$/.test(word) && decodeURIComponent(word) === typed(c.target), `${word} in\n${script}`) : assert.equal(word, typed(c.target), script);
       check(words.at(-1));
       if (words.includes("--compare")) check(words[words.indexOf("--compare") + 1]);
-      const plain = compose({ ...c, target: "", other: "" }, VERSION).files.find((f) => f.text.includes("java "));
+      const plain = compose({ ...c, target: "", other: "" }).files.find((f) => f.text.includes("java "));
       assert.ok(words.length <= plain.text.split(/\s+/).length, "more words than without it");
     }
   }));
@@ -161,7 +160,7 @@ test("whatever somebody types arrives as one word", () => {
 
 test("an address can't add a line or an expression to a workflow", () => {
   for (const what of WHAT) for (const target of HOSTILE) {
-    const of = (t) => compose({ where: "github", what, target: t, other: t, compare: true, login: true, ai: "openai" }, VERSION).files[0].text;
+    const of = (t) => compose({ where: "github", what, target: t, other: t, compare: true, login: true, ai: "openai" }).files[0].text;
     const plain = of(""), text = of(target);
     assert.equal(text.split("\n").length, plain.split("\n").length, text);
     assert.deepEqual(Object.keys(inputs(text)), Object.keys(inputs(plain)));
@@ -177,7 +176,7 @@ test("an address can't add a line or an expression to a workflow", () => {
 
 test("an address can't add a line to a GitLab job", () => {
   for (const what of WHAT) for (const target of HOSTILE) {
-    const of = (t) => compose({ where: "gitlab", what, target: t }, VERSION).files[0].text;
+    const of = (t) => compose({ where: "gitlab", what, target: t }).files[0].text;
     const shape = (yaml) => yaml.split("\n").map((l) => l.match(/^ */)[0].length);
     assert.deepEqual(shape(of(target)), shape(of("")), of(target));
   }
@@ -201,7 +200,7 @@ function action(given) {
 /** The action splits its args at spaces that aren't in quotes. */
 test("the stream to compare with stays one word in the action", () => {
   for (const other of ["https://staging.example.com/a b.m3u8", "staging/master.m3u8", "my staging/master.m3u8", `it's "new"/a.m3u8`]) {
-    const args = action(inputs(compose({ where: "github", what: "files", compare: true, other }, VERSION).files[0].text));
+    const args = action(inputs(compose({ where: "github", what: "files", compare: true, other }).files[0].text));
     const at = args.indexOf("--compare");
     assert.equal(decodeURIComponent(args[at + 1]), other);
     assert.equal(args[at + 2], "--html", `${args.slice(at).join(" ")}`);
@@ -210,7 +209,7 @@ test("the stream to compare with stays one word in the action", () => {
 
 test("a stream behind a login is behind it for the first report, too", () => {
   for (const where of ["terminal", "github", "gitlab"]) for (const what of ["one", "list"]) {
-    const { files } = compose({ where, what, login: true, fail: "new" }, VERSION);
+    const { files } = compose({ where, what, login: true, fail: "new" });
     const first = files.find((f) => f.text.includes("--json known.json"));
     assert.match(first.text, /HLS_HEADERS/, `${where}, ${what}: "${first.name}" loads the stream without the login`);
   }
@@ -218,7 +217,7 @@ test("a stream behind a login is behind it for the first report, too", () => {
 
 test("the files that a job needs are named, and the keys are never in them", () => {
   for (const c of SETTLED.filter((c) => c.where !== "assistant")) {
-    const { files, parts, needs } = compose(c, VERSION);
+    const { files, parts, needs } = compose(c);
     assert.equal(files.some((f) => f.name === TARGETS.list), c.what === "list");
     assert.equal(files.some((f) => f.text.includes("--json known.json")), c.fail === "new");
     if (c.fail === "new" && inCi(c)) assert.ok(needs.includes("known.json in the repository"));
@@ -226,7 +225,7 @@ test("the files that a job needs are named, and the keys are never in them", () 
     for (const p of parts) assert.ok(p.code && p.text, JSON.stringify(p));
     const list = files.find((f) => f.name === TARGETS.list);
     if (list) for (const line of list.text.trim().split("\n")) assert.match(line, /^(#.*|https:\/\/example\.com\/\S+ +\S.*)$/);
-    if (c.where === "github") assert.ok(files[0].text.includes(`serrss/hls-ai-analyzer@v${VERSION}\n`));
+    if (c.where === "github") assert.match(files[0].text, /uses: serrss\/hls-ai-analyzer@v1\n/);
   }
 });
 
@@ -250,7 +249,7 @@ test("the program refuses no combination", { skip: !existsSync(join(root, "targe
     writeFileSync(join(dir, "list.json"), '{"streams":[]}');
     writeFileSync(join(dir, "session.har"), '{"log":{"entries":[]}}');
     const commands = [...fullest.values()].map((c, i) => {
-      const { files } = compose({ ...c, target: c.what === "one" ? nobody : "", other: nobody }, VERSION);
+      const { files } = compose({ ...c, target: c.what === "one" ? nobody : "", other: nobody });
       const words = c.where === "github" ? action(inputs(files[0].text)).slice(2) : bash(scripts({ files }).slice(0, 1))[0].filter(([n]) => n === "java").at(-1).slice(3);
       // The folder of the action is gone by now, and runs at the same time don't share their files.
       const mine = (w) => /\/hls-report\.\w+$/.test(w) ? join(dir, `${i}-${w.split("/").at(-1)}`) : w === "report.html" || w === "findings.xml" ? `${i}-${w}` : w;

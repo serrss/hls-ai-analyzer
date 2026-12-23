@@ -54,7 +54,7 @@ class HtmlRendererTest {
     List<Finding> findings = List.of(
         new Finding(Severity.WARNING, "UNKNOWN_TAG", text, "http://example.com/stream/" + text, 3, text),
         new Finding(Severity.INFO, text, text, text, null, null));
-    AiSummary ai = new AiSummary(text, text, text, List.of(new AiSummary.Issue(text, text, text, text)), 1);
+    AiSummary ai = new AiSummary(text, text, text, List.of(new AiSummary.Issue(text, text, text, text, List.of(text))), 1);
     AnalysisReport.Counts counts = AnalysisReport.Counts.of(findings);
     return new AnalysisReport("hls-analyzer", text, "http://example.com/stream/" + text, text, Reports.STARTED, 1500,
         AnalysisReport.statusOf(counts), counts, List.of(playlist, failed), findings, null, ai, List.of(text),
@@ -101,6 +101,15 @@ class HtmlRendererTest {
       assertTrue(html.contains("<strong>Short title</strong>"), html);
       assertTrue(html.contains("<strong>Fix:</strong> A recommendation."), html);
       assertTrue(html.contains("<li>ffprobe was not found.</li>"), html);
+    }
+
+    @Test
+    void whatAnIssueIsBasedOn() {
+      assertTrue(html.contains("<p>An observation of the model that no check confirms.</p>"), html);
+      AiSummary ai = new AiSummary("m", "FAIL", "s", List.of(new AiSummary.Issue("error", "T", "E", "R", List.of("E1", "W1"))), 1);
+      String page = render(Reports.report(List.of(), List.of(Reports.master()), ai, List.of()));
+      assertTrue(page.contains("<p>Based on E1, W1</p>"), page);
+      assertFalse(page.contains("no check confirms"), page);
     }
 
     @Test
@@ -155,6 +164,7 @@ class HtmlRendererTest {
       assertEquals(tags(render(filledWith("plain"))), tags(html), "the text changed the structure of the page");
       String escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
           .replace("'", "&#39;");
+      assertTrue(html.contains("<p>Based on " + escaped + "</p>"), html);
       assertTrue(html.contains("<li>" + escaped + "</li>"), "the note should show the text as it was: " + html);
     }
 

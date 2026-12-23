@@ -1,10 +1,20 @@
 # Examples
 
-A playlist with the mistake and how it is right, for 168 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
+A playlist with the mistake and how it is right, for 187 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
 
 The tests run every example through the analyzer: the check finds the mistake, and the corrected playlist has none. For the other checks, a playlist alone isn't enough, for example because they look into the segments.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
+
+### `ATTRIBUTE_EMPTY`
+
+```diff
+ #EXTM3U
+-#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",URI=""
++#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",URI="en.m3u8"
+ #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",AUDIO="sound"
+ 360p.m3u8
+```
 
 ### `ATTRIBUTE_LIST_MALFORMED`
 
@@ -12,6 +22,15 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXTM3U
 -#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2
 +#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
+ 360p.m3u8
+```
+
+### `ATTRIBUTE_MISSPELLED`
+
+```diff
+ #EXTM3U
+-#EXT-X-STREAM-INF:BANDWIDTH=800000,AVERAGE-BANDWITH=700000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
++#EXT-X-STREAM-INF:BANDWIDTH=800000,AVERAGE-BANDWIDTH=700000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
  360p.m3u8
 ```
 
@@ -34,6 +53,15 @@ The tests run every example through the analyzer: the check finds the mistake, a
 -#EXT-X-MEDIA:TYPE="AUDIO",GROUP-ID="sound",NAME="English",URI="en.m3u8"
 +#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="sound",NAME="English",URI="en.m3u8"
  #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",AUDIO="sound"
+ 360p.m3u8
+```
+
+### `ATTRIBUTE_UNKNOWN`
+
+```diff
+ #EXTM3U
+-#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",NAME="360p"
++#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
  360p.m3u8
 ```
 
@@ -86,6 +114,21 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-ENDLIST
 ```
 
+### `BYTERANGE_MISSING`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:4
+ #EXT-X-TARGETDURATION:6
+ #EXTINF:6,
+ #EXT-X-BYTERANGE:500000@0
+ movie.ts
+ #EXTINF:6,
++#EXT-X-BYTERANGE:480000@500000
+ movie.ts
+ #EXT-X-ENDLIST
+```
+
 ### `BYTERANGE_MISSING_OFFSET`
 
 ```diff
@@ -99,6 +142,22 @@ The tests run every example through the analyzer: the check finds the mistake, a
 -#EXT-X-BYTERANGE:400000
 +#EXT-X-BYTERANGE:400000@0
  second.ts
+ #EXT-X-ENDLIST
+```
+
+### `BYTERANGE_OVERLAP`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:4
+ #EXT-X-TARGETDURATION:6
+ #EXTINF:6,
+ #EXT-X-BYTERANGE:500000@0
+ movie.ts
+ #EXTINF:6,
+-#EXT-X-BYTERANGE:480000@50000
++#EXT-X-BYTERANGE:480000@500000
+ movie.ts
  #EXT-X-ENDLIST
 ```
 
@@ -229,6 +288,19 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-ENDLIST
 ```
 
+### `DATERANGE_INVALID_END_ON_NEXT`
+
+```diff
+ #EXTM3U
+ #EXT-X-TARGETDURATION:6
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T12:00:00Z
+-#EXT-X-DATERANGE:ID="show1",CLASS="com.example.show",START-DATE="2026-01-01T12:00:00Z",END-ON-NEXT=NO
++#EXT-X-DATERANGE:ID="show1",CLASS="com.example.show",START-DATE="2026-01-01T12:00:00Z"
+ #EXTINF:6,
+ 1.ts
+ #EXT-X-ENDLIST
+```
+
 ### `DATERANGE_MISSING_ID`
 
 ```diff
@@ -264,6 +336,20 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-DATERANGE:ID="ad1",START-DATE="2026-01-01T12:00:00Z",DURATION=30
  #EXTINF:6,
  1.ts
+ #EXT-X-ENDLIST
+```
+
+### `DEFINE_DUPLICATE`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:8
+ #EXT-X-TARGETDURATION:6
+ #EXT-X-DEFINE:NAME="cdn",VALUE="https://a.example.com"
+-#EXT-X-DEFINE:NAME="cdn",VALUE="https://b.example.com"
++#EXT-X-DEFINE:NAME="cdn2",VALUE="https://b.example.com"
+ #EXTINF:6,
+ {$cdn}/1.ts
  #EXT-X-ENDLIST
 ```
 
@@ -592,6 +678,24 @@ The tests run every example through the analyzer: the check finds the mistake, a
  22.mp4
  #EXT-X-PART:DURATION=1,URI="23.1.mp4",INDEPENDENT=YES
  #EXT-X-PRELOAD-HINT:TYPE=PART,URI="23.2.mp4"
+```
+
+### `LL_HOLD_BACK_TOO_LONG`
+
+```diff
+ #EXTM3U
+ #EXT-X-TARGETDURATION:4
+-#EXT-X-SERVER-CONTROL:HOLD-BACK=12000
++#EXT-X-SERVER-CONTROL:HOLD-BACK=12
+ #EXT-X-MEDIA-SEQUENCE:100
+ #EXTINF:4,
+ 100.ts
+ #EXTINF:4,
+ 101.ts
+ #EXTINF:4,
+ 102.ts
+ #EXTINF:4,
+ 103.ts
 ```
 
 ### `LL_HOLD_BACK_TOO_SMALL`
@@ -1214,6 +1318,20 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-ENDLIST
 ```
 
+### `MAP_MISSING`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:6
+ #EXT-X-TARGETDURATION:6
++#EXT-X-MAP:URI="init.mp4"
+ #EXTINF:6,
+ 1.m4s
+ #EXTINF:6,
+ 2.m4s
+ #EXT-X-ENDLIST
+```
+
 ### `MAP_MISSING_URI`
 
 ```diff
@@ -1549,6 +1667,41 @@ The tests run every example through the analyzer: the check finds the mistake, a
  360p.m3u8
 ```
 
+### `SCORE_INVALID`
+
+```diff
+ #EXTM3U
+-#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",SCORE=-1
++#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2",SCORE=1
+ 360p.m3u8
+```
+
+### `SEGMENT_TAG_DUPLICATE`
+
+```diff
+ #EXTM3U
+ #EXT-X-TARGETDURATION:6
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T12:00:00Z
+-#EXT-X-PROGRAM-DATE-TIME:2026-01-01T12:00:06Z
+ #EXTINF:6,
+ 1.ts
++#EXT-X-PROGRAM-DATE-TIME:2026-01-01T12:00:06Z
+ #EXTINF:6,
+ 2.ts
+ #EXT-X-ENDLIST
+```
+
+### `SESSION_DATA_DUPLICATE`
+
+```diff
+ #EXTM3U
+ #EXT-X-SESSION-DATA:DATA-ID="com.example.title",LANGUAGE="en",VALUE="A title"
+-#EXT-X-SESSION-DATA:DATA-ID="com.example.title",LANGUAGE="en",VALUE="Ein Titel"
++#EXT-X-SESSION-DATA:DATA-ID="com.example.title",LANGUAGE="de",VALUE="Ein Titel"
+ #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
+ 360p.m3u8
+```
+
 ### `SESSION_DATA_MISSING_DATA_ID`
 
 ```diff
@@ -1565,6 +1718,16 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXTM3U
 -#EXT-X-SESSION-DATA:DATA-ID="com.example.title"
 +#EXT-X-SESSION-DATA:DATA-ID="com.example.title",VALUE="Example title"
+ #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
+ 360p.m3u8
+```
+
+### `SESSION_KEY_DUPLICATE`
+
+```diff
+ #EXTM3U
+ #EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI="skd://movie",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1"
+-#EXT-X-SESSION-KEY:METHOD=SAMPLE-AES,URI="skd://movie",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1"
  #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
  360p.m3u8
 ```
@@ -1614,6 +1777,38 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-ENDLIST
 ```
 
+### `START_NEAR_LIVE_EDGE`
+
+```diff
+ #EXTM3U
+ #EXT-X-TARGETDURATION:6
+-#EXT-X-START:TIME-OFFSET=-6
++#EXT-X-START:TIME-OFFSET=-18
+ #EXT-X-MEDIA-SEQUENCE:100
+ #EXTINF:6,
+ 100.ts
+ #EXTINF:6,
+ 101.ts
+ #EXTINF:6,
+ 102.ts
+ #EXTINF:6,
+ 103.ts
+```
+
+### `START_OUTSIDE_PLAYLIST`
+
+```diff
+ #EXTM3U
+ #EXT-X-TARGETDURATION:6
+-#EXT-X-START:TIME-OFFSET=90
++#EXT-X-START:TIME-OFFSET=9
+ #EXTINF:6,
+ 1.ts
+ #EXTINF:6,
+ 2.ts
+ #EXT-X-ENDLIST
+```
+
 ### `STRAY_URI`
 
 ```diff
@@ -1642,6 +1837,18 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +360p.m3u8
  #EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720,CODECS="avc1.4d401f,mp4a.40.2"
  720p.m3u8
+```
+
+### `TAG_DUPLICATE`
+
+```diff
+ #EXTM3U
+ #EXT-X-TARGETDURATION:6
+ #EXT-X-INDEPENDENT-SEGMENTS
+-#EXT-X-INDEPENDENT-SEGMENTS
+ #EXTINF:6,
+ 1.ts
+ #EXT-X-ENDLIST
 ```
 
 ### `TARGETDURATION_DUPLICATE`
@@ -1677,6 +1884,21 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-ENDLIST
 ```
 
+### `TARGETDURATION_TOO_LONG`
+
+```diff
+ #EXTM3U
+-#EXT-X-TARGETDURATION:6000
++#EXT-X-TARGETDURATION:6
+ #EXTINF:6,
+ 1.ts
+ #EXTINF:6,
+ 2.ts
+ #EXTINF:6,
+ 3.ts
+ #EXT-X-ENDLIST
+```
+
 ### `UNDEFINED_VARIABLE`
 
 ```diff
@@ -1699,6 +1921,15 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXTINF:6,
  1.ts
  #EXT-X-ENDLIST
+```
+
+### `VALUE_IMPLAUSIBLE`
+
+```diff
+ #EXTM3U
+-#EXT-X-STREAM-INF:BANDWIDTH=800,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
++#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
+ 360p.m3u8
 ```
 
 ### `VERSION_DUPLICATE`
@@ -1733,6 +1964,18 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-VERSION:3
  #EXT-X-TARGETDURATION:6
  #EXTINF:5.005,
+ 1.ts
+ #EXT-X-ENDLIST
+```
+
+### `VERSION_UNKNOWN`
+
+```diff
+ #EXTM3U
+-#EXT-X-VERSION:30
++#EXT-X-VERSION:3
+ #EXT-X-TARGETDURATION:6
+ #EXTINF:5.5,
  1.ts
  #EXT-X-ENDLIST
 ```

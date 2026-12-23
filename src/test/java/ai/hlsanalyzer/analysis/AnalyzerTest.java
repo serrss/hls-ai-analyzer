@@ -451,7 +451,7 @@ class AnalyzerTest {
 
     @Test
     void singleVariantHasNoCrossChecks() throws Exception {
-      MapFetcher f = new MapFetcher().ok(MASTER, master("#EXT-X-STREAM-INF:BANDWIDTH=1," + VARIANT_ATTRS, "a.m3u8"))
+      MapFetcher f = new MapFetcher().ok(MASTER, master("#EXT-X-STREAM-INF:BANDWIDTH=100000," + VARIANT_ATTRS, "a.m3u8"))
           .ok(D + "a.m3u8", MEDIA);
       assertTrue(analyze(f, MASTER).findings().isEmpty());
     }

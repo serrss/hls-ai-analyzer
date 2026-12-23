@@ -155,7 +155,7 @@ class SecurityCliTest {
   @Test
   void reviewAndWatchSummaryAreRedacted() throws Exception {
     String url = server.uri("/live.m3u8") + "?token=" + INPUT;
-    server.playlist("/live.m3u8", lines("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2", "#EXTINF:2.0,",
+    server.playlist("/live.m3u8", lines("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2", "#EXT-X-FOO", "#EXTINF:2.0,",
         "a.ts", "#EXTINF:2.0,", "b.ts", "#EXTINF:2.0,", "c.ts"));
     String answer = JSON.writeValueAsString(Map.of("status", "WARN", "summary", "Look at " + url, "issues",
         List.of(Map.of("severity", "info", "title", "t " + url, "explanation", "e " + url, "recommendation", "r"))));

@@ -87,7 +87,7 @@
       <div>
         <div class="strip" role="img" aria-label="{{evalStreams}} streams: {{evalFail}} with errors, {{evalWarn}} with warnings, {{evalClean}} without either, {{evalGone}} not reachable">{{strip}}</div>
         <ul class="key"><li class="fail">{{evalFail}} with errors</li><li class="warn">{{evalWarn}} with warnings</li><li class="ok">{{evalClean}} clean, or with hints only</li><li class="gone">{{evalGone}} no longer reachable</li></ul>
-        <figcaption>They come from the hls.js test list and Apple's examples. The median stream took {{evalSeconds}} seconds, with three segments per playlist measured. Version {{evalVersion}}, {{evalDate}}, one laptop. Test streams are often broken on purpose, so this says little about streams in production. <a href="https://github.com/serrss/hls-ai-analyzer/tree/main/evaluation">Method, results and limits</a></figcaption>
+        <figcaption>They come from the hls.js test list and Apple's examples. The median stream took {{evalSeconds}} seconds, with three segments per playlist measured. Version {{evalVersion}}, {{evalDate}}, one laptop. Test streams are often broken on purpose, so this says little about streams in production. <a href="/tested">How it's tested, and what it misses</a></figcaption>
       </div>
     </figure>
   </div>
@@ -110,50 +110,16 @@
   </div>
 </section>
 
-<section class="sec" id="picture">
+<section class="sec" id="more">
   <div class="wrap">
-    <div class="title"><h2>It looks at the picture, too</h2><p>A stream can follow every rule and still show a black screen. With <code>--content</code>, the analyzer decodes the segments, compares the pictures of all qualities, and measures how loud they are.</p></div>
-    <figure>
-      <div class="window sheet">{{sheet}}
-      </div>
-      <figcaption class="same">Four qualities of one stream, with the same time in the same column. The playlists have no mistakes. <a href="/example/report">Open the whole report</a>. Pictures: Big Buck Bunny, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section class="sec" id="slow">
-  <div class="wrap">
-    <div class="title"><h2>It plays on your connection. And in a train?</h2><p>One scene that is too large for its quality, and playback stops for everyone with a slow connection. With <code>--simulate</code>, the analyzer plays the stream on 3G, in a train or on any connection you describe. It only asks for the size of each segment.</p></div>
-    <figure>
-      <div class="window runs">{{runs}}
-      </div>
-      <figcaption class="same">One stream on three connections. Each block is a segment while it loads, in the row of its quality. Where it's red, playback has stopped. <a href="/simulate">Try it with your stream and draw the connection yourself</a>.</figcaption>
-    </figure>
-  </div>
-</section>
-
-<section class="sec" id="fix">
-  <div class="wrap split">
-    <div class="title"><h2>Some of it corrects itself</h2><p>A missing quote, a version number that is too low, a space in a file name: such mistakes have only one sensible correction. With <code>--fix</code>, the analyzer writes corrected copies to a folder and leaves the originals alone.</p>
-      <p>Each correction is checked again, and one that would bring a new problem is dropped. What needs a decision stays in the report for you.</p>
-      <p><a class="btn" href="/check#/example/broken.m3u8">Try it on this playlist</a></p></div>
-    <figure class="window mend">
-      <p class="bar"><span class="name">broken.m3u8</span><span>{{fixSummary}}</span></p>
-      <ol class="pl" tabindex="0" aria-label="The corrected playlist, with the lines it replaces crossed out">{{fixRows}}</ol>
-    </figure>
-  </div>
-</section>
-
-<section class="sec" id="compare">
-  <div class="wrap">
-    <div class="title"><h2>Is it still the same stream?</h2><p>A new encoder or a second CDN should change nothing for viewers. With <code>--compare</code>, the analyzer reads both streams and lists what is different.</p></div>
-    <div class="window">
-      <table class="diff">
-        <thead><tr><th scope="col">Where</th><th scope="col">What</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
-        <tbody>{{compareRows}}</tbody>
-      </table>
-    </div>
-    <p class="same">{{compareSame}} <a href="/compare">Compare two of your own in the browser</a></p>
+    <div class="title"><h2>When the rules aren't enough</h2><p>A stream can follow the specification and still fail for viewers. These options look further.</p></div>
+    <dl class="t-list">
+      <div><dt><a href="/features#picture">Look at the picture</a></dt><dd>Black, frozen and silent segments, and qualities that don't show the same thing.</dd></div>
+      <div><dt><a href="/features#slow">Play on a slow connection</a></dt><dd>Where playback stops on 3G, 4G and in a train.</dd></div>
+      <div><dt><a href="/features#compare">Compare two streams</a></dt><dd>What a new encoder or a second CDN changed, and whether viewers notice.</dd></div>
+      <div><dt><a href="/features#replay">Check what a player got</a></dt><dd>A saved browser session shows each late, failed or outdated answer.</dd></div>
+      <div><dt><a href="/features#fix">Correct the playlist</a></dt><dd>Where a mistake has only one sensible correction, it writes a corrected copy.</dd></div>
+    </dl>
   </div>
 </section>
 
@@ -173,20 +139,6 @@
   </div>
 </section>
 
-<section class="sec" id="replay">
-  <div class="wrap split">
-    <figure class="window session">
-      <p class="bar"><span class="name">session.har</span><span>{{sessionSummary}}</span></p>
-      <div class="falls" role="img" aria-label="The requests of a player over {{sessionSeconds}} seconds. One segment failed, two took longer than they play, and one reload got an older playlist.">{{sessionRows}}</div>
-      <ul class="found">{{sessionFindings}}</ul>
-    </figure>
-    <div class="title"><h2>It works for you. What did they get?</h2><p>Every browser can save what a page loaded as a HAR file. Pass that file in, and the analyzer checks what the player really received: each reload of the live playlist, each failed request, each segment that came too late. Nothing is requested from the network.</p>
-      <ol class="three"><li>Play the stream in <a href="/player">the player on this site</a>, or in any page with the developer tools open.</li><li>When the problem shows, save the session as a HAR file.</li><li>Run <code>hls-analyzer session.har</code></li></ol>
-      <p class="small">A HAR file can hold cookies and tokens, so treat it like a password.</p>
-      <p><a class="btn" href="/player">Open the player</a></p></div>
-  </div>
-</section>
-
 <section class="sec" id="ai">
   <div class="wrap">
     <div class="title" id="story"><h2>The checks decide. The AI explains.</h2><p>It started the other way round, and that's why it was rewritten.</p></div>
@@ -199,7 +151,7 @@
     <ol class="story">
       <li><time>January 2025</time><h3>Ask ChatGPT</h3><p>The first version downloaded a playlist, sent it to ChatGPT and printed the reply. It was quick to build and pleasant to read. But the answer could change between two runs of the same stream, and nothing in it could be traced back to the specification.</p></li>
       <li><time>December 2026, version 0.2</time><h3>Read the specification instead</h3><p>Version 0.2 was written from scratch. It parses the playlist itself, follows every variant, downloads segments and compares them with what the playlist promises. Every rule has a fixed code, a severity and, where there is one, its section in RFC 8216.</p></li>
-      <li><time>Now, version {{version}}</time><h3>Your model, your pipeline</h3><p>The model moved to the end of the line. It puts the findings in order and explains them, and it can't add, remove or change one. It can be OpenAI, Claude, Gemini or a model on your own machine.</p></li>
+      <li><time>Now, version {{version}}</time><h3>Your model, your pipeline</h3><p>The model moved to the end of the line. It explains the findings, and each point names the ones it is based on. What no check confirms is marked. It can be OpenAI, Claude, Gemini or a model on your own machine.</p></li>
     </ol>
     <div class="models">
       <h3>Pick the model, or none</h3>
@@ -214,40 +166,30 @@
     </div>
     <div class="cols">
       <section><h3>What it gets</h3><p>The findings, the first 80 lines of the master playlist, 40 lines of one variant and the ffprobe results. Tokens, signatures and passwords in URLs are removed first.</p></section>
-      <section><h3>What it can't do</h3><p>Change the result. Status, findings and exit code are final before the model is asked. If it fails or refuses, you get a note and the full report.</p></section>
+      <section><h3>What it can't do</h3><p>Change the result. Status, findings and severities are final before the model is asked. <a href="/tested#review">How often that was needed</a> is measured. If it fails or refuses, you get a note and the full report.</p></section>
       <section><h3>The other way round</h3><p>With <code>--mcp</code>, the analyzer is a tool for Claude, Cursor and other assistants. Ask "why does this stream stall?" and the answer starts from a real report.</p></section>
     </div>
   </div>
 </section>
 
-<section class="sec" id="play">
-  <div class="wrap">
-    <div class="title"><h2>Find the bug</h2><p>{{roundCount}} playlists, one wrong line in each. Click the one you suspect.</p></div>
-  <div class="window game" id="game">
-    <div class="g-top"><span id="g-round">Playlist 1 of {{roundCount}}</span><span id="g-score">0 found</span></div>
-    <div class="g-body">{{rounds}}
-      <div class="g-end" hidden><p class="big" id="g-total"></p><p>The analyzer takes less than a second for each of them, and it doesn't get tired at playlist nine hundred.</p></div>
-    </div>
-    <div class="g-bot"><p id="g-say" aria-live="polite">Every playlist here has exactly one wrong line.</p><button class="btn" type="button" id="g-next" hidden>Next playlist</button><button class="btn ghost" type="button" id="g-show">Show me</button><a class="btn primary" href="#start" id="g-done" hidden>Check your own stream</a></div>
-  </div>
-  </div>
-</section>
-
 <section class="sec" id="start">
   <div class="wrap">
-    <div class="title"><h2>Check your first stream</h2><p>You need Java 17. With FFmpeg installed, it checks the media too. To choose what it looks at and when it fails, <a href="/command">build your own command</a>.</p></div>
+    <div class="title"><h2>Check your first stream</h2><p>With Homebrew, Docker, or Java 17 alone. To choose what it looks at and when it fails, <a href="/command">build your own command</a>.</p></div>
     <div class="window">
     <div class="tabs" role="tablist" aria-label="Ways to run it">
-      <button role="tab" type="button" id="tab-jar" aria-controls="c-jar" aria-selected="true">Terminal</button>
+      <button role="tab" type="button" id="tab-brew" aria-controls="c-brew" aria-selected="true">Homebrew</button>
+      <button role="tab" type="button" id="tab-jar" aria-controls="c-jar" aria-selected="false" tabindex="-1">Java</button>
       <button role="tab" type="button" id="tab-gha" aria-controls="c-gha" aria-selected="false" tabindex="-1">GitHub Actions</button>
       <button role="tab" type="button" id="tab-docker" aria-controls="c-docker" aria-selected="false" tabindex="-1">Docker</button>
       <button role="tab" type="button" id="tab-mcp" aria-controls="c-mcp" aria-selected="false" tabindex="-1">In an assistant</button>
       <button role="tab" type="button" id="tab-js" aria-controls="c-js" aria-selected="false" tabindex="-1">JavaScript</button>
       <button role="tab" type="button" id="tab-ai" aria-controls="c-ai" aria-selected="false" tabindex="-1">With AI</button>
     </div>
-    <div class="code" role="tabpanel" id="c-jar" aria-labelledby="tab-jar"><button class="copy" type="button">Copy</button><pre><code>curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
+    <div class="code" role="tabpanel" id="c-brew" aria-labelledby="tab-brew"><button class="copy" type="button">Copy</button><pre><code>brew install serrss/tap/hls-analyzer
+hls-analyzer --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8</code></pre></div>
+    <div class="code" role="tabpanel" id="c-jar" aria-labelledby="tab-jar" hidden><button class="copy" type="button">Copy</button><pre><code>curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar
 java -jar hls-analyzer.jar --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8</code></pre></div>
-    <div class="code" role="tabpanel" id="c-gha" aria-labelledby="tab-gha" hidden><button class="copy" type="button">Copy</button><pre><code>- uses: serrss/hls-ai-analyzer@v{{version}}
+    <div class="code" role="tabpanel" id="c-gha" aria-labelledby="tab-gha" hidden><button class="copy" type="button">Copy</button><pre><code>- uses: serrss/hls-ai-analyzer@v1
   id: hls
   with:
     url: out/master.m3u8   # or an https:// URL
@@ -272,16 +214,19 @@ const master = await get("https://example.com/master.m3u8");
 const media = await Promise.all(links(master).map((l) =&gt; get(l.url)));
 
 const { status, findings } = check([master, ...media]);</code></pre></div>
-    <div class="code" role="tabpanel" id="c-docker" aria-labelledby="tab-docker" hidden><button class="copy" type="button">Copy</button><pre><code>git clone https://github.com/serrss/hls-ai-analyzer.git
-docker build -t hls-analyzer hls-ai-analyzer
-docker run --rm -v "$PWD:/data:ro" hls-analyzer --no-ai /data/out/master.m3u8</code></pre></div>
+    <div class="code" role="tabpanel" id="c-docker" aria-labelledby="tab-docker" hidden><button class="copy" type="button">Copy</button><pre><code># playlists in this folder
+docker run --rm -v "$PWD:/data:ro" ghcr.io/serrss/hls-ai-analyzer --no-ai /data/master.m3u8
+
+# a stream on the web
+docker run --rm ghcr.io/serrss/hls-ai-analyzer --no-ai \
+  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8</code></pre></div>
     <div class="code" role="tabpanel" id="c-ai" aria-labelledby="tab-ai" hidden><button class="copy" type="button">Copy</button><pre><code>export ANTHROPIC_API_KEY=...        # or OPENAI_API_KEY, GEMINI_API_KEY
 java -jar hls-analyzer.jar https://example.com/live/master.m3u8
 
 # a local model, no key
 java -jar hls-analyzer.jar --ai-provider ollama --model qwen3 out/master.m3u8</code></pre></div>
     </div>
-    <p class="after">Exit code 0 means nothing serious was found, 1 means there are findings to fix. The <a href="https://github.com/serrss/hls-ai-analyzer#options">README</a> lists every option.</p>
+    <p class="after">Exit code 0 means nothing serious was found, 1 means there are findings to fix. <a href="/install">Installing it</a> has the details, and the <a href="https://github.com/serrss/hls-ai-analyzer#options">README</a> lists every option.</p>
     <div class="cols">
       <section><h3>In pull requests</h3><p>With <code>--sarif</code>, GitHub shows each finding on its line of the playlist, with a link to what it means. GitLab and Jenkins read <code>--junit</code>.</p></section>
       <section><h3>In old projects</h3><p><code>--baseline</code> compares with an earlier report. Known problems stay quiet and new ones fail the build.</p></section>

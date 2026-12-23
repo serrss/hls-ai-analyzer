@@ -462,3 +462,13 @@ table { width: 100%; border-collapse: collapse; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 @media print { .top, .game, .foot { display: none; } }
+
+/* A list of terms with what they mean, in two columns. */
+.t-list > div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4px 72px; padding: 18px 0 20px; border-top: 1px solid var(--line); }
+.t-list dt { font-weight: 550; }
+.t-list dd { max-width: 40em; color: var(--muted); }
+.t-list dd a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+.t-note { max-width: 46em; margin-top: 26px; color: var(--muted); }
+.t-list dt a { text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+.t-note a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 860px) { .t-list > div { grid-template-columns: minmax(0, 1fr); } }

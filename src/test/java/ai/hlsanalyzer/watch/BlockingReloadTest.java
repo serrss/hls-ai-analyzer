@@ -34,7 +34,7 @@ class BlockingReloadTest {
     StringBuilder p = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:9\n#EXT-X-TARGETDURATION:4\n"
         + "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3\n");
     p.append(withParts ? "#EXT-X-PART-INF:PART-TARGET=1\n" : "").append("#EXT-X-MEDIA-SEQUENCE:").append(complete - 10)
-        .append('\n');
+        .append("\n#EXT-X-MAP:URI=\"init.mp4\"\n");
     for (long s = complete - 10; s <= complete; s++) {
       for (int i = 0; withParts && s >= complete - 2 && i < (s == complete ? parts % PARTS : PARTS); i++) {
         p.append("#EXT-X-PART:DURATION=1,URI=\"").append(s).append('.').append(i).append(".m4s\"\n");

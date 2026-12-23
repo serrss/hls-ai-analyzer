@@ -116,7 +116,8 @@ class OpenAiExplainerTest {
       assertEquals("[\"status\",\"summary\",\"issues\"]", schema.path("required").toString());
       assertEquals("[\"OK\",\"WARN\",\"FAIL\"]", schema.path("properties").path("status").path("enum").toString());
       JsonNode issue = schema.path("properties").path("issues").path("items");
-      assertEquals("[\"severity\",\"title\",\"explanation\",\"recommendation\"]", issue.path("required").toString());
+      assertEquals("[\"severity\",\"title\",\"explanation\",\"recommendation\",\"codes\"]", issue.path("required").toString());
+      assertEquals("{\"type\":\"array\",\"items\":{\"type\":\"string\"}}", issue.path("properties").path("codes").toString());
     }
 
     @Test
@@ -238,7 +239,7 @@ class OpenAiExplainerTest {
           assertThrows(AiException.class, () -> explainer().explain(report())).getMessage());
     }
 
-    /** APP BUG: finish_reason isn't checked, so a truncated answer is reported as bad JSON from the model. */
+    /** finish_reason isn't checked, so a truncated answer is reported as bad JSON from the model. */
     @Test
     void truncated() {
       server.route(PATH, TestServer.text(200, "application/json",

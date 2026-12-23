@@ -15,7 +15,7 @@ node evaluation/run.mjs        # writes evaluation/results/<date>.json
 
 The results name checks, not streams. `--details FILE` keeps the full reports for yourself.
 
-## Results of December 19, 2026 (version 0.9.0)
+## Results of December 22, 2026 (version 1.0.0-rc.1)
 
 | | |
 |---|---|
@@ -23,9 +23,9 @@ The results name checks, not streams. `--details FILE` keeps the full reports fo
 | Analyzed | 36 |
 | Could not be fetched | 5 |
 | Playlists checked | 257 |
-| Result OK / WARN / FAIL | 10 / 24 / 2 |
-| Errors, warnings, info | 7, 76, 59 |
-| Median time per stream | 2.7 s |
+| Result OK / WARN / FAIL | 9 / 25 / 2 |
+| Errors, warnings, info | 7, 80, 73 |
+| Median time per stream | 4.4 s |
 
 | Check | Severity | Streams | Findings |
 |---|---|---|---|
@@ -33,6 +33,7 @@ The results name checks, not streams. `--details FILE` keeps the full reports fo
 | `BANDWIDTH_EXCEEDED` | WARNING | 7 | 35 |
 | `TS_PAT_NOT_FIRST` | WARNING | 7 | 7 |
 | `TAB_CHARACTER` | INFO | 5 | 5 |
+| `ATTRIBUTE_UNKNOWN` | INFO | 4 | 14 |
 | `SEC_KEY_CACHEABLE` | INFO | 4 | 4 |
 | `SEC_KEY_PUBLIC` | WARNING | 3 | 3 |
 | `WEBVTT_NO_TIMESTAMP_MAP` | WARNING | 3 | 3 |
@@ -44,15 +45,38 @@ The results name checks, not streams. `--details FILE` keeps the full reports fo
 | `CLOSED_CAPTIONS_NONE_INCONSISTENT` | ERROR | 1 | 1 |
 | `KEY_INVALID_METHOD` | ERROR | 1 | 6 |
 | `LL_PART_HOLD_BACK_LOW` | WARNING | 1 | 6 |
+| `PROBE_FAILED` | WARNING | 1 | 3 |
 | `PROGRAM_DATE_TIME_DRIFT` | WARNING | 1 | 1 |
 | `PROGRAM_DATE_TIME_INVALID` | WARNING | 1 | 3 |
 | `RESOLUTION_MISMATCH` | WARNING | 1 | 1 |
 | `SEC_KEY_IV_REUSED` | INFO | 1 | 1 |
 | `SEC_TOKEN_LONG_LIVED` | INFO | 1 | 7 |
+| `SEGMENT_TAG_DUPLICATE` | WARNING | 1 | 1 |
 | `UNKNOWN_TAG` | INFO | 1 | 1 |
 | `VARIANT_TARGET_DURATIONS_DIFFER` | INFO | 1 | 1 |
 
-## What this doesn't show
+## Broken playlists
+
+`node evaluation/mutate.mjs` damages valid playlists in 20 ways and counts what the analyzer notices: [`results/mutations.json`](results/mutations.json). The website [shows them all](https://hls-ai-analyzer.com/tested), with what is missed and why.
+
+## The AI review
+
+`node evaluation/review.mjs --provider ollama --model llama2` plants three mistakes in each of 24 playlists and compares the model's own answer with what the checks found, before and after the analyzer holds it to them ([`results/review-llama2.json`](results/review-llama2.json)):
+
+| 24 playlists with mistakes | The model alone | What the report shows |
+|---|---|---|
+| Right status | 22 of 24 | 24 of 24 |
+| Kinds of errors it is about | 49 of 50 | 49 of 50, and the report names the missing one |
+| Codes that no check reported | 2 | 0 |
+| Points with the right severity | 73 of 75 | 75 of 75 |
+
+Six more playlists have no mistakes. Version 0.18.0 sent them to the model, too, which answered FAIL for five and WARN for one, with nine errors that don't exist ([`results/review-llama2-valid-0.18.0.json`](results/review-llama2-valid-0.18.0.json)). Since 1.0, a stream without findings isn't sent.
+
+- Llama 2 is a small model from 2023, run once on a laptop. Newer and larger models are likely to do better, but that isn't measured here. The script works with the other providers, too, and their requests cost money.
+- The status and the severities are right by design: they come from the checks. What the numbers show is how often a model would have been wrong about them.
+- Nobody rated whether the explanations are good.
+
+## What the test streams don't show
 
 - **Test streams aren't production streams.** Some of them are broken on purpose, to see how a player copes. The shares above say nothing about how common these problems are elsewhere.
 - **Nobody has labelled these streams.** There is no list of the problems they really have, so this run can't give a rate of false or missed findings.

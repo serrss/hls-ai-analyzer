@@ -56,6 +56,7 @@ public final class MarkdownRenderer implements ReportRenderer {
         if (!i.recommendation().isBlank()) {
           md.append("  \n   Fix: ").append(inline(i.recommendation()));
         }
+        md.append("  \n   ").append(inline(i.basis()));
         md.append('\n');
       }
     }

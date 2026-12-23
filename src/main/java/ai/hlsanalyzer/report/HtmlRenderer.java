@@ -155,6 +155,7 @@ public final class HtmlRenderer implements ReportRenderer {
       if (!i.recommendation().isBlank()) {
         h.append("<p><strong>Fix:</strong> ").append(esc(i.recommendation())).append("</p>");
       }
+      h.append("<p>").append(esc(i.basis())).append("</p>");
       h.append("</div>\n");
     }
     h.append("<p class=\"muted\">Written by a model from the findings below, which are what counts.</p>\n");

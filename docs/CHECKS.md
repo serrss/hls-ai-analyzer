@@ -2,22 +2,27 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-307 checks in total.
+326 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
 | Code | Severity | Reference | Meaning |
 |---|---|---|---|
+| `ATTRIBUTE_EMPTY` | ERROR / WARNING | RFC 8216bis §4.2 | An attribute has an empty text as its value. An error where the tag needs it, such as URI, GROUP-ID or ID, and for the name of a group. |
 | `ATTRIBUTE_LIST_MALFORMED` | ERROR | RFC 8216 §4.2 | `<tag>`: a malformed attribute list (missing value, bad name, duplicate attribute, unterminated quote). |
+| `ATTRIBUTE_MISSPELLED` | WARNING | RFC 8216 §4.2 | A tag has an attribute that the specification doesn't know, but one with almost the same name is missing. Players ignore what they don't know, so it has no effect. |
 | `ATTRIBUTE_NOT_QUOTED` | ERROR | RFC 8216 §4.2 | An attribute that must be a quoted string, such as URI, CODECS, GROUP-ID or NAME, has no quotes. |
 | `ATTRIBUTE_QUOTED` | ERROR | RFC 8216 §4.2 | An attribute with a fixed set of values, such as METHOD, TYPE or DEFAULT, must not be in quotes. |
+| `ATTRIBUTE_UNKNOWN` | INFO | RFC 8216 §6.3.1 | A tag has an attribute that the specification doesn't know. Players ignore it. Names that start with X- are for your own attributes and not reported. |
 | `AVERAGE_BANDWIDTH_ABOVE_PEAK` | WARNING | RFC 8216 §4.3.4.2 | AVERAGE-BANDWIDTH is higher than BANDWIDTH, which is the peak. |
 | `AVERAGE_BANDWIDTH_INVALID` | ERROR | RFC 8216 §4.3.4.2 | AVERAGE-BANDWIDTH must be a decimal integer. |
 | `BANDWIDTH_INVALID` | ERROR | RFC 8216 §4.3.4.2 | BANDWIDTH must be a decimal integer (bits per second). |
 | `BANDWIDTH_MISSING` | ERROR | RFC 8216 §4.3.4.2 | EXT-X-STREAM-INF requires BANDWIDTH. |
 | `BOM` | ERROR | RFC 8216 §4.1 | Playlist starts with a byte order mark; playlists must not contain one. |
 | `BYTERANGE_INVALID` | ERROR | RFC 8216 §4.3.2.2 | EXT-X-BYTERANGE must be <n>[@<o>]. |
+| `BYTERANGE_MISSING` | WARNING | RFC 8216 §4.3.2.2 | A segment is all of a file, and the one next to it is only a part of the same file. |
 | `BYTERANGE_MISSING_OFFSET` | ERROR | RFC 8216 §4.3.2.2 | EXT-X-BYTERANGE has no offset, but the previous segment is not a sub-range of the same resource. |
+| `BYTERANGE_OVERLAP` | WARNING | RFC 8216 §4.3.2.2 | A byte range starts before the end of the one before it in the same file, so some media plays twice or a length is wrong. |
 | `CLOSED_CAPTIONS_NONE_INCONSISTENT` | ERROR | RFC 8216 §4.3.4.2 | CLOSED-CAPTIONS=NONE is used on some variants but not all. |
 | `CODECS_MISSING` | WARNING | RFC 8216 §4.3.4.2 | EXT-X-STREAM-INF should include CODECS so players can skip variants they cannot decode. |
 | `CONTROL_CHARACTERS` | ERROR | RFC 8216 §4.1 | Control characters (other than CR/LF and TAB) are not allowed in playlists. |
@@ -29,9 +34,11 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `DATERANGE_INVALID_CUE` | ERROR / WARNING | RFC 8216bis, EXT-X-DATERANGE | CUE contains both PRE and POST, is not a quoted string, or contains a trigger other than PRE, POST and ONCE (a warning: players ignore it). |
 | `DATERANGE_INVALID_DATE` | WARNING | RFC 8216 §4.3.2.7 | START-DATE or END-DATE is not an ISO 8601 date-time with a time zone. |
 | `DATERANGE_INVALID_DURATION` | ERROR | RFC 8216 §4.3.2.7 | DURATION or PLANNED-DURATION is not a non-negative decimal number. |
+| `DATERANGE_INVALID_END_ON_NEXT` | ERROR | RFC 8216 §4.3.2.7 | END-ON-NEXT may only be YES. |
 | `DATERANGE_MISSING_ID` | ERROR | RFC 8216 §4.3.2.7 | EXT-X-DATERANGE requires ID. |
 | `DATERANGE_MISSING_START_DATE` | ERROR | RFC 8216 §4.3.2.7 | EXT-X-DATERANGE requires START-DATE, unless an earlier tag with the same ID has it. |
 | `DATERANGE_WITHOUT_PROGRAM_DATE_TIME` | ERROR | RFC 8216 §4.3.2.7 | A playlist with EXT-X-DATERANGE must also contain at least one EXT-X-PROGRAM-DATE-TIME. |
+| `DEFINE_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-DEFINE | Two EXT-X-DEFINE tags define the same variable. Players must refuse the playlist. |
 | `DEPRECATED_TAG` | WARNING, INFO | RFC 8216 §7 | The tag was removed in protocol version 7 and clients ignore it. WARNING when the playlist declares version 7 or later, else INFO. |
 | `DISCONTINUITY_SEQUENCE_DUPLICATE` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE appears more than once. |
 | `DISCONTINUITY_SEQUENCE_INVALID` | ERROR | RFC 8216 §4.3.3.3 | EXT-X-DISCONTINUITY-SEQUENCE must be a decimal integer. |
@@ -57,6 +64,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_BLOCKING_RELOAD_MISSING` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | A Low-Latency playlist doesn't set CAN-BLOCK-RELOAD=YES, so clients can't use blocking playlist reloads. |
 | `LL_CAN_SKIP_DATERANGES_WITHOUT_SKIP` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | CAN-SKIP-DATERANGES only means something together with CAN-SKIP-UNTIL. |
 | `LL_CAN_SKIP_UNTIL_TOO_SMALL` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | CAN-SKIP-UNTIL must be at least 6 x the target duration. |
+| `LL_HOLD_BACK_TOO_LONG` | WARNING | RFC 8216bis, EXT-X-SERVER-CONTROL | HOLD-BACK or PART-HOLD-BACK is longer than the live playlist, for example because it is in milliseconds. |
 | `LL_HOLD_BACK_TOO_SMALL` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | HOLD-BACK must be at least 3 x the target duration. |
 | `LL_PARTS_DURATION_MISMATCH` | WARNING | RFC 8216bis, EXT-X-PART | The partial segments of a segment don't add up to its EXTINF duration. |
 | `LL_PART_EXCEEDS_TARGET` | ERROR | RFC 8216bis, EXT-X-PART | A partial segment is longer than PART-TARGET. |
@@ -86,12 +94,13 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_SKIP_MISPLACED` | WARNING | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP should come before the first segment, in place of the segments it skips. |
 | `LL_SKIP_WITHOUT_CAN_SKIP` | WARNING | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP is used, but EXT-X-SERVER-CONTROL doesn't advertise CAN-SKIP-UNTIL. |
 | `MAP_INVALID_BYTERANGE` | ERROR | RFC 8216 §4.3.2.5 | EXT-X-MAP BYTERANGE must be <n>[@<o>]. |
+| `MAP_MISSING` | WARNING | RFC 8216 §3.3 | The segments have names of fragmented MP4, such as .m4s, but no EXT-X-MAP applies to them. Players can't decode them without the init section. |
 | `MAP_MISSING_URI` | ERROR | RFC 8216 §4.3.2.5 | EXT-X-MAP requires URI. |
 | `MEDIA_CLOSED_CAPTIONS_WITH_URI` | ERROR | RFC 8216 §4.3.4.1 | CLOSED-CAPTIONS renditions must not have a URI. |
 | `MEDIA_DEFAULT_WITHOUT_AUTOSELECT` | ERROR | RFC 8216 §4.3.4.1 | When DEFAULT=YES, AUTOSELECT (if present) must be YES. |
 | `MEDIA_DUPLICATE_NAME` | ERROR | RFC 8216 §4.3.4.1.1 | Two members of a rendition group have the same NAME. |
 | `MEDIA_FORCED_NOT_SUBTITLES` | ERROR | RFC 8216 §4.3.4.1 | FORCED is only allowed when TYPE is SUBTITLES. |
-| `MEDIA_INSTREAM_ID_NOT_CC` | ERROR | RFC 8216 §4.3.4.1 | INSTREAM-ID is only allowed when TYPE is CLOSED-CAPTIONS. |
+| `MEDIA_INSTREAM_ID_NOT_CC` | ERROR | RFC 8216 §4.3.4.1 | INSTREAM-ID is only allowed when TYPE is CLOSED-CAPTIONS, or from EXT-X-VERSION 13 on. |
 | `MEDIA_INVALID_AUTOSELECT` | ERROR | RFC 8216 §4.3.4.1 | AUTOSELECT must be YES or NO. |
 | `MEDIA_INVALID_DEFAULT` | ERROR | RFC 8216 §4.3.4.1 | DEFAULT must be YES or NO. |
 | `MEDIA_INVALID_FORCED` | ERROR | RFC 8216 §4.3.4.1 | FORCED must be YES or NO. |
@@ -118,6 +127,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `PROGRAM_ID_REMOVED` | WARNING | RFC 8216 §7 | PROGRAM-ID was removed in protocol version 6. |
 | `RESOLUTION_INVALID` | ERROR | RFC 8216 §4.3.4.2 | RESOLUTION must be <width>x<height>. |
 | `RESOLUTION_MISSING` | WARNING | RFC 8216 §4.3.4.2 | Video variant should include RESOLUTION. |
+| `SCORE_INVALID` | ERROR | RFC 8216bis, EXT-X-STREAM-INF | SCORE must be a positive decimal number. |
 | `SCTE35_CANCELED` | WARNING | RFC 8216 §4.3.2.7.1 | SCTE35-OUT, SCTE35-IN or SCTE35-CMD contains a message that cancels an ad break. A canceled break should not be in the playlist. |
 | `SCTE35_CHECKSUM_WRONG` | WARNING | ANSI/SCTE 35 | The checksum (CRC_32) of an SCTE-35 message is wrong: it was changed or cut, or its checksum was never set. Ad servers may reject it. |
 | `SCTE35_DURATION_MISMATCH` | WARNING | RFC 8216 §4.3.2.7.1 | PLANNED-DURATION differs by more than a second from the duration that the message in SCTE35-OUT announces. |
@@ -125,25 +135,34 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `SCTE35_INVALID` | ERROR | RFC 8216 §4.3.2.7.1 | SCTE35-OUT, SCTE35-IN or SCTE35-CMD is not a complete SCTE-35 message written as a hexadecimal number: it is quoted, Base64, cut or doesn't have the length it declares. |
 | `SCTE35_PAIR_SPLIT` | WARNING | RFC 8216 §4.3.2.7.1 | The start and the end of the same ad break are in date ranges with different IDs, so players can't tell that they belong together. |
 | `SCTE35_WRONG_DIRECTION` | ERROR | RFC 8216 §4.3.2.7.1 | SCTE35-OUT contains a message that ends an ad break, or SCTE35-IN one that starts it. |
+| `SEGMENT_TAG_DUPLICATE` | WARNING | RFC 8216 §4.3.2.2, §4.3.2.6 | EXT-X-BYTERANGE or EXT-X-PROGRAM-DATE-TIME is there twice for the same segment. |
+| `SESSION_DATA_DUPLICATE` | ERROR | RFC 8216 §4.3.4.4 | Two EXT-X-SESSION-DATA tags have the same DATA-ID and LANGUAGE. |
 | `SESSION_DATA_MISSING_DATA_ID` | ERROR | RFC 8216 §4.3.4.4 | EXT-X-SESSION-DATA requires DATA-ID. |
 | `SESSION_DATA_VALUE_XOR_URI` | ERROR | RFC 8216 §4.3.4.4 | EXT-X-SESSION-DATA must have exactly one of VALUE or URI. |
+| `SESSION_KEY_DUPLICATE` | ERROR | RFC 8216 §4.3.4.5 | Two EXT-X-SESSION-KEY tags have the same METHOD, URI, IV, KEYFORMAT and KEYFORMATVERSIONS. |
 | `SESSION_KEY_METHOD_NONE` | ERROR | RFC 8216 §4.3.4.5 | EXT-X-SESSION-KEY METHOD must not be NONE. |
 | `START_INVALID_PRECISE` | ERROR | RFC 8216 §4.3.5.2 | PRECISE must be YES or NO. |
 | `START_INVALID_TIME_OFFSET` | ERROR | RFC 8216 §4.3.5.2 | TIME-OFFSET must be a signed decimal number. |
 | `START_MISSING_TIME_OFFSET` | ERROR | RFC 8216 §4.3.5.2 | EXT-X-START requires TIME-OFFSET. |
+| `START_NEAR_LIVE_EDGE` | WARNING | RFC 8216 §4.3.5.2 | In a live playlist, EXT-X-START starts playback less than 3 x the target duration before the end, so there is little to load ahead. |
+| `START_OUTSIDE_PLAYLIST` | WARNING | RFC 8216 §4.3.5.2 | TIME-OFFSET of EXT-X-START is longer than the playlist, so playback starts at its end or its beginning. |
 | `STRAY_URI` | ERROR | RFC 8216 §4.3.4.2 | URI line in a master playlist that does not follow EXT-X-STREAM-INF. |
 | `STREAM_INF_TAGS_BEFORE_URI` | WARNING | RFC 8216 §4.3.4.2 | Other tags appear between EXT-X-STREAM-INF and its URI. |
 | `STREAM_INF_WITHOUT_URI` | ERROR | RFC 8216 §4.3.4.2 | EXT-X-STREAM-INF is not followed by a URI line. |
 | `TAB_CHARACTER` | INFO | RFC 8216 §4.1 | A line contains a tab character, for example as an empty EXTINF title. The RFC disallows control characters, but common segmenters write this and players accept it. |
+| `TAG_DUPLICATE` | ERROR / WARNING | RFC 8216 §4.3.5 | EXT-X-START, EXT-X-INDEPENDENT-SEGMENTS or EXT-X-I-FRAMES-ONLY appears more than once. A warning for a second #EXTM3U, which looks like two playlists in one file, and for the same I-frame variant, partial segment or rendition report twice. |
 | `TARGETDURATION_DUPLICATE` | ERROR | RFC 8216 §4.3.3.1 | EXT-X-TARGETDURATION must appear exactly once. |
 | `TARGETDURATION_INVALID` | ERROR | RFC 8216 §4.3.3.1 | EXT-X-TARGETDURATION must be a decimal integer number of seconds. |
 | `TARGETDURATION_MISSING` | ERROR | RFC 8216 §4.3.3.1 | Media playlists must contain EXT-X-TARGETDURATION. |
+| `TARGETDURATION_TOO_LONG` | WARNING / INFO | RFC 8216 §4.3.3.1 | EXT-X-TARGETDURATION is at least 5 times as long as the longest segment. In a live stream, players look for new segments too rarely and stay far behind. |
 | `UNDEFINED_VARIABLE` | ERROR | RFC 8216bis, EXT-X-DEFINE | `{$name}` is used, but no EXT-X-DEFINE before it defines it, or its definition refers to a variable or query parameter that doesn't exist. Players must refuse the playlist. |
 | `UNKNOWN_TAG` | INFO | RFC 8216 §4.1 | A tag is not in the specification; standard clients ignore it. |
+| `VALUE_IMPLAUSIBLE` | WARNING | RFC 8216 §4.3.4.2 | BANDWIDTH or AVERAGE-BANDWIDTH is under 1,000 bits per second, which looks like kilobits, or more than uncompressed video of this RESOLUTION has, or FRAME-RATE is under 1 or over 300. |
 | `VARIABLE_NOT_AVAILABLE` | INFO | RFC 8216bis, EXT-X-DEFINE | A variable comes from the master playlist or the playlist's URL, which this analysis doesn't have. URIs that use it were not checked. |
 | `VERSION_DUPLICATE` | ERROR | RFC 8216 §4.3.1.2 | EXT-X-VERSION appears more than once. |
 | `VERSION_INVALID` | ERROR | RFC 8216 §4.3.1.2 | EXT-X-VERSION must be a decimal integer. |
 | `VERSION_TOO_LOW` | ERROR | RFC 8216 §7 | The playlist uses features that need a higher EXT-X-VERSION than it declares. |
+| `VERSION_UNKNOWN` | WARNING | RFC 8216bis §8 | EXT-X-VERSION is higher than the newest version in the specification, 13. Players must not play a version that they don't know. |
 | `VOD_WITHOUT_ENDLIST` | WARNING | RFC 8216 §4.3.3.4, §4.3.3.5 | EXT-X-PLAYLIST-TYPE is VOD but there is no EXT-X-ENDLIST, so players keep reloading it like a live playlist. |
 | `WHITESPACE` | WARNING | RFC 8216 §4.1 | A line has leading or trailing spaces; whitespace is only allowed where a tag explicitly permits it. |
 

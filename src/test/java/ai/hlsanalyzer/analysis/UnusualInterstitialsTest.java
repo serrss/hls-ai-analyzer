@@ -104,7 +104,7 @@ class UnusualInterstitialsTest {
       assertClean(findings("#EXT-X-DEFINE:NAME=\"ads\",VALUE=\"https://ads.example.com\"\n"
           + tag("a", "X-ASSET-URI=\"{$ads}/ad1.m3u8\"")));
       net.ok(MAIN + "?ad=ad2", content("#EXT-X-DEFINE:QUERYPARAM=\"ad\"\n"
-          + tag("a", "X-ASSET-URI=\"https://ads.example.com/{$ad}.m3u8\"")));
+          + tag("a", "X-ASSET-URI=\"https://ads.example.com/{$ad}.m3u8\"")).replace("VERSION:8", "VERSION:11"));
       assertClean(analyze(MAIN + "?ad=ad2").findings());
       net.ok(MAIN, lines("#EXTM3U", "#EXT-X-VERSION:8", "#EXT-X-DEFINE:NAME=\"ads\",VALUE=\"https://ads.example.com\"", STREAM,
           "v.m3u8"));

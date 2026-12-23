@@ -1,0 +1,28 @@
+# Contributing
+
+Bug reports, wrong findings and ideas are welcome as [issues](https://github.com/serrss/hls-ai-analyzer/issues). For a security problem, see [SECURITY.md](SECURITY.md).
+
+## A finding is wrong, or one is missing
+
+The most useful report is a playlist: the smallest one that shows it, with example.com instead of your addresses and without tokens. Say what the analyzer reports and what you expected, with the section of the specification if you know it.
+
+## Change the code
+
+You need Java 17, Maven and FFmpeg. Node 22 is for the JavaScript module and the website.
+
+```sh
+mvn verify                                              # builds the jar and runs all tests
+mvn -q install -DskipTests && mvn -q -f web package     # compiles the checks to JavaScript
+node --test web/test/*.test.mjs site/tools/*.test.mjs   # compares them with Java, and tests the site
+```
+
+A new check needs:
+
+1. a row in [docs/CHECKS.md](docs/CHECKS.md) with its code, severity, section and description. `--list-checks`, the reports and the website read this table;
+2. an example in [docs/EXAMPLES.md](docs/EXAMPLES.md), if a playlist alone shows the mistake. The build runs both versions of it;
+3. tests for the mistake and for valid playlists that come close to it. A false alarm is worse than a missed hint;
+4. a run of `node evaluation/mutate.mjs`, which updates what is noticed and missed.
+
+Codes, options, exit codes and fields of the JSON report can't be removed or renamed before 2.0, see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). `CompatibilityTest` fails when that happens. After adding one, run it with `mvn test -Dtest=CompatibilityTest -DargLine=-Dcompat.write=1`.
+
+Use public test streams or made-up playlists only, never a stream of your company.

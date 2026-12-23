@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Puts the analyzer at $ACTION_PATH/target/hls-analyzer.jar for the GitHub Action (action.yml).
 #
-# When the action is used by its release tag (@v1.2.3), that is the jar of the release, if its checksum
-# and its build attestation are right. In every other case (a branch, a commit, this repository's own CI,
+# When the action is used by its release tag (@v1.2.3), or by the newest release of a major version (@v1), that is
+# the jar of the release, if its checksum and its build attestation are right. In every other case (a branch, a commit, this repository's own CI,
 # a failed download) it is built from the source that came with the action.
 #
 #   ACTION_PATH        directory of the action
@@ -36,7 +36,13 @@ download() {
   fi
 }
 
-if [[ "${ACTION_REF:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+# v1 is at the same commit as the release it stands for, so pom.xml says which one that is.
+if [[ "${ACTION_REF:-}" =~ ^v[0-9]+$ ]]; then
+  version=$(sed -n 's:^ *<version>\(.*\)</version>.*:\1:p' "${ACTION_PATH:?}/pom.xml" 2> /dev/null | head -n 1)
+  case "$version" in "${ACTION_REF#v}".*) ACTION_REF="v$version" ;; esac
+fi
+
+if [[ "${ACTION_REF:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]; then
   mkdir -p "${ACTION_PATH:?}/target" && cd "$ACTION_PATH/target" || exit 2
   # An earlier step of the job may have got it already.
   if { [ -f "$jar" ] && [ -f "$jar.sha256" ] && checksum_ok; } || download; then

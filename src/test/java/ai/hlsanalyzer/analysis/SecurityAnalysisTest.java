@@ -27,8 +27,8 @@ class SecurityAnalysisTest {
   private static final String CLEAR = media("#EXTINF:2.0,", "s0.ts");
   private static final String ENCRYPTED = media("#EXT-X-KEY:METHOD=AES-128,URI=\"k?t=1\"", "#EXTINF:2.0,", "s0.ts");
   private static final String MASTER = lines("#EXTM3U", "#EXT-X-VERSION:3",
-      "#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=160x90", "a.m3u8",
-      "#EXT-X-STREAM-INF:BANDWIDTH=2,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=160x90", "b.m3u8");
+      "#EXT-X-STREAM-INF:BANDWIDTH=100000,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=160x90", "a.m3u8",
+      "#EXT-X-STREAM-INF:BANDWIDTH=200000,CODECS=\"avc1.42c00d,mp4a.40.2\",RESOLUTION=160x90", "b.m3u8");
 
   private static String media(String... body) {
     return lines("#EXTM3U", "#EXT-X-VERSION:3", "#EXT-X-TARGETDURATION:2", "#EXT-X-PLAYLIST-TYPE:VOD",

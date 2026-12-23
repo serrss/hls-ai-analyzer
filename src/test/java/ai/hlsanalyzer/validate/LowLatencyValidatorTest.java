@@ -245,11 +245,24 @@ class LowLatencyValidatorTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"#EXT-X-PART-INF:PART-TARGET=abc", "#EXT-X-PART-INF:PART-TARGET=",
-        "#EXT-X-PART-INF:", "#EXT-X-PART-INF", "#EXT-X-PART-INF:PART-TARGET=\"\""})
+        "#EXT-X-PART-INF:", "#EXT-X-PART-INF"})
     void missingOrMalformedPartTarget(String partInfLine) {
       List<Finding> f = validate(ll(CONTROL, partInfLine));
       assertCodes(f, "LL_PART_TARGET_INVALID");
       assertLl(f, "LL_PART_TARGET_INVALID", Severity.ERROR, 5, "EXT-X-PART-INF");
+    }
+
+    /** Two mistakes: the quotes, and no number in them. */
+    @Test
+    void emptyTextAsPartTarget() {
+      List<Finding> f = validate(ll(CONTROL, "#EXT-X-PART-INF:PART-TARGET=\"\""));
+      assertCodes(f, "ATTRIBUTE_QUOTED", "LL_PART_TARGET_INVALID");
+      assertLl(f, "LL_PART_TARGET_INVALID", Severity.ERROR, 5, "EXT-X-PART-INF");
+    }
+
+    @Test
+    void aQuotedPartTargetIsOneMistake() {
+      assertCodes(validate(ll(CONTROL, "#EXT-X-PART-INF:PART-TARGET=\"1.0\"")), "ATTRIBUTE_QUOTED");
     }
 
     @ParameterizedTest(name = "PART-TARGET={0} with target 4s -> flagged={1}")
@@ -863,7 +876,7 @@ class LowLatencyValidatorTest {
   class AppBugs {
 
     /**
-     * APP BUG: {@code Playlist.partTarget()} is documented as "null when absent or malformed", and
+     * {@code Playlist.partTarget()} is documented as "null when absent or malformed", and
      * LL_PART_TARGET_INVALID says PART-TARGET must be "a decimal number of seconds" (RFC 8216 §4.2
      * decimal-floating-point: digits and '.'), but it is parsed with Double.parseDouble. "NaN" disables
      * every part-target check without a finding, "-1.0" turns every part into LL_PART_EXCEEDS_TARGET
@@ -877,7 +890,7 @@ class LowLatencyValidatorTest {
     }
 
     /**
-     * APP BUG: LL_SERVER_CONTROL_INVALID says HOLD-BACK / PART-HOLD-BACK / CAN-SKIP-UNTIL "must be a
+     * LL_SERVER_CONTROL_INVALID says HOLD-BACK / PART-HOLD-BACK / CAN-SKIP-UNTIL "must be a
      * non-negative decimal number of seconds", but values Double.parseDouble accepts (exponents,
      * "Infinity", a trailing 'f'/'d') pass silently; RFC 8216bis defines them as decimal-floating-point.
      */
