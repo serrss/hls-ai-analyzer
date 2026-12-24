@@ -26,7 +26,7 @@ The [page to watch a stream](https://hls-ai-analyzer.com/live) does the same in 
 - Dates and announced ad breaks stay as they were published.
 - **Low latency:** servers with `CAN-BLOCK-RELOAD=YES` are asked for the next segment or part, as a player does, and must hold back the answer until they have it. Parts may not change or disappear, preload hints have to come true, and a delta update (`_HLS_skip=YES`) has to fit the full playlist.
 
-The [list of checks](CHECKS.md#live-streams---watch) has all of them.
+The [list of checks](CHECKS.md#live-streams---watch) has all of them. [What it costs to rewind a live stream](articles/what-rewinding-costs.md) shows why delta updates are worth having without low latency, too.
 
 ## Get an alert
 

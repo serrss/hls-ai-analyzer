@@ -8,7 +8,7 @@ A stream can follow the RFC and still play badly on an iPhone or an Apple TV. Ap
 
 - It measures key frames, audio tracks and channels in the downloaded segments, so `--segments 3 --sample spread` finds more than the default.
 - When the segments are byte ranges, their sizes are in the playlist. Then the average and the peak bitrate of the whole stream are compared with `AVERAGE-BANDWIDTH` and `BANDWIDTH`, without downloading it.
-- One extra request finds out whether the server compresses playlists.
+- One extra request finds out whether the server compresses playlists. For a live stream with a long window, that decides [whether it plays on a slow connection](articles/what-rewinding-costs.md).
 - `--ignore APPLE_CAPTIONS_MISSING,APPLE_CELLULAR_VARIANT_MISSING` leaves out rules that don't apply to you.
 
 The check doesn't replace Apple's own tools or a test on a device, and it isn't connected with Apple.
