@@ -445,6 +445,7 @@ const READ = {
   "Picture and sound": ["/docs/segments#look-at-picture-and-sound"], "Quality ladder": ["/articles/is-the-top-quality-worth-it", "/docs/segments#compare-the-qualities"],
   "DRM and sample encryption": ["/docs/drm"], Playback: ["/docs/playback"], "Live streams": ["/articles/when-a-live-stream-stops", "/docs/live"],
   Recordings: ["/articles/what-one-viewer-got", "/docs/recordings"], "Apple devices": ["/docs/apple"], Security: ["/docs/security"],
+  Interstitials: ["/docs/ads-and-steering#ads-as-interstitials"], "Content steering": ["/docs/ads-and-steering#content-steering"],
   MISSING_EXTM3U: ["/docs/troubleshooting#the-stream-cant-be-loaded"], PLAYLIST_CONTENT_TYPE: ["/docs/troubleshooting#the-stream-cant-be-loaded"],
 };
 for (const name of Object.keys(READ)) if (!known.has(name) && !groups.some((g) => g.name === name)) fail(`something to read about ${name}, which docs/CHECKS.md doesn't have`);
