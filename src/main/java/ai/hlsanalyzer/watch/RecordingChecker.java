@@ -3,6 +3,7 @@ package ai.hlsanalyzer.watch;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.fetch.Recording;
 import ai.hlsanalyzer.fetch.Recording.Exchange;
+import ai.hlsanalyzer.playlist.DateRange;
 import ai.hlsanalyzer.playlist.IFrameVariant;
 import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
@@ -162,7 +163,10 @@ public final class RecordingChecker {
 
   // ---------------------------------------------------------------- which stream
 
-  /** The streams of a recording. The one that the player requested the most from comes first. */
+  /**
+   * The streams of a recording. The one that the player requested the most from comes first. The interstitials that the others
+   * schedule, such as ads, come last: a player can load more of an ad than of what it interrupts.
+   */
   public static List<Stream> streams(Recording recording) {
     Map<URI, List<Playlist>> found = new LinkedHashMap<>();
     Set<String> seen = new HashSet<>();
@@ -171,16 +175,41 @@ public final class RecordingChecker {
         found.put(e.uri(), versions(recording, e.uri()));
       }
     }
-    Set<String> children = new HashSet<>();
-    found.values().stream().flatMap(List::stream).filter(Playlist::isMaster).flatMap(m -> children(m).stream())
-        .forEach(u -> children.addAll(finalKeys(recording, u)));
+    Map<String, Map<String, String>> children = new HashMap<>(); // with the variables of their master playlist
+    found.values().stream().flatMap(List::stream).filter(Playlist::isMaster).forEach(m -> children(m).stream()
+        .flatMap(u -> finalKeys(recording, u).stream())
+        .forEach(k -> children.computeIfAbsent(k, x -> new HashMap<>()).putAll(m.variables())));
+    Set<String> interstitials = interstitials(recording, found.keySet(), children);
     List<Stream> out = new ArrayList<>();
     found.forEach((uri, versions) -> {
-      if (versions.get(0).isMaster() || !children.contains(Recording.key(uri))) {
+      if (versions.get(0).isMaster() || !children.containsKey(Recording.key(uri))) {
         out.add(new Stream(uri, new RecordingChecker(recording, uri).requests().size()));
       }
     });
-    return out.stream().sorted(Comparator.comparingInt(Stream::requests).reversed()).toList();
+    return out.stream().sorted(Comparator.comparing((Stream s) -> interstitials.contains(Recording.key(s.uri())))
+        .thenComparing(Comparator.comparingInt(Stream::requests).reversed())).toList();
+  }
+
+  /**
+   * What the playlists schedule in any of their versions, by {@link Recording#key}.
+   *
+   * @param variables for each media playlist, the ones that it may import
+   */
+  private static Set<String> interstitials(Recording recording, Set<URI> playlists, Map<String, Map<String, String>> variables) {
+    RecordedInterstitials all = new RecordedInterstitials(recording);
+    for (URI uri : playlists) {
+      String previous = null;
+      for (Exchange e : loads(recording, uri)) {
+        String text = e.response().text();
+        if (!text.equals(previous) && (text.contains(DateRange.INTERSTITIAL_CLASS) || text.contains(DateRange.SCHEDULE_CLASS))) {
+          all.add(PlaylistParser.parse(text, e.response().finalUri(), variables.getOrDefault(Recording.key(uri), Map.of())));
+        }
+        previous = text;
+      }
+    }
+    Set<String> out = new HashSet<>();
+    all.playlists().forEach(u -> out.addAll(finalKeys(recording, u)));
+    return out;
   }
 
   /** Where a playlist was finally found, after redirects. Each load may have ended somewhere else. */

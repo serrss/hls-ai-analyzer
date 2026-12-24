@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Recordings with ads**: when the player had loaded more of an ad than of the program, the ad was checked instead, and the report said that everything was fine. Ads that a playlist schedules now belong to its stream, and the report no longer lists them as other streams. (#75)
+
 ## 1.5.0 (2026-12-24)
 
 ### New

@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -122,6 +123,161 @@ class RecordingCheckerTest {
     AnalysisReport r = check(har);
     assertEquals(List.of("RECORDED_REQUEST_FAILED"), codes(r));
     assertTrue(note(r, "by quality").contains("1280x720 3.00 Mbps x1"), r.notes().toString());
+  }
+
+  // ---------------------------------------------------------------- ads
+
+  private static final String ADS = "https://ads.example.com/";
+
+  /** A program of 24 seconds with these date ranges. */
+  private static String[] program(String... ranges) {
+    List<String> l = new ArrayList<>(List.of(ended(live(0, "p"))));
+    l.addAll(4, List.of(ranges));
+    l.add(4, "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T12:00:00Z");
+    return l.toArray(String[]::new);
+  }
+
+  private static String interstitial(String id, String attributes) {
+    return "#EXT-X-DATERANGE:ID=\"" + id + "\",CLASS=\"com.apple.hls.interstitial\",START-DATE=\"2026-01-01T12:00:00Z\"," + attributes;
+  }
+
+  private static String schedule(String uri) {
+    return "#EXT-X-DATERANGE:ID=\"evening\",CLASS=\"com.apple.hls.daterange-schedule\",START-DATE=\"2026-01-01T12:00:00Z\",DURATION=24,X-URI=\"" + uri + "\"";
+  }
+
+  private static Har json(Har har, String url, String text) {
+    har.loaded(url, 0.1).type("application/json").content().put("size", text.length()).put("text", text);
+    return har;
+  }
+
+  private static String list(String... names) {
+    return "{\"ASSETS\":[" + String.join(",", Stream.of(names).map(n -> "{\"URI\":\"" + ADS + n + ".m3u8\",\"DURATION\":24}").toList()) + "]}";
+  }
+
+  /** An ad of which the player loaded more than of any program here. */
+  private static Har ad(Har har, String name) {
+    har.playlist(ADS + name + ".m3u8", ended(live(0, name)));
+    for (int i = 0; i < 4; i++) {
+      har.loaded(ADS + name + i + ".ts", 1);
+    }
+    return har;
+  }
+
+  /** The names of the files, in the order of the streams. */
+  private List<String> names(Har har) throws Exception {
+    return RecordingChecker.streams(read(har)).stream().map(s -> s.uri().getPath().replaceAll(".*/", "")).toList();
+  }
+
+  private AnalysisReport open(Har har, String stream) throws Exception {
+    RecordedStream r = RecordedStream.open(har.write(dir.resolve("session.har")).toUri(), stream);
+    return r.check(new Analyzer(r.recording(), new SegmentChecker(r.recording(), null),
+        new AnalysisOptions(AnalysisOptions.VariantMode.ALL, 1, 1, 3), null).analyze(r.uri()));
+  }
+
+  @Test
+  void anAdIsNotCheckedInsteadOfTheProgram() throws Exception {
+    Har har = ad(new Har().playlist(BASE + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-URI=\"" + ADS + "car.m3u8\""))), "car")
+        .loaded(BASE + "p0.ts", 1);
+    assertEquals(List.of("program.m3u8", "car.m3u8"), names(har));
+    AnalysisReport r = open(har, null);
+    assertEquals(BASE + "program.m3u8", r.url());
+    assertEquals(List.of("media", "interstitial"), r.playlists().stream().map(p -> p.role()).toList());
+    assertEquals("", note(r, "other stream"));
+  }
+
+  @Test
+  void anAdCanStillBeChosen() throws Exception {
+    Har har = ad(new Har().playlist(BASE + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-URI=\"" + ADS + "car.m3u8\""))), "car");
+    AnalysisReport r = open(har, "car.m3u8");
+    assertEquals(ADS + "car.m3u8", r.url());
+    assertTrue(note(r, "other stream").endsWith(": " + BASE + "program.m3u8."), r.notes().toString());
+  }
+
+  /** The page was loaded twice, and the ad server sent another ad the second time. That one isn't checked with the program. */
+  @Test
+  void whatTheReportDoesNotCoverIsListed() throws Exception {
+    String[] program = program(interstitial("ad", "DURATION=24,X-ASSET-LIST=\"" + ADS + "list.json?user=1\""));
+    Har har = json(new Har().playlist(BASE + "program.m3u8", program), ADS + "list.json?user=1&_HLS_primary_id=a", list("car"));
+    json(ad(har, "car").playlist(BASE + "program.m3u8", program), ADS + "list.json?user=1&_HLS_primary_id=b", list("tea"));
+    ad(har, "tea").playlist(BASE + "second.m3u8", program());
+    assertEquals(List.of("program.m3u8", "second.m3u8", "car.m3u8", "tea.m3u8"), names(har));
+    String note = note(open(har, null), "other stream");
+    assertTrue(note.contains(" 2 other stream(s)") && note.contains("second.m3u8") && note.contains("tea.m3u8"), note);
+  }
+
+  @Test
+  void anAdWithQualitiesBehindARedirect() throws Exception {
+    String edge = "https://edge.example.com/x/";
+    Har har = new Har().playlist(BASE + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-URI=\"" + ADS + "car.m3u8\"")))
+        .redirect(ADS + "car.m3u8", edge + "car.m3u8").playlist(edge + "car.m3u8", MASTER);
+    for (String name : List.of("high", "low", "audio", "iframes")) {
+      har.playlist(edge + name + ".m3u8", ended(live(0, name))).loaded(edge + name + "0.ts", 1);
+    }
+    assertEquals(List.of("program.m3u8", "car.m3u8"), names(har));
+    assertEquals("", note(open(har, null), "other stream"));
+  }
+
+  @Test
+  void anAdWhoseAddressNeedsAVariableOfTheMasterPlaylist() throws Exception {
+    String[] master = {"#EXTM3U", "#EXT-X-VERSION:8", "#EXT-X-DEFINE:NAME=\"ads\",VALUE=\"" + ADS + "\"",
+        "#EXT-X-STREAM-INF:BANDWIDTH=3000000,CODECS=\"avc1.4d401f,mp4a.40.2\",RESOLUTION=1280x720", "program.m3u8"};
+    List<String> program = new ArrayList<>(List.of(program(interstitial("ad", "DURATION=24,X-ASSET-URI=\"{$ads}car.m3u8\""))));
+    program.set(1, "#EXT-X-VERSION:8");
+    program.add(2, "#EXT-X-DEFINE:IMPORT=\"ads\"");
+    Har har = ad(new Har().playlist(BASE + "master.m3u8", master).playlist(BASE + "program.m3u8", program.toArray(String[]::new)), "car");
+    assertEquals(List.of("master.m3u8", "car.m3u8"), names(har));
+  }
+
+  /** In a live stream, an ad is only scheduled when it is due. The playlist that says so may be a delta update. */
+  @Test
+  void anAdThatALaterVersionSchedules() throws Exception {
+    List<String> delta = new ArrayList<>(List.of(lowLatency(16, 2, true)));
+    delta.add(interstitial("ad", "DURATION=24,X-ASSET-LIST=\"" + ADS + "list.json\""));
+    Har har = new Har().playlist(BASE + "live.m3u8", lowLatency(15, 0, false))
+        .playlist(BASE + "live.m3u8?_HLS_msn=17&_HLS_skip=YES", delta.toArray(String[]::new));
+    assertEquals(List.of("live.m3u8", "car.m3u8"), names(ad(json(har, ADS + "list.json", list("car")), "car")));
+  }
+
+  @Test
+  void adsFromSchedules() throws Exception {
+    String more = "{\"DATERANGES\":[{\"ID\":\"more\",\"CLASS\":\"com.apple.hls.daterange-schedule\",\"START-DATE\":\"2026-01-01T12:00:00Z\",\"X-URI\":\"%s\"},"
+        + "{\"ID\":\"ad\",\"CLASS\":\"com.apple.hls.interstitial\",\"START-DATE\":\"2026-01-01T12:00:06Z\",\"DURATION\":24,\"X-ASSET-%s\":\"%s\"}]}";
+    Har har = new Har().playlist(BASE + "program.m3u8", program(schedule("../evening/1.json")));
+    json(har, "https://cdn.example.com/evening/1.json", String.format(more, "2.json", "URI", ADS + "car.m3u8"));
+    json(har, "https://cdn.example.com/evening/2.json", String.format(more, "1.json", "LIST", "list.json")); // and back to the first one
+    json(har, "https://cdn.example.com/evening/list.json", list("tea"));
+    assertEquals(List.of("program.m3u8", "car.m3u8", "tea.m3u8"), names(ad(ad(har, "car"), "tea")));
+  }
+
+  @Test
+  void listsThatAreNoLists() throws Exception {
+    for (String answer : List.of("", "null", "7", "[]", "<html>", "{\"ASSETS\":7}", "{\"ASSETS\":[null,7,{},{\"URI\":7},{\"URI\":\"car.m3u8\"},{\"URI\":\":\"}]}",
+        "{\"DATERANGES\":[null,7,{},{\"CLASS\":7},{\"CLASS\":\"com.apple.hls.interstitial\"},{\"CLASS\":\"com.apple.hls.daterange-schedule\",\"X-URI\":{}}]}")) {
+      Har har = new Har().playlist(BASE + "program.m3u8", program(schedule("file.json"), interstitial("ad", "X-ASSET-LIST=\"file.json\"")));
+      json(har, BASE + "file.json", answer).failed(BASE + "file.json", 500).loaded(BASE + "file.json", 1);
+      assertEquals(List.of("car.m3u8", "program.m3u8"), names(ad(har, "car")), answer); // nothing says that it is an ad
+    }
+  }
+
+  /** A mistake that the report can only name when it is about the program. */
+  @Test
+  void anAdWithARelativeAddress() throws Exception {
+    Har har = ad(new Har().playlist(ADS + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-URI=\"car.m3u8\""))), "car");
+    assertEquals(List.of("program.m3u8", "car.m3u8"), names(har));
+    AnalysisReport r = open(har, null);
+    assertTrue(r.findings().stream().anyMatch(f -> f.message().contains("X-ASSET-URI")), r.findings().toString());
+    assertTrue(note(r, "other stream").contains("car.m3u8"), r.notes().toString()); // it wasn't checked
+
+    Har list = json(new Har().playlist(BASE + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-LIST=\"" + ADS + "list.json\""))),
+        ADS + "list.json", "{\"ASSETS\":[{\"URI\":\"tea.m3u8\",\"DURATION\":24}]}");
+    assertEquals(List.of("program.m3u8", "tea.m3u8"), names(ad(list, "tea")));
+  }
+
+  @Test
+  void aProgramThatSchedulesItself() throws Exception {
+    Har har = new Har().playlist(BASE + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-URI=\"" + BASE + "program.m3u8\"")));
+    assertEquals(List.of("program.m3u8"), names(har));
+    assertEquals("", note(open(har, null), "other stream"));
   }
 
   // ---------------------------------------------------------------- healthy sessions
