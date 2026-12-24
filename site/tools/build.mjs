@@ -449,12 +449,12 @@ for (const name of Object.keys(READ)) if (!known.has(name) && !groups.some((g) =
 const reading = (code, group) => {
   const named = articles.filter((a) => a.parts.some((p) => p.text.split(/\W+/).includes(code))).map((a) => `/articles/${a.slug}`);
   const rows = [...new Set([...named, ...READ[code] ?? READ[group.name] ?? []])].map((to) => {
-    const [path, id] = to.split("#"), article = articles.find((a) => `/articles/${a.slug}` === path), doc = docs.find((d) => d.href === path);
+    const [path, id] = to.split("#"), article = articles.find((a) => `/articles/${a.slug}` === path), doc = article ?? docs.find((d) => d.href === path) ?? fail(`something to read about ${code} at ${path}, which the site doesn't have`);
     const title = article?.title ?? esc(id ? doc.headings.find((h) => h.id === id)?.text ?? fail(`${path} has no section ${id}`) : doc.name);
     return `
       <div><dt><a href="${to}">${title}</a></dt><dd>${article?.about ?? esc(doc.about)}</dd></div>`;
   });
-  return rows.length ? `<section class="r-use r-read">
+  return rows.length ? `<section class="r-use">
     <h2>Read more</h2>
     <dl>${rows.join("")}
     </dl>

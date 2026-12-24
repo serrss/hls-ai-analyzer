@@ -30,7 +30,7 @@ The [list of checks](CHECKS.md#live-streams---watch) has all of them. [What it c
 
 ## Get an alert
 
-`--webhook URL` sends each warning and error when it begins, and again when it is over. Slack and Discord get a message, any other address gets JSON. Whoever has such an address can write to your channel, so take it from an environment variable, here `HLS_WEBHOOK`:
+`--webhook URL` sends each warning and error when it begins, and again when it is over. Slack and Discord get a message. Any other address gets the JSON that [`--events`](#write-a-history) writes, one object for each request. Whoever has such an address can write to your channel, so take it from an environment variable, here `HLS_WEBHOOK`:
 
 ```sh
 hls-analyzer --no-ai --watch 24h --webhook env:HLS_WEBHOOK https://example.com/live/master.m3u8
@@ -45,6 +45,8 @@ Tokens in the addresses of streams are always replaced in these messages.
 ```json
 {"time":"2026-12-22T13:15:20Z","severity":"WARNING","code":"STREAM_STALLED","playlist":"1280x720 3.00 Mbps","uri":"https://example.com/live/720p.m3u8","message":"New segments again after 37s.","over":true,"seconds":37.0}
 ```
+
+`over` is `false` when a problem begins and `true` when it has ended. `seconds` says how long it had lasted by then. It is missing when something happens only once, such as a segment that changes.
 
 ## Prometheus and Grafana
 
