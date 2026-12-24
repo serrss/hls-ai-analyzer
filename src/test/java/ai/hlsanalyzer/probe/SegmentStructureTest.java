@@ -22,12 +22,11 @@ import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.testutil.Transport;
 import ai.hlsanalyzer.validate.Severity;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import javax.crypto.Cipher;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -224,27 +223,28 @@ class SegmentStructureTest {
     assertTrue(codes(check("#EXTINF:6,", "a.bin").findings()).stream().noneMatch("SEGMENT_NOT_MEDIA"::equals));
   }
 
-  private static byte[] aes(byte[] clear) throws Exception {
-    Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding");
-    c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(new byte[16], "AES"), new IvParameterSpec(new byte[16]));
-    return c.doFinal(clear);
-  }
-
-  private List<String> encrypted(byte[] segment) {
-    put("a.ts", segment).put("k.bin", new byte[16]);
-    return codes(check("#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\",IV=0x" + "0".repeat(32), "#EXTINF:6,", "a.ts").findings()).stream()
-        .filter(c -> !c.startsWith("SEC_")).toList();
+  /** The findings about a segment that the playlist calls encrypted. */
+  private List<String> encrypted(byte[] segment, boolean encrypt) throws Exception {
+    byte[] key = new byte[16];
+    byte[] iv = new byte[16];
+    SecureRandom random = new SecureRandom();
+    random.nextBytes(key);
+    random.nextBytes(iv);
+    put("a.ts", encrypt ? SegmentCheckerTest.aes(key, iv, segment) : segment).put("k.bin", key);
+    return codes(check("#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin\",IV=0x" + HexFormat.of().formatHex(iv), "#EXTINF:6,", "a.ts").findings())
+        .stream().filter(c -> !c.startsWith("SEC_")).toList();
   }
 
   @Test
   void insideOfAes128() throws Exception {
-    assertEquals(List.of(), encrypted(aes(Transport.valid().bytes())));
-    assertEquals(List.of("TS_CUT_OFF"), encrypted(aes(Arrays.copyOf(Transport.valid().bytes(), 8 * 188 - 1))));
+    assertEquals(List.of(), encrypted(Transport.valid().bytes(), true));
+    assertEquals(List.of("TS_CUT_OFF"), encrypted(Arrays.copyOf(Transport.valid().bytes(), 8 * 188 - 1), true));
   }
 
   /** A page isn't encrypted, so its key isn't wrong. */
   @Test
-  void aPageInsteadOfAnEncryptedSegment() {
-    assertEquals(List.of("SEGMENT_NOT_MEDIA"), encrypted("<!DOCTYPE html><html><body>Not found</body></html>".getBytes(StandardCharsets.UTF_8)));
+  void aPageInsteadOfAnEncryptedSegment() throws Exception {
+    byte[] page = "<!DOCTYPE html><html><body>Not found</body></html>".getBytes(StandardCharsets.UTF_8);
+    assertEquals(List.of("SEGMENT_NOT_MEDIA"), encrypted(page, false));
   }
 }

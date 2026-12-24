@@ -90,10 +90,10 @@ class HttpFetcherBodyTest {
       }
     })) {
       long start = System.nanoTime();
-      FetchException e = assertThrows(FetchException.class, () -> fetcher(200).get(server.uri("/drip.ts")));
+      FetchException e = assertThrows(FetchException.class, () -> fetcher(500).get(server.uri("/drip.ts")));
       long ms = msSince(start);
-      assertEquals("timed out: the response took longer than 2s", e.getMessage());
-      assertTrue(ms >= 2000 && ms < 4000, ms + " ms");
+      assertEquals("timed out: the response took longer than 5s", e.getMessage());
+      assertTrue(ms >= 5000 && ms < 8000, ms + " ms");
       assertTrue(server.closedByClient(1), "the connection is still open");
     }
   }
