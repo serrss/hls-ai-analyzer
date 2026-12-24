@@ -126,8 +126,14 @@ class AnthropicExplainerTest {
     }
 
     @Test
-    void requestedForASupportedModelOnTheDefaultBaseUrl() throws Exception {
-      TestServer.Request req = send(AiProvider.ANTHROPIC.defaultModel(), AiProvider.ANTHROPIC.defaultBaseUrl());
+    void requestedForTheDefaultModel() {
+      assertTrue(AnthropicExplainer.supportsFallback(AiProvider.ANTHROPIC.defaultModel()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5"})
+    void requestedForASupportedModelOnTheDefaultBaseUrl(String model) throws Exception {
+      TestServer.Request req = send(model, AiProvider.ANTHROPIC.defaultBaseUrl());
       assertEquals(AnthropicExplainer.FALLBACK_BETA, req.header("anthropic-beta"));
       assertEquals("default", JSON.readTree(req.body()).path("fallbacks").asText());
     }
@@ -140,19 +146,20 @@ class AnthropicExplainerTest {
     @Test
     void notRequestedFromGateways() throws Exception {
       assertNoFallback(send("claude-opus-5-5", "https://gateway.example.com"));
+      assertNoFallback(send("claude-opus-5-6", "https://gateway.example.com"));
       assertNoFallback(send("claude-opus-5-5", "https://api.anthropic.com.example.com"));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"claude-opus-5", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5",
+    @ValueSource(strings = {"claude-opus-5", "claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5", "claude-sonnet-5-6", "claude-fable-5",
         "claude-fable-5-1"})
     void supported(String model) {
       assertTrue(AnthropicExplainer.supportsFallback(model));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "claude-haiku-5-5", "claude-sonnet-5", "claude-opus-4-8", "claude-opus-5-50",
-        "anthropic/claude-opus-5-5", "claude-opus-5-5 "})
+    @ValueSource(strings = {"", "claude-haiku-5-5", "claude-sonnet-5", "claude-opus-4-8", "claude-opus-5-50", "claude-opus-5-60",
+        "claude-sonnet-5-60", "claude-haiku-5-6", "anthropic/claude-opus-5-5", "claude-opus-5-5 "})
     void unsupported(String model) {
       assertFalse(AnthropicExplainer.supportsFallback(model));
     }
@@ -202,6 +209,15 @@ class AnthropicExplainerTest {
       assertEquals("the model refused", failure("{\"stop_reason\":\"refusal\",\"stop_details\":{\"category\":null}}"));
       assertEquals("the model refused", failure("{\"stop_reason\":\"refusal\",\"stop_details\":null}"));
       assertEquals("the model refused", failure(message("refusal", "text", REVIEW)), "even with text");
+    }
+
+    /** Whatever text came with it can't be used. */
+    @Test
+    void anAnswerInAnotherForm() {
+      String message = "the model's answer didn't have the form it was asked for";
+      assertEquals(message, failure(message("schema_enforcement_failed", "text", "{\"status\":")));
+      assertEquals(message, failure(message("schema_enforcement_failed")), "without any text");
+      assertEquals(message, failure(message("schema_enforcement_failed", "text", REVIEW)), "even with a review");
     }
 
     @Test

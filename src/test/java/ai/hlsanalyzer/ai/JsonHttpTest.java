@@ -89,6 +89,29 @@ class JsonHttpTest {
     }
   }
 
+  private static String rejected(int status, String message) {
+    ObjectNode body = JsonHttp.JSON.createObjectNode();
+    body.putObject("error").put("message", message);
+    return assertThrows(AiException.class,
+        () -> new JsonHttp("OpenAI", Duration.ofSeconds(1)).requireOk(new JsonHttp.Reply(status, body))).getMessage();
+  }
+
+  /** Providers retire models, so the message says what to do. It gets one full stop, whether it had one or not. */
+  @ParameterizedTest
+  @ValueSource(strings = {"The model 'x' has been shut down", "The model 'x' has been shut down.", "MODEL x: not found",
+      "models/x is not found for API version v1beta.", "The model 'x' has been shut down.\n"})
+  void aModelThatIsGone(String message) {
+    String sentence = message.strip().endsWith(".") ? message.strip() : message + ".";
+    assertEquals("OpenAI returned HTTP 404: " + sentence + " Choose another one with --model.", rejected(404, message));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"400, model 'x' not found", "401, no access to this model", "403, no access to this model.", "429, the model is overloaded",
+      "500, model error", "404, no such page", "404, Not Found.", "404, ''"})
+  void otherErrorsComeWithoutThatAdvice(int status, String message) {
+    assertEquals("OpenAI returned HTTP " + status + (message.isEmpty() ? "" : ": " + message), rejected(status, message));
+  }
+
   @Test
   void connectionRefusedIsReadable() throws Exception {
     int port;

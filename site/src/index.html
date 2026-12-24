@@ -228,7 +228,7 @@ java -jar hls-analyzer.jar https://example.com/live/master.m3u8
 # a local model, no key
 java -jar hls-analyzer.jar --ai-provider ollama --model qwen3 out/master.m3u8</code></pre></div>
     </div>
-    <p class="after">Exit code 0 means nothing serious was found, 1 means there are findings to fix. <a href="/install">Installing it</a> has the details, and the <a href="https://github.com/serrss/hls-ai-analyzer#options">README</a> lists every option.</p>
+    <p class="after">Exit code 0 means nothing serious was found, 1 means there are findings to fix. <a href="/install">Installing it</a> has the details, and <a href="/docs">the documentation</a> has a guide for everything else, from <a href="/docs/ci">CI jobs</a> to <a href="/docs/live">live channels</a>.</p>
     <div class="cols">
       <section><h3>In pull requests</h3><p>With <code>--sarif</code>, GitHub shows each finding on its line of the playlist, with a link to what it means. GitLab and Jenkins read <code>--junit</code>.</p></section>
       <section><h3>In old projects</h3><p><code>--baseline</code> compares with an earlier report. Known problems stay quiet and new ones fail the build.</p></section>

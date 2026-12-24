@@ -22,7 +22,7 @@ public final class AnthropicExplainer implements AiExplainer {
    * Models whose safety classifiers can decline a request, and for which the API can re-run a
    * declined request on another Claude model. Stream security findings can trip such a classifier.
    */
-  private static final Pattern FALLBACK_MODELS = Pattern.compile("claude-(opus-5|opus-5-5|sonnet-5-5|fable-5.*)");
+  private static final Pattern FALLBACK_MODELS = Pattern.compile("claude-(opus-5|opus-5-[56]|sonnet-5-[56]|fable-5.*)");
 
   private final JsonHttp http;
   private final Settings settings;
@@ -66,6 +66,7 @@ public final class AnthropicExplainer implements AiExplainer {
         throw new AiException("the model refused" + (category.isEmpty() ? "" : " (" + category + ")"), null);
       }
       case "max_tokens", "model_context_window_exceeded" -> throw http.cutOff();
+      case "schema_enforcement_failed" -> throw new AiException("the model's answer didn't have the form it was asked for", null);
       default -> { }
     }
     StringBuilder text = new StringBuilder();

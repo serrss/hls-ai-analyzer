@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "version": "1.5.0",
+  "provider": "claude-code",
+  "model": "claude-sonnet-5-6",
+  "examples": 117,
+  "found": 110,
+  "saidNothing": 4,
+  "corrected": 117,
+  "correctedWithErrors": 12,
+  "errorsInCorrected": 22,
+  "correctedWithWarnings": 15,
+  "medianSeconds": 3.4
+}

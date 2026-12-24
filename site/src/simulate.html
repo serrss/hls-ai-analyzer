@@ -75,7 +75,7 @@
     <div>
       <h2 id="h-more">The same in a terminal</h2>
       <p>The command line plays the stream on as many connections as you list and draws each one in its HTML report. Its result is the same each time, so a CI job can tell when a new encoding starts to stall.</p>
-      <p class="p-cta"><a class="btn" href="/install">Get the command line</a></p>
+      <p class="p-cta"><a class="btn" href="/install">Get the command line</a><a class="btn" href="/docs/playback">Read the guide</a></p>
     </div>
     <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai --simulate 3g,4g,train https://example.com/master.m3u8</code></pre></div>
     <p class="p-note">This is a model of a player, not a recording. It starts with the first variant, keeps 30 seconds in the buffer and picks the highest quality that fits. Real players decide in their own ways, so take the numbers as an estimate. Your browser loads the playlists directly from their server and asks for the size of each segment in the first three minutes, without loading it. The server has to allow other websites to read its answers (CORS).</p>

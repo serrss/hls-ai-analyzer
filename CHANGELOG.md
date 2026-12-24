@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.0 (2026-12-24)
+
+### New
+- **Documentation**: [18 guides](docs/README.md), from the first check to a channel that is watched day and night, with examples for GitHub, GitLab, Jenkins, Prometheus and jq. They are here and on [hls-ai-analyzer.com/docs](https://hls-ai-analyzer.com/docs), with a search over guides, articles and all checks. The README is now an overview.
+- **Four articles**: [how to read an HLS playlist](docs/articles/how-to-read-a-playlist.md), [what a language model sees in one](docs/articles/what-a-model-sees-in-a-playlist.md), [which quality should come first](docs/articles/which-quality-comes-first.md), and [how to find out why a stream stopped for one viewer](docs/articles/what-one-viewer-got.md). All [articles](docs/articles/README.md) are now in the repository, too, and the website has a feed of them.
+- **Two checks** for Low-Latency HLS, 411 in all. `LL_SKIP_WITHIN_BOUNDARY` finds a playlist delta update that leaves out segments which players may not have yet. `LL_PROGRAM_DATE_TIME_MISSING` finds a low-latency playlist without dates.
+- **The AI review is measured with current models.** Three Claude models named all 50 errors in 24 broken playlists and made none up. [The documentation](docs/ai-review.md#how-often-is-a-model-wrong) has the numbers, also of a test without the help of the checks, and the scripts to measure other models.
+
+### Changed
+- The default models are `gpt-6-luna` for OpenAI and `claude-opus-5-6` for Claude. `--model` takes any other one.
+- When a provider no longer knows a model, the message says how to choose another one.
+
+### Fixed
+- **The AI review with OpenAI failed** unless a model was named: OpenAI had shut the old default model down in October.
+- With OpenAI, the report names the model that answered, and not only the one that was asked for.
+- Four [examples](docs/EXAMPLES.md) of delta updates skipped more segments than allowed, and those for Low-Latency HLS had no dates.
+- On GitHub, the [list of checks](docs/CHECKS.md) left out what four of them ask for, such as `<n>[@<o>]` for a byte range.
+
 ## 1.4.0 (2026-12-24)
 
 The analyzer looks inside the media segments: 40 new checks for fragmented MP4, CMAF, MPEG-TS and packed audio. They need no FFmpeg.
@@ -149,7 +167,7 @@ The first version with a promise: what you build on it keeps working until 2.0.
 ## 0.16.0 (2026-12-20)
 
 ### Added
-- **Simulate playback**: `--simulate 3g,4g,train` plays the stream on these connections, or on any other such as `5mbps*30s+0*10s`. It says when the first picture comes, where playback stops and how long each quality is on screen. Nothing is downloaded, the analyzer only asks for the size of each segment. [How to use it](README.md#simulate-playback).
+- **Simulate playback**: `--simulate 3g,4g,train` plays the stream on these connections, or on any other such as `5mbps*30s+0*10s`. It says when the first picture comes, where playback stops and how long each quality is on screen. Nothing is downloaded, the analyzer only asks for the size of each segment. [How to use it](docs/playback.md).
 - Three checks: `PLAYBACK_STALLS`, when a steady connection is fast enough for the declared bandwidth and playback stops anyway, `STARTUP_SLOW`, when another first variant would start much sooner, and `CONNECTION_TOO_SLOW`. 307 checks in all.
 - The HTML report draws each connection: which segment was loaded when, in which quality, and where playback stopped.
 - **In the browser**: [hls-ai-analyzer.com/simulate](https://hls-ai-analyzer.com/simulate) shows the same, and lets you draw your own connection with the mouse, a finger or the keyboard. The JavaScript module has it as `simulate()`, and MCP clients as `simulate`.
@@ -157,7 +175,7 @@ The first version with a promise: what you build on it keeps working until 2.0.
 ## 0.15.0 (2026-12-20)
 
 ### Added
-- **Watch all qualities of a live stream**: `--watch` follows every live video, audio and subtitle playlist at the same time, not only one. A fault in a single quality is found, and it appears in the terminal the moment it happens, with the time. [How to use it](README.md#watch-a-live-stream).
+- **Watch all qualities of a live stream**: `--watch` follows every live video, audio and subtitle playlist at the same time, not only one. A fault in a single quality is found, and it appears in the terminal the moment it happens, with the time. [How to use it](docs/live.md).
 - `PLAYLIST_FALLS_BEHIND` finds a playlist that gets less new media than the others. The player stops when it changes to that quality. 304 checks in all.
 - **In the browser**: [hls-ai-analyzer.com/live](https://hls-ai-analyzer.com/live) watches a stream and draws each quality as it arrives. An example stream with four faults shows what that looks like. The JavaScript module has it as `watch()`.
 
@@ -171,7 +189,7 @@ The first version with a promise: what you build on it keeps working until 2.0.
 ## 0.14.0 (2026-12-20)
 
 ### Added
-- **Look at the picture**: `--content` decodes the checked segments with ffmpeg. It compares the pictures of all qualities and finds the one that runs ahead or behind, shows something else, or is black while the others aren't. It also finds steps in loudness between qualities, black, frozen and silent segments, and broken data. [How to use it](README.md#look-at-the-picture). Eight new checks, 303 in all.
+- **Look at the picture**: `--content` decodes the checked segments with ffmpeg. It compares the pictures of all qualities and finds the one that runs ahead or behind, shows something else, or is black while the others aren't. It also finds steps in loudness between qualities, black, frozen and silent segments, and broken data. [How to use it](docs/segments.md#look-at-picture-and-sound). Eight new checks, 303 in all.
 - The HTML report shows a picture of each decoded segment, with the same time in the same column.
 - MCP clients have it as `content`.
 
@@ -181,7 +199,7 @@ The first version with a promise: what you build on it keeps working until 2.0.
 ## 0.13.0 (2026-12-20)
 
 ### Added
-- **Compare two streams**: `--compare URL` says what is different between staging and production, before and after a change of the encoder, or between two CDNs: lost qualities and languages, bitrates, codecs, DRM, containers, segments that no longer start at the same time, and how far one live stream is behind the other. Qualities and languages are matched by what they are, so other file names make no difference. Each difference says what it means for viewers, where that isn't obvious. [How to use it](README.md#compare-two-streams).
+- **Compare two streams**: `--compare URL` says what is different between staging and production, before and after a change of the encoder, or between two CDNs: lost qualities and languages, bitrates, codecs, DRM, containers, segments that no longer start at the same time, and how far one live stream is behind the other. Qualities and languages are matched by what they are, so other file names make no difference. Each difference says what it means for viewers, where that isn't obvious. [How to use it](docs/compare-and-correct.md).
 - The findings of both streams are compared as well: which checks found something new, and which no longer do.
 - **In the browser**: [hls-ai-analyzer.com/compare](https://hls-ai-analyzer.com/compare) compares two addresses, files or pasted playlists, and the result can be shared as a link. Nothing is uploaded. The JavaScript module has it as `compare()`, and MCP clients as `compare_with`.
 

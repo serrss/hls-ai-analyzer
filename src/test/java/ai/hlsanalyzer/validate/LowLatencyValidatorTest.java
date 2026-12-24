@@ -5,6 +5,7 @@ import static ai.hlsanalyzer.testutil.Fixtures.describe;
 import static ai.hlsanalyzer.testutil.Fixtures.single;
 import static ai.hlsanalyzer.testutil.Fixtures.withCode;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -12,6 +13,7 @@ import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.testutil.Fixtures;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
@@ -31,6 +33,8 @@ class LowLatencyValidatorTest {
   static final String CONTROL =
       "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.0,CAN-SKIP-UNTIL=24.0";
   static final String PART_INF = "#EXT-X-PART-INF:PART-TARGET=1.0";
+  /** The profile for low latency asks for a date in every media playlist. */
+  static final String DATE = "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T12:00:00Z";
   /** A comment in place of an omitted header tag, so line numbers stay the same in every test. */
   static final String OMITTED = "# (tag omitted)";
 
@@ -44,13 +48,13 @@ class LowLatencyValidatorTest {
 
   /**
    * A live LL-HLS media playlist (target duration 4s, media sequence 100). Line 4 is
-   * {@code control}, line 5 is {@code partInf}; lines 7-12 are three 4s segments without parts
-   * (seg100-seg102, so the live window is always long enough); {@code body} starts at line 13.
+   * {@code control}, line 5 is {@code partInf}, line 7 the date; lines 8-13 are three 4s segments without parts
+   * (seg100-seg102, so the live window is always long enough); {@code body} starts at line 14.
    * Body items are strings or lists of strings.
    */
   static String[] ll(String control, String partInf, Object... body) {
     List<String> l = new ArrayList<>(List.of("#EXTM3U", "#EXT-X-VERSION:9", "#EXT-X-TARGETDURATION:4", control,
-        partInf, "#EXT-X-MEDIA-SEQUENCE:100", "#EXTINF:4.0,", "seg100.ts", "#EXTINF:4.0,", "seg101.ts",
+        partInf, "#EXT-X-MEDIA-SEQUENCE:100", DATE, "#EXTINF:4.0,", "seg100.ts", "#EXTINF:4.0,", "seg101.ts",
         "#EXTINF:4.0,", "seg102.ts"));
     flatten(l, body);
     return l.toArray(String[]::new);
@@ -65,6 +69,15 @@ class LowLatencyValidatorTest {
         PART_INF, "#EXT-X-MEDIA-SEQUENCE:50"));
     flatten(l, body);
     return l.toArray(String[]::new);
+  }
+
+  /** {@code count} segments of 4s, from {@code seg<first>.ts} on. With CAN-SKIP-UNTIL=24, a delta update has to list five. */
+  static List<String> segments(int first, int count) {
+    List<String> l = new ArrayList<>();
+    for (int i = first; i < first + count; i++) {
+      l.addAll(List.of("#EXTINF:4.0,", "seg" + i + ".ts"));
+    }
+    return l;
   }
 
   private static void flatten(List<String> into, Object... items) {
@@ -176,13 +189,22 @@ class LowLatencyValidatorTest {
     }
 
     @Test
-    void everyLowLatencyFindingCitesRfc8216bisAndATag() {
+    void everyLowLatencyFindingCitesRfc8216bisAndATagOrASection() {
       Set<String> tags = Set.of("EXT-X-PART", "EXT-X-PART-INF", "EXT-X-SERVER-CONTROL", "EXT-X-SKIP",
           "EXT-X-PRELOAD-HINT", "EXT-X-RENDITION-REPORT");
       List<Finding> all = new ArrayList<>(fixture("llhls/broken-llhls.m3u8"));
       all.addAll(fixture("llhls/parts-without-info.m3u8"));
+      all.addAll(validate(delta(CONTROL, "#EXT-X-SKIP:SKIPPED-SEGMENTS=10", segments(60, 2))));
       assertTrue(all.stream().allMatch(f -> f.code().startsWith("LL_")), describe(all));
+      // These two are about the playlist as a whole, so they cite where the draft asks for it.
+      Map<String, String> sections = Map.of("LL_PROGRAM_DATE_TIME_MISSING", "RFC 8216bis, Appendix B.1",
+          "LL_SKIP_WITHIN_BOUNDARY", "RFC 8216bis §6.2.5.1");
+      assertTrue(codes(all).containsAll(sections.keySet()), describe(all));
       for (Finding f : all) {
+        if (sections.containsKey(f.code())) {
+          assertEquals(sections.get(f.code()), f.reference(), f.code());
+          continue;
+        }
         assertTrue(f.reference().startsWith("RFC 8216bis, "), f.code() + ": " + f.reference());
         assertTrue(tags.contains(f.reference().substring("RFC 8216bis, ".length())), f.code() + ": " + f.reference());
       }
@@ -191,7 +213,8 @@ class LowLatencyValidatorTest {
     @Test
     void partsWithoutInfo() {
       List<Finding> f = fixture("llhls/parts-without-info.m3u8");
-      assertCodes(f, "LL_PART_INF_MISSING", "LL_SERVER_CONTROL_MISSING", "LL_PARTS_DURATION_MISMATCH");
+      assertCodes(f, "LL_PART_INF_MISSING", "LL_SERVER_CONTROL_MISSING", "LL_PARTS_DURATION_MISMATCH",
+          "LL_PROGRAM_DATE_TIME_MISSING");
       assertEquals(11, single(f, "LL_PARTS_DURATION_MISMATCH").line());
       assertEquals(Severity.ERROR, single(f, "LL_PART_INF_MISSING").severity());
       assertEquals(9, single(f, "LL_PART_INF_MISSING").line());
@@ -233,7 +256,7 @@ class LowLatencyValidatorTest {
     void partsWithoutPartInf() {
       List<Finding> f = validate(ll(CONTROL, OMITTED, parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0")));
       assertCodes(f, "LL_PART_INF_MISSING");
-      Finding m = assertLl(f, "LL_PART_INF_MISSING", Severity.ERROR, 13, "EXT-X-PART-INF");
+      Finding m = assertLl(f, "LL_PART_INF_MISSING", Severity.ERROR, 14, "EXT-X-PART-INF");
       assertContains(m, "no EXT-X-PART-INF");
     }
 
@@ -241,7 +264,7 @@ class LowLatencyValidatorTest {
     void duplicatePartInf() {
       List<Finding> f = validateLl(partInf("1.0"), parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0"));
       assertCodes(f, "LL_PART_INF_DUPLICATE");
-      assertLl(f, "LL_PART_INF_DUPLICATE", Severity.ERROR, 13, "EXT-X-PART-INF");
+      assertLl(f, "LL_PART_INF_DUPLICATE", Severity.ERROR, 14, "EXT-X-PART-INF");
     }
 
     @ParameterizedTest
@@ -290,7 +313,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl(part("DURATION=1.0,URI=\"a.0.ts\",INDEPENDENT=YES"), part("DURATION=1.0"),
           part("DURATION=1.0,URI=\"a.2.ts\""), part("DURATION=1.0,URI=\"a.3.ts\""), "#EXTINF:4.0,", "a.ts");
       assertCodes(f, "LL_PART_MISSING_URI");
-      assertLl(f, "LL_PART_MISSING_URI", Severity.ERROR, 14, "EXT-X-PART");
+      assertLl(f, "LL_PART_MISSING_URI", Severity.ERROR, 15, "EXT-X-PART");
     }
 
     @ParameterizedTest
@@ -300,7 +323,7 @@ class LowLatencyValidatorTest {
       // A trailing part (no parent yet), so no parent-sum check gets involved.
       List<Finding> f = validateLl(part(attributes));
       assertCodes(f, "LL_PART_INVALID_DURATION");
-      assertLl(f, "LL_PART_INVALID_DURATION", Severity.ERROR, 13, "EXT-X-PART");
+      assertLl(f, "LL_PART_INVALID_DURATION", Severity.ERROR, 14, "EXT-X-PART");
     }
 
     @ParameterizedTest(name = "{0}={1}")
@@ -308,7 +331,7 @@ class LowLatencyValidatorTest {
     void independentAndGapMayOnlyBeYes(String flag, String value) {
       List<Finding> f = validateLl(part("DURATION=1.0,URI=\"p.ts\"," + flag + "=" + value));
       assertCodes(f, "LL_PART_INVALID_ATTRIBUTE");
-      Finding a = assertLl(f, "LL_PART_INVALID_ATTRIBUTE", Severity.ERROR, 13, "EXT-X-PART");
+      Finding a = assertLl(f, "LL_PART_INVALID_ATTRIBUTE", Severity.ERROR, 14, "EXT-X-PART");
       assertContains(a, flag + " may only be YES, got '" + value + "'");
     }
 
@@ -321,7 +344,7 @@ class LowLatencyValidatorTest {
     void byteRange() {
       List<Finding> bad = validateLl(part("DURATION=1.0,URI=\"p.mp4\",BYTERANGE=\"abc\""));
       assertCodes(bad, "LL_PART_INVALID_BYTERANGE");
-      assertLl(bad, "LL_PART_INVALID_BYTERANGE", Severity.ERROR, 13, "EXT-X-PART");
+      assertLl(bad, "LL_PART_INVALID_BYTERANGE", Severity.ERROR, 14, "EXT-X-PART");
       assertClean(validateLl(part("DURATION=1.0,URI=\"p.mp4\",BYTERANGE=\"1000@0\""),
           part("DURATION=1.0,URI=\"p.mp4\",BYTERANGE=\"1000\"")));
     }
@@ -331,10 +354,10 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl(part("DURATION=1.2,URI=\"a.ts\""), part("DURATION=1.0,URI=\"b.ts\""),
           part("DURATION=1.5,URI=\"c.ts\""));
       assertCodes(f, "LL_PART_EXCEEDS_TARGET");
-      Finding e = assertLl(f, "LL_PART_EXCEEDS_TARGET", Severity.ERROR, 13, "EXT-X-PART");
+      Finding e = assertLl(f, "LL_PART_EXCEEDS_TARGET", Severity.ERROR, 14, "EXT-X-PART");
       assertContains(e, "2 partial segment(s)");
       assertContains(e, "PART-TARGET 1s");
-      assertContains(e, "first at line 13");
+      assertContains(e, "first at line 14");
       assertContains(e, "longest 1.5s");
     }
 
@@ -361,7 +384,7 @@ class LowLatencyValidatorTest {
   @Nested
   class PartsAndParents {
 
-    /** Oldest parent seg103 (lines 13-18, complete), second parent seg104 (parts 19-22, URI 24). */
+    /** Oldest parent seg103 (lines 14-19, complete), second parent seg104 (parts 20-23, URI 25). */
     private List<Finding> secondParentWithExtinf(String extinf) {
       return validateLl(parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0"),
           parent("seg104", extinf, "1.0", "1.0", "1.0", "1.0"));
@@ -373,7 +396,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = secondParentWithExtinf(extinf);
       if (flagged) {
         assertCodes(f, "LL_PARTS_DURATION_MISMATCH");
-        Finding m = assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 24, "EXT-X-PART");
+        Finding m = assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 25, "EXT-X-PART");
         assertContains(m, "seg104.ts");
         assertContains(m, String.format("add up to %.3fs, but its EXTINF is %.3fs", 4.0, Double.parseDouble(extinf)));
       } else {
@@ -393,7 +416,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl(parent("seg103", "3.5", "1.0", "1.0", "1.0", "1.0"),
           parent("seg104", "4.0", "1.0", "1.0", "1.0", "1.0"));
       assertCodes(f, "LL_PARTS_DURATION_MISMATCH");
-      Finding m = assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 18, "EXT-X-PART");
+      Finding m = assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 19, "EXT-X-PART");
       assertContains(m, "seg103.ts");
     }
 
@@ -402,7 +425,7 @@ class LowLatencyValidatorTest {
       // seg104 is not the oldest parent with parts, so its short sum counts.
       List<Finding> f = validateLl(parent("seg103", "4.0", "1.0", "1.0"), parent("seg104", "4.0", "1.0", "1.0"));
       assertCodes(f, "LL_PARTS_DURATION_MISMATCH");
-      assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 20, "EXT-X-PART");
+      assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 21, "EXT-X-PART");
     }
 
     /** Parts stay for three target durations, so those of the last segment can't be gone. */
@@ -411,7 +434,7 @@ class LowLatencyValidatorTest {
       for (String[] listed : List.of(new String[] {"1.0"}, new String[] {"1.0", "1.0", "1.0"})) {
         List<Finding> f = validateLl(parent("seg103", "4.0", listed));
         assertCodes(f, "LL_PARTS_DURATION_MISMATCH");
-        assertContains(assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 14 + listed.length, "EXT-X-PART"),
+        assertContains(assertLl(f, "LL_PARTS_DURATION_MISMATCH", Severity.WARNING, 15 + listed.length, "EXT-X-PART"),
             String.format("seg103.ts add up to %.3fs, but its EXTINF is 4.000s", (double) listed.length));
       }
       assertCodes(validateLl(parent("seg103", "4.0", "1.0", "1.0"), parts("seg104", "1.0", "1.0")), "LL_PARTS_DURATION_MISMATCH");
@@ -453,10 +476,10 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl(parent("seg103", "3.5", "1.0", "0.5", "1.0", "1.0"),
           parent("seg104", "2.9", "1.0", "0.6", "1.0", "0.3"));
       assertCodes(f, "LL_PART_TOO_SHORT");
-      Finding s = assertLl(f, "LL_PART_TOO_SHORT", Severity.WARNING, 14, "EXT-X-PART");
+      Finding s = assertLl(f, "LL_PART_TOO_SHORT", Severity.WARNING, 15, "EXT-X-PART");
       assertContains(s, "2 partial segment(s)");
       assertContains(s, "85% of PART-TARGET 1s");
-      assertContains(s, "first at line 14");
+      assertContains(s, "first at line 15");
     }
 
     @Test
@@ -474,7 +497,7 @@ class LowLatencyValidatorTest {
           parent("seg104", String.valueOf(extinf), "1.0", duration, "1.0"));
       if (flagged) {
         assertCodes(f, "LL_PART_TOO_SHORT");
-        assertEquals(20, single(f, "LL_PART_TOO_SHORT").line());
+        assertEquals(21, single(f, "LL_PART_TOO_SHORT").line());
       } else {
         assertClean(f);
       }
@@ -488,7 +511,7 @@ class LowLatencyValidatorTest {
       assertClean(f);
     }
 
-    /** Parts such as {@code 0.5:GAP}, from line 13 on; with {@code complete} they are followed by their segment. */
+    /** Parts such as {@code 0.5:GAP}, from line 14 on; with {@code complete} they are followed by their segment. */
     private List<Finding> partList(String list, boolean complete) {
       List<String> l = new ArrayList<>();
       double sum = 0;
@@ -502,8 +525,8 @@ class LowLatencyValidatorTest {
 
     @ParameterizedTest(name = "{0} -> line {1}")
     @CsvSource({"1.0 0.5:INDEPENDENT 1.0, 0", "1.0 0.5:GAP 1.0, 0", "1.0 0.5 1.0:GAP 1.0, 0", "0.5:INDEPENDENT 0.5:GAP 0.5, 0",
-        "0.5 1.0 1.0, 13", "1.0 0.5 1.0:INDEPENDENT, 14", "1.0:GAP 0.5 1.0, 14", "0.5 1.0 1.0:GAP, 13",
-        "0.5:INDEPENDENT 0.5 1.0, 14"})
+        "0.5 1.0 1.0, 14", "1.0 0.5 1.0:INDEPENDENT, 15", "1.0:GAP 0.5 1.0, 15", "0.5 1.0 1.0:GAP, 14",
+        "0.5:INDEPENDENT 0.5 1.0, 15"})
     void shortPartsThatTheDraftAllows(String list, int line) {
       List<Finding> f = partList(list, true);
       if (line == 0) {
@@ -515,8 +538,8 @@ class LowLatencyValidatorTest {
     }
 
     @ParameterizedTest(name = "{0}, complete={1} -> {2} from line {3}")
-    @CsvSource({"1.0 0 1.0, true, 1, 14", "1.0 1.0 0.000, true, 1, 15", "0:INDEPENDENT 1.0, true, 1, 13", "1.0 0 1.0:GAP, true, 1, 14",
-        "1.0 0 0, true, 2, 14", "1.0 0 1.0, false, 1, 14", "1.0 0, false, 1, 14",
+    @CsvSource({"1.0 0 1.0, true, 1, 15", "1.0 1.0 0.000, true, 1, 16", "0:INDEPENDENT 1.0, true, 1, 14", "1.0 0 1.0:GAP, true, 1, 15",
+        "1.0 0 0, true, 2, 15", "1.0 0 1.0, false, 1, 15", "1.0 0, false, 1, 15",
         "1.0 0:GAP 1.0, true, 0, 0", "1.0 0:GAP, false, 0, 0", "1.0 0.001, true, 0, 0", "1.0 0.001 1.0, false, 0, 0"})
     void partsWithoutDurationAreReportedOnce(String list, boolean complete, int count, int line) {
       List<Finding> f = partList(list, complete);
@@ -533,7 +556,7 @@ class LowLatencyValidatorTest {
     void anEmptyPartAndAShortPartAreTwoFindings() {
       List<Finding> f = partList("1.0 0 0.5 1.0", true);
       assertCodes(f, "LL_PART_TOO_SHORT", "LL_PART_TOO_SHORT");
-      assertEquals(Set.of(14, 15), f.stream().map(Finding::line).collect(Collectors.toSet()), describe(f));
+      assertEquals(Set.of(15, 16), f.stream().map(Finding::line).collect(Collectors.toSet()), describe(f));
     }
   }
 
@@ -560,9 +583,9 @@ class LowLatencyValidatorTest {
     }
 
     @ParameterizedTest(name = "{0} -> line {1}")
-    @CsvSource({"p1.ts p0.ts, 14", "p0.ts p2.ts p1.ts, 15", "p2.ts p1.ts p0.ts, 14", "p10.ts p9.ts, 14", "p010.ts p009.ts, 14",
-        "s7/p1.ts?v=3 s7/p0.ts?v=3, 14", "p999999999999999999.ts p999999999999999998.ts, 14",
-        "a.ts@100 a.ts@0, 14", "a.ts@0 a.ts@500 a.ts@200, 15"})
+    @CsvSource({"p1.ts p0.ts, 15", "p0.ts p2.ts p1.ts, 16", "p2.ts p1.ts p0.ts, 15", "p10.ts p9.ts, 15", "p010.ts p009.ts, 15",
+        "s7/p1.ts?v=3 s7/p0.ts?v=3, 15", "p999999999999999999.ts p999999999999999998.ts, 15",
+        "a.ts@100 a.ts@0, 15", "a.ts@0 a.ts@500 a.ts@200, 16"})
     void outOfOrder(String list, int line) {
       for (List<Finding> f : List.of(validateLl(named(list)), complete(list))) {
         assertCodes(f, "LL_PARTS_OUT_OF_ORDER");
@@ -603,7 +626,7 @@ class LowLatencyValidatorTest {
     void onceForEachSegment() {
       List<Finding> f = validateLl(named("p3.ts p2.ts p1.ts p0.ts"), "#EXTINF:4.0,", "seg103.ts", named("q1.ts q0.ts"));
       assertCodes(f, "LL_PARTS_OUT_OF_ORDER", "LL_PARTS_OUT_OF_ORDER");
-      assertEquals(Set.of(14, 20), f.stream().map(Finding::line).collect(Collectors.toSet()), describe(f));
+      assertEquals(Set.of(15, 21), f.stream().map(Finding::line).collect(Collectors.toSet()), describe(f));
     }
   }
 
@@ -616,7 +639,7 @@ class LowLatencyValidatorTest {
     void duplicateServerControl() {
       List<Finding> f = validateLl(control("CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.0"));
       assertCodes(f, "LL_SERVER_CONTROL_DUPLICATE");
-      assertLl(f, "LL_SERVER_CONTROL_DUPLICATE", Severity.ERROR, 13, "EXT-X-SERVER-CONTROL");
+      assertLl(f, "LL_SERVER_CONTROL_DUPLICATE", Severity.ERROR, 14, "EXT-X-SERVER-CONTROL");
     }
 
     @Test
@@ -801,14 +824,13 @@ class LowLatencyValidatorTest {
 
     @Test
     void validDeltaUpdate() {
-      assertClean(validate(delta(SKIP_CONTROL, "#EXT-X-SKIP:SKIPPED-SEGMENTS=10", "#EXTINF:4.0,", "seg60.ts",
-          "#EXTINF:4.0,", "seg61.ts")));
+      assertClean(validate(delta(SKIP_CONTROL, "#EXT-X-SKIP:SKIPPED-SEGMENTS=10", segments(60, 6))));
     }
 
     @Test
     void duplicateSkip() {
       List<Finding> f = validate(delta(SKIP_CONTROL, "#EXT-X-SKIP:SKIPPED-SEGMENTS=10",
-          "#EXT-X-SKIP:SKIPPED-SEGMENTS=2", "#EXTINF:4.0,", "seg62.ts"));
+          "#EXT-X-SKIP:SKIPPED-SEGMENTS=2", segments(62, 6)));
       assertCodes(f, "LL_SKIP_DUPLICATE");
       assertLl(f, "LL_SKIP_DUPLICATE", Severity.ERROR, 8, "EXT-X-SKIP");
     }
@@ -826,9 +848,9 @@ class LowLatencyValidatorTest {
 
     @Test
     void skipAfterTheFirstSegmentIsMisplaced() {
-      List<Finding> f = validateLl("#EXT-X-SKIP:SKIPPED-SEGMENTS=2", "#EXTINF:4.0,", "seg105.ts");
+      List<Finding> f = validateLl("#EXT-X-SKIP:SKIPPED-SEGMENTS=2", segments(105, 3));
       assertCodes(f, "LL_SKIP_MISPLACED");
-      assertLl(f, "LL_SKIP_MISPLACED", Severity.WARNING, 13, "EXT-X-SKIP");
+      assertLl(f, "LL_SKIP_MISPLACED", Severity.WARNING, 14, "EXT-X-SKIP");
     }
 
     @Test
@@ -847,11 +869,9 @@ class LowLatencyValidatorTest {
 
     @Test
     void deltaUpdateDoesNotTriggerTheLiveWindowCheck() {
-      // Two 4s segments (8s) is less than 3 x 4s, but the skipped segments are part of the window.
-      assertClean(validate(delta(SKIP_CONTROL, "#EXT-X-SKIP:SKIPPED-SEGMENTS=10", "#EXTINF:4.0,", "seg60.ts",
-          "#EXTINF:4.0,", "seg61.ts")));
-      List<Finding> full = validate(delta(SKIP_CONTROL, OMITTED, "#EXTINF:4.0,", "seg50.ts", "#EXTINF:4.0,",
-          "seg51.ts"));
+      // Two 4s segments (8s) is less than 3 x 4s, but the skipped segments are part of the window. They were skipped too early.
+      assertCodes(validate(delta(SKIP_CONTROL, "#EXT-X-SKIP:SKIPPED-SEGMENTS=10", segments(60, 2))), "LL_SKIP_WITHIN_BOUNDARY");
+      List<Finding> full = validate(delta(SKIP_CONTROL, DATE, segments(50, 2)));
       assertCodes(full, "LIVE_WINDOW_TOO_SHORT");
     }
 
@@ -862,19 +882,14 @@ class LowLatencyValidatorTest {
       assertCodes(f, "LIVE_WINDOW_TOO_SHORT");
     }
 
-    /** Two or three segments of 4s are listed, and each skipped one counts as 4s; one more target duration is allowed. */
+    /** Each segment that is listed lasts 4s, and each skipped one counts as 4s; one more target duration is allowed. */
     @ParameterizedTest(name = "{0} skipped, {1} listed, {2} -> flagged={3}")
-    @CsvSource({"10, 2, HOLD-BACK=52, false", "10, 2, HOLD-BACK=52.1, true", "10, 2, PART-HOLD-BACK=52, false",
-        "10, 2, PART-HOLD-BACK=52.1, true", "1, 2, HOLD-BACK=16.1, true", "0, 3, HOLD-BACK=16, false", "0, 3, HOLD-BACK=16.1, true",
-        "1, 1, HOLD-BACK=60, false"})
+    @CsvSource({"7, 5, HOLD-BACK=52, false", "7, 5, HOLD-BACK=52.1, true", "7, 5, PART-HOLD-BACK=52, false",
+        "7, 5, PART-HOLD-BACK=52.1, true", "1, 5, HOLD-BACK=28.1, true", "0, 3, HOLD-BACK=16, false", "0, 3, HOLD-BACK=16.1, true"})
     void holdBackLongerThanADeltaUpdateCanBe(int skipped, int listed, String holdBack, boolean flagged) {
-      List<String> segments = new ArrayList<>();
-      for (int i = 0; i < listed; i++) {
-        segments.addAll(List.of("#EXTINF:4.0,", "seg" + (50 + skipped + i) + ".ts"));
-      }
       String control = "CAN-BLOCK-RELOAD=YES,CAN-SKIP-UNTIL=24.0," + holdBack
           + (holdBack.startsWith("PART") ? "" : ",PART-HOLD-BACK=3.0");
-      List<Finding> f = validate(delta(control(control), "#EXT-X-SKIP:SKIPPED-SEGMENTS=" + skipped, segments));
+      List<Finding> f = validate(delta(control(control), "#EXT-X-SKIP:SKIPPED-SEGMENTS=" + skipped, segments(50 + skipped, listed)));
       if (flagged) {
         assertCodes(f, "LL_HOLD_BACK_TOO_LONG");
         assertContains(assertLl(f, "LL_HOLD_BACK_TOO_LONG", Severity.WARNING, 4, "EXT-X-SERVER-CONTROL"),
@@ -882,6 +897,195 @@ class LowLatencyValidatorTest {
       } else {
         assertClean(f);
       }
+    }
+
+    /** With less than three target durations in total, the length of the playlist is the mistake, not HOLD-BACK. */
+    @Test
+    void holdBackIsNotComparedWithAWindowThatIsTooShort() {
+      List<Finding> f = validate(delta(control("CAN-BLOCK-RELOAD=YES,CAN-SKIP-UNTIL=24.0,HOLD-BACK=60,PART-HOLD-BACK=3.0"),
+          "#EXT-X-SKIP:SKIPPED-SEGMENTS=1", segments(51, 1)));
+      assertCodes(f, "LL_SKIP_WITHIN_BOUNDARY");
+    }
+  }
+
+  // ------------------------------------------------------------------ segments that a delta update has to keep
+
+  @Nested
+  class SkipBoundary {
+
+    private static final String CODE = "LL_SKIP_WITHIN_BOUNDARY";
+    private static final String SKIP = "#EXT-X-SKIP:SKIPPED-SEGMENTS=10";
+
+    private static String canSkipUntil(String value) {
+      return control("CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.0" + (value == null ? "" : ",CAN-SKIP-UNTIL=" + value));
+    }
+
+    /** The last skipped segment began up to 4.5s before the first listed one: a duration is rounded to the target duration. */
+    @ParameterizedTest(name = "{1} segments of 4s, CAN-SKIP-UNTIL={0} -> flagged={2}")
+    @CsvSource({"24, 1, true", "24, 3, true", "24, 4, true", "24, 5, false", "24, 6, false", "24.0, 4, true", "24.499, 5, false",
+        "24.5, 5, true", "36, 7, true", "36, 8, false"})
+    void whatIsListedHasToReachTheBoundary(String boundary, int listed, boolean flagged) {
+      List<Finding> f = validate(delta(canSkipUntil(boundary), SKIP, segments(60, listed)));
+      if (flagged) {
+        assertCodes(f, CODE);
+      } else {
+        assertClean(f);
+      }
+    }
+
+    /** One segment without a readable duration may be the one that reaches the boundary. */
+    @Test
+    void aDurationThatCannotBeReadIsNotTakenForNothing() {
+      assertCodes(validate(delta(CONTROL, SKIP, segments(60, 4), "#EXTINF:abc,", "seg64.ts")), "EXTINF_INVALID");
+    }
+
+    @Test
+    void theFindingSaysWhatIsLeft() {
+      Finding f = single(validate(delta(CONTROL, SKIP, segments(60, 4))), CODE);
+      assertEquals(Severity.ERROR, f.severity());
+      assertEquals(7, f.line());
+      assertEquals("RFC 8216bis §6.2.5.1", f.reference());
+      assertEquals(SRC, f.source());
+      assertContains(f, "leaves out segments from the last 24s: only 16s of segments follow it");
+    }
+
+    /** 16s and the last segment: with 3.5s the sum is exactly at the boundary. */
+    @ParameterizedTest(name = "16s and a segment of {0}s -> flagged={1}")
+    @CsvSource({"3.499, true", "3.5, true", "3.501, false", "4.4, false"})
+    void theDurationsCountAndNotTheNumberOfSegments(String last, boolean flagged) {
+      List<Finding> f = validate(delta(CONTROL, SKIP, segments(60, 4), "#EXTINF:" + last + ",", "seg64.ts"));
+      if (flagged) {
+        assertCodes(f, CODE);
+      } else {
+        assertClean(f);
+      }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "2", "1000000"})
+    void theNumberOfSkippedSegmentsDoesNotMatter(String skipped) {
+      String skip = "#EXT-X-SKIP:SKIPPED-SEGMENTS=" + skipped;
+      assertCodes(validate(delta(CONTROL, skip, segments(60, 4))), CODE);
+      assertClean(validate(delta(CONTROL, skip, segments(60, 5))));
+    }
+
+    /** The boundary is measured from the end of the last complete segment, so the parts of the next one don't help. */
+    @Test
+    void partsAfterTheLastSegmentDoNotCount() {
+      assertCodes(validate(delta(CONTROL, SKIP, segments(60, 4), parts("seg64", "1.0", "1.0", "1.0", "1.0"))), CODE);
+      assertClean(validate(delta(CONTROL, SKIP, segments(60, 5), parts("seg65", "1.0"))));
+    }
+
+    /** Delta updates don't need parts. */
+    @Test
+    void regularPlaylistsToo() {
+      String[] playlist = delta(control("CAN-SKIP-UNTIL=24"), SKIP, segments(60, 4));
+      playlist[4] = OMITTED;
+      assertCodes(validate(playlist), CODE);
+    }
+
+    @Test
+    void withoutCanSkipUntilThereIsNoBoundary() {
+      assertCodes(validate(delta(canSkipUntil(null), SKIP, segments(60, 1))), "LL_SKIP_WITHOUT_CAN_SKIP");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"soon", "NaN", "Infinity", "1e2", "-24", ""})
+    void anInvalidBoundaryIsOneMistake(String value) {
+      assertCodes(validate(delta(canSkipUntil(value), SKIP, segments(60, 1))), "LL_SERVER_CONTROL_INVALID");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"#EXT-X-SKIP:SKIPPED-SEGMENTS=0", "#EXT-X-SKIP:SKIPPED-SEGMENTS=x", "#EXT-X-SKIP"})
+    void nothingWasSkipped(String skip) {
+      assertNone(validate(delta(CONTROL, skip, segments(50, 3))), CODE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"# (tag omitted)", "#EXT-X-TARGETDURATION:x"})
+    void withoutATargetDuration(String line) {
+      String[] playlist = delta(CONTROL, SKIP, segments(60, 1));
+      playlist[2] = line;
+      List<Finding> f = validate(playlist);
+      assertFalse(f.isEmpty(), "the target duration is missing");
+      assertNone(f, CODE);
+    }
+
+    /** Servers ignore the request for a delta update when the stream has ended. */
+    @Test
+    void anEndedPlaylist() {
+      assertNone(validate(delta(CONTROL, SKIP, segments(60, 1), "#EXT-X-ENDLIST")), CODE);
+    }
+  }
+
+  // ------------------------------------------------------------------ EXT-X-PROGRAM-DATE-TIME in the low-latency profile
+
+  @Nested
+  class Dates {
+
+    private static final String CODE = "LL_PROGRAM_DATE_TIME_MISSING";
+
+    /** {@link #ll} without its date. */
+    private static String[] undated(String control, String partInf, Object... body) {
+      String[] playlist = ll(control, partInf, body);
+      assertEquals(DATE, playlist[6]);
+      playlist[6] = OMITTED;
+      return playlist;
+    }
+
+    @Test
+    void missingWithPartInf() {
+      List<Finding> f = validate(undated(CONTROL, PART_INF, parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0")));
+      assertCodes(f, CODE);
+      assertContains(assertLl(f, CODE, Severity.WARNING, 5, "Appendix B.1"), "without EXT-X-PROGRAM-DATE-TIME");
+    }
+
+    @Test
+    void partInfAloneIsEnough() {
+      assertCodes(validate(undated(CONTROL, PART_INF)), CODE);
+    }
+
+    @Test
+    void withPartsOnlyItPointsAtTheFirstPart() {
+      List<Finding> f = validate(undated(CONTROL, OMITTED, parts("seg103", "1.0", "1.0")));
+      assertCodes(f, "LL_PART_INF_MISSING", CODE);
+      assertLl(f, CODE, Severity.WARNING, 14, "Appendix B.1");
+    }
+
+    @Test
+    void oneDateIsEnoughWhereverItIs() {
+      assertClean(validate(undated(CONTROL, PART_INF, DATE, segments(103, 1))));
+      assertClean(validate(ll(CONTROL, PART_INF, segments(103, 1))));
+    }
+
+    @Test
+    void anEventIsLiveToo() {
+      assertCodes(validate(undated(CONTROL, PART_INF, "#EXT-X-PLAYLIST-TYPE:EVENT")), CODE);
+    }
+
+    /** The date can be among the tags that were skipped. */
+    @ParameterizedTest
+    @ValueSource(strings = {"#EXT-X-SKIP:SKIPPED-SEGMENTS=10", "#EXT-X-SKIP:SKIPPED-SEGMENTS=0", "#EXT-X-SKIP:SKIPPED-SEGMENTS=x"})
+    void aDeltaUpdateMayLackIt(String skip) {
+      assertNone(validate(delta(CONTROL, skip, segments(60, 6))), CODE);
+    }
+
+    @Test
+    void anEndedPlaylistMayLackIt() {
+      assertClean(validate(undated(CONTROL, PART_INF, parent("seg103", "4.0", "1.0", "1.0", "1.0", "1.0"), "#EXT-X-ENDLIST")));
+    }
+
+    @Test
+    void aRegularLivePlaylistMayLackIt() {
+      assertClean(validate(undated(CONTROL, OMITTED)));
+      assertClean(validate(undated(OMITTED, OMITTED)));
+    }
+
+    @Test
+    void withoutSegmentsThereIsNothingToDate() {
+      assertNone(validate("#EXTM3U", "#EXT-X-VERSION:9", "#EXT-X-TARGETDURATION:4", CONTROL, PART_INF), CODE);
+      assertNone(validate("#EXTM3U", "#EXT-X-VERSION:9", "#EXT-X-TARGETDURATION:4", CONTROL, PART_INF,
+          part("DURATION=1.0,URI=\"seg0.0.ts\",INDEPENDENT=YES")), CODE);
     }
   }
 
@@ -894,7 +1098,7 @@ class LowLatencyValidatorTest {
     void invalidType() {
       List<Finding> f = validateLl("#EXT-X-PRELOAD-HINT:TYPE=FOO,URI=\"p.ts\"");
       assertCodes(f, "LL_PRELOAD_HINT_INVALID_TYPE");
-      Finding t = assertLl(f, "LL_PRELOAD_HINT_INVALID_TYPE", Severity.ERROR, 13, "EXT-X-PRELOAD-HINT");
+      Finding t = assertLl(f, "LL_PRELOAD_HINT_INVALID_TYPE", Severity.ERROR, 14, "EXT-X-PRELOAD-HINT");
       assertContains(t, "PART, MAP or KEY, got 'FOO'");
     }
 
@@ -902,7 +1106,7 @@ class LowLatencyValidatorTest {
     void missingType() {
       List<Finding> f = validateLl("#EXT-X-PRELOAD-HINT:URI=\"p.ts\"");
       assertCodes(f, "LL_PRELOAD_HINT_INVALID_TYPE");
-      Finding t = assertLl(f, "LL_PRELOAD_HINT_INVALID_TYPE", Severity.ERROR, 13, "EXT-X-PRELOAD-HINT");
+      Finding t = assertLl(f, "LL_PRELOAD_HINT_INVALID_TYPE", Severity.ERROR, 14, "EXT-X-PRELOAD-HINT");
       assertTrue(t.message().endsWith("PART, MAP or KEY."), t.message());
     }
 
@@ -916,7 +1120,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl("#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"a.ts\"",
           "#EXT-X-PRELOAD-HINT:TYPE=MAP,URI=\"init.mp4\"", "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"b.ts\"");
       assertCodes(f, "LL_PRELOAD_HINT_DUPLICATE");
-      Finding d = assertLl(f, "LL_PRELOAD_HINT_DUPLICATE", Severity.WARNING, 15, "EXT-X-PRELOAD-HINT");
+      Finding d = assertLl(f, "LL_PRELOAD_HINT_DUPLICATE", Severity.WARNING, 16, "EXT-X-PRELOAD-HINT");
       assertContains(d, "TYPE=PART");
     }
 
@@ -931,7 +1135,7 @@ class LowLatencyValidatorTest {
     void missingUri() {
       List<Finding> f = validateLl("#EXT-X-PRELOAD-HINT:TYPE=PART");
       assertCodes(f, "LL_PRELOAD_HINT_MISSING_URI");
-      assertLl(f, "LL_PRELOAD_HINT_MISSING_URI", Severity.ERROR, 13, "EXT-X-PRELOAD-HINT");
+      assertLl(f, "LL_PRELOAD_HINT_MISSING_URI", Severity.ERROR, 14, "EXT-X-PRELOAD-HINT");
     }
 
     private static List<Finding> hinted(String lastPart, String hint) {
@@ -945,7 +1149,7 @@ class LowLatencyValidatorTest {
     void theNextPartStartsWhereTheLastOneEnds(String hint, long start) {
       List<Finding> f = hinted("URI=\"p.mp4\",BYTERANGE=\"200@100\"", hint);
       assertCodes(f, "LL_PRELOAD_HINT_INVALID_BYTERANGE");
-      assertContains(assertLl(f, "LL_PRELOAD_HINT_INVALID_BYTERANGE", Severity.WARNING, 15, "EXT-X-PRELOAD-HINT"),
+      assertContains(assertLl(f, "LL_PRELOAD_HINT_INVALID_BYTERANGE", Severity.WARNING, 16, "EXT-X-PRELOAD-HINT"),
           "starts at byte " + start + ", but the last part of the same file ends at 300.");
     }
 
@@ -977,7 +1181,7 @@ class LowLatencyValidatorTest {
       List<Finding> invalid = withCode(f, "LL_PRELOAD_HINT_INVALID_BYTERANGE");
       assertEquals(2, invalid.size(), describe(f));
       assertCodes(f, "LL_PRELOAD_HINT_INVALID_BYTERANGE", "LL_PRELOAD_HINT_INVALID_BYTERANGE");
-      assertTrue(invalid.stream().allMatch(i -> i.severity() == Severity.ERROR && i.line() == 13
+      assertTrue(invalid.stream().allMatch(i -> i.severity() == Severity.ERROR && i.line() == 14
           && i.reference().equals("RFC 8216bis, EXT-X-PRELOAD-HINT")), describe(f));
       assertEquals(Set.of("BYTERANGE-START", "BYTERANGE-LENGTH"), invalid.stream()
           .map(i -> i.message().contains("BYTERANGE-START") ? "BYTERANGE-START" : "BYTERANGE-LENGTH")
@@ -995,7 +1199,7 @@ class LowLatencyValidatorTest {
     void missingUri() {
       List<Finding> f = validateLl("#EXT-X-RENDITION-REPORT:LAST-MSN=105,LAST-PART=1");
       assertCodes(f, "LL_RENDITION_REPORT_MISSING_URI");
-      assertLl(f, "LL_RENDITION_REPORT_MISSING_URI", Severity.ERROR, 13, "EXT-X-RENDITION-REPORT");
+      assertLl(f, "LL_RENDITION_REPORT_MISSING_URI", Severity.ERROR, 14, "EXT-X-RENDITION-REPORT");
     }
 
     @Test
@@ -1005,7 +1209,7 @@ class LowLatencyValidatorTest {
       List<Finding> invalid = withCode(f, "LL_RENDITION_REPORT_INVALID");
       assertTrue(invalid.get(0).message().contains("LAST-MSN"), describe(f));
       assertTrue(invalid.get(1).message().contains("LAST-PART"), describe(f));
-      assertTrue(invalid.stream().allMatch(i -> i.severity() == Severity.ERROR && i.line() == 13
+      assertTrue(invalid.stream().allMatch(i -> i.severity() == Severity.ERROR && i.line() == 14
           && i.reference().equals("RFC 8216bis, EXT-X-RENDITION-REPORT")), describe(f));
     }
 
@@ -1022,12 +1226,12 @@ class LowLatencyValidatorTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-        "INDEPENDENT | 13 | #EXT-X-PART:DURATION=1.0,URI=\"p.ts\",INDEPENDENT=\"YES\"",
-        "GAP | 13 | #EXT-X-PART:DURATION=1.0,URI=\"p.ts\",GAP=\"YES\"",
+        "INDEPENDENT | 14 | #EXT-X-PART:DURATION=1.0,URI=\"p.ts\",INDEPENDENT=\"YES\"",
+        "GAP | 14 | #EXT-X-PART:DURATION=1.0,URI=\"p.ts\",GAP=\"YES\"",
         "CAN-BLOCK-RELOAD | 4 | #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=\"YES\",PART-HOLD-BACK=3.0",
         "CAN-SKIP-DATERANGES | 4 | #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.0,"
             + "CAN-SKIP-UNTIL=24.0,CAN-SKIP-DATERANGES=\"YES\"",
-        "TYPE | 13 | #EXT-X-PRELOAD-HINT:TYPE=\"PART\",URI=\"p.ts\""})
+        "TYPE | 14 | #EXT-X-PRELOAD-HINT:TYPE=\"PART\",URI=\"p.ts\""})
     void enumeratedValuesMustNotBeQuoted(String attribute, int line, String tagLine) {
       String[] playlist = tagLine.startsWith("#EXT-X-SERVER-CONTROL") ? ll(tagLine, PART_INF) : ll(CONTROL, PART_INF,
           tagLine);
@@ -1047,7 +1251,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl(tagLine);
       assertCodes(f, "ATTRIBUTE_NOT_QUOTED");
       Finding n = single(f, "ATTRIBUTE_NOT_QUOTED");
-      assertEquals(13, n.line());
+      assertEquals(14, n.line());
       assertContains(n, "URI must be a quoted-string");
     }
 
@@ -1060,10 +1264,10 @@ class LowLatencyValidatorTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-        "EXT-X-PART | 13 | #EXT-X-PART:DURATION=1.0,DURATION=1.0,URI=\"p.ts\"",
-        "EXT-X-PRELOAD-HINT | 13 | #EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p.ts\",URI=\"q.ts\"",
-        "EXT-X-RENDITION-REPORT | 13 | #EXT-X-RENDITION-REPORT:URI=\"r.m3u8\",lower=1",
-        "EXT-X-SKIP | 13 | #EXT-X-SKIP:SKIPPED-SEGMENTS=2,junk",
+        "EXT-X-PART | 14 | #EXT-X-PART:DURATION=1.0,DURATION=1.0,URI=\"p.ts\"",
+        "EXT-X-PRELOAD-HINT | 14 | #EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"p.ts\",URI=\"q.ts\"",
+        "EXT-X-RENDITION-REPORT | 14 | #EXT-X-RENDITION-REPORT:URI=\"r.m3u8\",lower=1",
+        "EXT-X-SKIP | 14 | #EXT-X-SKIP:SKIPPED-SEGMENTS=2,junk",
         "EXT-X-SERVER-CONTROL | 4 | #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3.0,PART-HOLD-BACK=3.0",
         "EXT-X-PART-INF | 5 | #EXT-X-PART-INF:PART-TARGET=1.0,PART-TARGET=1.0"})
     void malformedAttributeListsOnLowLatencyTags(String tag, int line, String tagLine) {
@@ -1084,7 +1288,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl("#EXT-X-PART:DURATION=1.0,URI=\"p 1.ts\"",
           "#EXT-X-PRELOAD-HINT:TYPE=PART,URI=\"h 1.ts\"", "#EXT-X-RENDITION-REPORT:URI=\"r 1.m3u8\"");
       assertCodes(f, "INVALID_URI", "INVALID_URI", "INVALID_URI");
-      assertEquals(List.of(13, 14, 15), withCode(f, "INVALID_URI").stream().map(Finding::line).toList());
+      assertEquals(List.of(14, 15, 16), withCode(f, "INVALID_URI").stream().map(Finding::line).toList());
     }
   }
 
@@ -1144,7 +1348,7 @@ class LowLatencyValidatorTest {
       List<Finding> f = validateLl((Object[]) hints);
       assertCodes(f, code);
       assertEquals(severity, f.get(0).severity());
-      assertEquals(13, f.get(0).line());
+      assertEquals(14, f.get(0).line());
       assertEquals("RFC 8216bis, June 2026 preview, EXT-X-PRELOAD-HINT", f.get(0).reference());
       assertContains(f.get(0), part);
     }

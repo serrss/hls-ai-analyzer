@@ -7,9 +7,9 @@ import java.util.stream.Collectors;
 /** An AI service that can review the findings, with the names of its settings and its defaults. */
 public enum AiProvider {
   /** OpenAI, or any server that speaks its Chat Completions API (set the base URL). */
-  OPENAI("OpenAI", "OPENAI", "gpt-4.1-nano", "https://api.openai.com"),
+  OPENAI("OpenAI", "OPENAI", "gpt-6-luna", "https://api.openai.com"),
   /** Claude. */
-  ANTHROPIC("Anthropic", "ANTHROPIC", "claude-opus-5-5", "https://api.anthropic.com"),
+  ANTHROPIC("Anthropic", "ANTHROPIC", "claude-opus-5-6", "https://api.anthropic.com"),
   /** Google Gemini. The default is Google's alias for its current Flash model. */
   GEMINI("Gemini", "GEMINI", "gemini-flash-latest", "https://generativelanguage.googleapis.com"),
   /** Models on this machine. There is no default model: only pulled models can be used. */

@@ -3,6 +3,7 @@
 A static site. Its only dependency is [hls.js](https://github.com/video-dev/hls.js), which the player page uses. The numbers, the list of checks and the sample results on it come from the repository, so it can't drift away from the tool:
 
 - the checks and their count: [`docs/CHECKS.md`](../docs/CHECKS.md)
+- the documentation: [`docs`](../docs/README.md), with its index as the menu, and the [articles](../docs/articles/README.md)
 - the examples on the pages of the checks: [`docs/EXAMPLES.md`](../docs/EXAMPLES.md). The build runs each one through the analyzer and shows what it says
 - the version: `pom.xml`
 - the numbers from public test streams: [`evaluation/results`](../evaluation/README.md)
@@ -47,6 +48,14 @@ node site/tools/frames.mjs
 ```
 
 The fonts are [Mona Sans](https://github.com/github/mona-sans) and [Martian Mono](https://github.com/evilmartians/mono), both under the SIL Open Font License (see `src/fonts`). They are the Latin files of `@fontsource-variable/mona-sans` and `@fontsource-variable/martian-mono` 5.3.1, unchanged.
+
+## The documentation
+
+`tools/markdown.mjs` turns the Markdown in `docs` into pages. It knows what these files use: headings, lists, tables, code, quotes and links, and nothing raw, so a file can't bring its own HTML. The build changes links between the files into links on the site, and those to the rest of the repository into links to GitHub. It stops when a guide isn't in the index, when the index says something else than the article, or when a link or a heading doesn't exist.
+
+`/articles/feed.xml` is an Atom feed of the articles.
+
+The search on these pages is in `src/docs.js`. The build writes what it searches, the sections of all guides and articles and the list of checks, to `docs/index.js`, and a browser loads it only when somebody uses the search.
 
 ## The checker
 

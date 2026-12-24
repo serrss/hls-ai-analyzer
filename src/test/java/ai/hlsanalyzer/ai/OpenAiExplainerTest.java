@@ -134,6 +134,29 @@ class OpenAiExplainerTest {
       assertEquals("test-model", explainer().model());
     }
 
+    private String answeredBy(String modelJson) throws Exception {
+      String reply = completion(REVIEW);
+      server.route(PATH, TestServer.text(200, "application/json",
+          modelJson == null ? reply : "{\"model\":" + modelJson + "," + reply.substring(1)));
+      return explainer().explain(report()).model();
+    }
+
+    /** {@code gpt-x} can be a name for {@code gpt-x-2026-05-01}. */
+    @Test
+    void theReviewNamesTheModelThatAnswered() throws Exception {
+      assertEquals("test-model-2026-05-01", answeredBy("\"test-model-2026-05-01\""));
+      assertEquals("test-model", body(0).path("model").asText(), "the request has the configured name");
+      assertEquals("test-model", explainer().model());
+    }
+
+    /** Not every server that speaks this API fills it in. */
+    @Test
+    void withoutANameItIsTheConfiguredModel() throws Exception {
+      for (String modelJson : new String[] {null, "null", "\"\"", "\"  \""}) {
+        assertEquals("test-model", answeredBy(modelJson), "model: " + modelJson);
+      }
+    }
+
     @Test
     void missingUsageMeansNoTokenCount() throws Exception {
       server.route(PATH, TestServer.text(200, "application/json", completion(REVIEW, null)));

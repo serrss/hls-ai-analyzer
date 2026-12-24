@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-24",
+  "version": "0.18.0",
+  "provider": "claude-code",
+  "model": "claude-haiku-5-5",
+  "answeredBy": "claude-haiku-5-5",
+  "effort": "medium",
+  "playlists": 6,
+  "valid": 6,
+  "answered": 6,
+  "validSentToTheModel": 6,
+  "medianSeconds": 0,
+  "tokens": {
+    "input": 16811,
+    "output": 8538
+  },
+  "findings": 0,
+  "modelAlone": {
+    "statusRight": 6,
+    "errors": 0,
+    "errorsNamed": 0,
+    "codes": 0,
+    "codesInvented": 0,
+    "issues": 15,
+    "severitiesRight": 15,
+    "alarms": 0,
+    "texts": 51,
+    "textsTooLong": 0,
+    "tagsInvented": 0
+  },
+  "shown": {
+    "statusRight": 6,
+    "errors": 0,
+    "errorsNamed": 0,
+    "codes": 0,
+    "codesInvented": 0,
+    "issues": 15,
+    "severitiesRight": 15,
+    "alarms": 0
+  },
+  "saidFail": 0,
+  "saidWarn": 0,
+  "saidOk": 6,
+  "madeUpErrors": 0,
+  "madeUpWarnings": 0
+}

@@ -35,6 +35,13 @@ class AiProviderTest {
         Arrays.stream(AiProvider.values()).map(AiProvider::id).toList());
   }
 
+  /** They are in the documentation, and a review costs what the model costs, so a change has to be on purpose. */
+  @ParameterizedTest
+  @CsvSource({"OPENAI, gpt-6-luna", "ANTHROPIC, claude-opus-5-6", "GEMINI, gemini-flash-latest", "OLLAMA,"})
+  void defaultModels(AiProvider provider, String model) {
+    assertEquals(model, provider.defaultModel());
+  }
+
   /** In Turkish, "GEMINI".toLowerCase() has dotless i's. */
   @Test
   void namesDoNotDependOnTheLocale() throws Exception {

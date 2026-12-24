@@ -1,6 +1,6 @@
 # Examples
 
-A playlist with the mistake and how it is right, for 196 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
+A playlist with the mistake and how it is right, for 198 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
 
 The tests run every example through the analyzer: the check finds the mistake, and the corrected playlist has none. For the other checks, a playlist alone isn't enough, for example because they look into the segments.
 
@@ -654,6 +654,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -675,6 +676,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3,CAN-SKIP-UNTIL=24,CAN-SKIP-DATERANGES=YES
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -696,6 +698,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3,CAN-SKIP-UNTIL=24
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -735,6 +738,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,HOLD-BACK=12,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -755,6 +759,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -782,6 +787,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:19
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  19.mp4
@@ -806,6 +812,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -828,6 +835,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -849,6 +857,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -870,6 +879,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -891,6 +901,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-PART-INF:PART-TARGET=1
 -#EXT-X-PART-INF:PART-TARGET=0.5
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -911,6 +922,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
 +#EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -931,6 +943,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -953,6 +966,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -974,6 +988,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -995,6 +1010,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1017,6 +1033,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 -#EXT-X-PART-INF:PART-TARGET=1s
 +#EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1039,6 +1056,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 -#EXT-X-PART-INF:PART-TARGET=4
 +#EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1059,6 +1077,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1090,6 +1109,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1111,6 +1131,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1132,6 +1153,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key1",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1"
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
@@ -1155,6 +1177,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-KEY:METHOD=SAMPLE-AES,URI="skd://key1",KEYFORMAT="com.apple.streamingkeydelivery",KEYFORMATVERSIONS="1"
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
@@ -1178,6 +1201,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1199,6 +1223,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1211,6 +1236,27 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-PRELOAD-HINT:TYPE=PART,URI="23.2.mp4"
 ```
 
+### `LL_PROGRAM_DATE_TIME_MISSING`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:9
+ #EXT-X-TARGETDURATION:4
+ #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
+ #EXT-X-PART-INF:PART-TARGET=1
+ #EXT-X-MEDIA-SEQUENCE:20
++#EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
+ #EXT-X-MAP:URI="init.mp4"
+ #EXTINF:4,
+ 20.mp4
+ #EXTINF:4,
+ 21.mp4
+ #EXTINF:4,
+ 22.mp4
+ #EXT-X-PART:DURATION=1,URI="23.1.mp4",INDEPENDENT=YES
+ #EXT-X-PRELOAD-HINT:TYPE=PART,URI="23.2.mp4"
+```
+
 ### `LL_RENDITION_REPORT_INVALID`
 
 ```diff
@@ -1220,6 +1266,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1242,6 +1289,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1265,6 +1313,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 -#EXT-X-SERVER-CONTROL:CAN-SKIP-UNTIL=24
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1286,6 +1335,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3,CAN-SKIP-UNTIL=24
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1306,6 +1356,7 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
+ #EXT-X-PROGRAM-DATE-TIME:2026-01-01T11:59:46Z
  #EXT-X-MAP:URI="init.mp4"
  #EXTINF:4,
  20.mp4
@@ -1326,8 +1377,14 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3,CAN-SKIP-UNTIL=24
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
- #EXT-X-SKIP:SKIPPED-SEGMENTS=7
--#EXT-X-SKIP:SKIPPED-SEGMENTS=7
+ #EXT-X-SKIP:SKIPPED-SEGMENTS=4
+-#EXT-X-SKIP:SKIPPED-SEGMENTS=4
+ #EXTINF:4,
+ 24.mp4
+ #EXTINF:4,
+ 25.mp4
+ #EXTINF:4,
+ 26.mp4
  #EXTINF:4,
  27.mp4
  #EXTINF:4,
@@ -1348,7 +1405,13 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
 -#EXT-X-SKIP:SKIPPED-SEGMENTS=all
-+#EXT-X-SKIP:SKIPPED-SEGMENTS=7
++#EXT-X-SKIP:SKIPPED-SEGMENTS=4
+ #EXTINF:4,
+ 24.mp4
+ #EXTINF:4,
+ 25.mp4
+ #EXTINF:4,
+ 26.mp4
  #EXTINF:4,
  27.mp4
  #EXTINF:4,
@@ -1368,10 +1431,43 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3,CAN-SKIP-UNTIL=24
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
-+#EXT-X-SKIP:SKIPPED-SEGMENTS=7
++#EXT-X-SKIP:SKIPPED-SEGMENTS=4
+ #EXTINF:4,
+ 24.mp4
+-#EXT-X-SKIP:SKIPPED-SEGMENTS=4
+ #EXTINF:4,
+ 25.mp4
+ #EXTINF:4,
+ 26.mp4
  #EXTINF:4,
  27.mp4
+ #EXTINF:4,
+ 28.mp4
+ #EXTINF:4,
+ 29.mp4
+ #EXT-X-PART:DURATION=1,URI="30.1.mp4",INDEPENDENT=YES
+ #EXT-X-PRELOAD-HINT:TYPE=PART,URI="30.2.mp4"
+```
+
+### `LL_SKIP_WITHIN_BOUNDARY`
+
+```diff
+ #EXTM3U
+ #EXT-X-VERSION:9
+ #EXT-X-TARGETDURATION:4
+ #EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3,CAN-SKIP-UNTIL=24
+ #EXT-X-PART-INF:PART-TARGET=1
+ #EXT-X-MEDIA-SEQUENCE:20
 -#EXT-X-SKIP:SKIPPED-SEGMENTS=7
++#EXT-X-SKIP:SKIPPED-SEGMENTS=4
++#EXTINF:4,
++24.mp4
++#EXTINF:4,
++25.mp4
++#EXTINF:4,
++26.mp4
+ #EXTINF:4,
+ 27.mp4
  #EXTINF:4,
  28.mp4
  #EXTINF:4,
@@ -1390,7 +1486,13 @@ The tests run every example through the analyzer: the check finds the mistake, a
 +#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3,CAN-SKIP-UNTIL=24
  #EXT-X-PART-INF:PART-TARGET=1
  #EXT-X-MEDIA-SEQUENCE:20
- #EXT-X-SKIP:SKIPPED-SEGMENTS=7
+ #EXT-X-SKIP:SKIPPED-SEGMENTS=4
+ #EXTINF:4,
+ 24.mp4
+ #EXTINF:4,
+ 25.mp4
+ #EXTINF:4,
+ 26.mp4
  #EXTINF:4,
  27.mp4
  #EXTINF:4,

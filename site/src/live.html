@@ -56,7 +56,7 @@
     <div>
       <h2 id="h-more">Leave it running</h2>
       <p>The command line watches for as long as you like. Its report has a history of what happened when, and the exit code tells a script whether something went wrong. While it runs, <code>--webhook</code> sends each problem to Slack, Discord or your own system, and says when it is over. <code>--metrics</code> writes numbers for Prometheus, with a <a href="https://github.com/serrss/hls-ai-analyzer/tree/main/examples/prometheus">Grafana dashboard and alert rules</a>, and <code>--events</code> a log of everything. It also asks low-latency servers for parts that don't exist yet, as Apple's players do, and checks what they answer.</p>
-      <p class="p-cta"><a class="btn" href="/install">Get the command line</a></p>
+      <p class="p-cta"><a class="btn" href="/install">Get the command line</a><a class="btn" href="/docs/live">Read the guide</a></p>
     </div>
     <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai --watch 8h --webhook env:SLACK_WEBHOOK https://example.com/live/master.m3u8</code></pre></div>
     <p class="p-note">Your browser loads the playlists directly from their server, which has to allow other websites to read them (CORS). No segments are loaded, so watching costs next to no traffic. It stops after ten minutes. The example with faults is made by this page, not by a server.</p>

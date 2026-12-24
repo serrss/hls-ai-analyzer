@@ -14,6 +14,7 @@ import ai.hlsanalyzer.testutil.Har;
 import ai.hlsanalyzer.validate.Finding;
 import java.net.URI;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -77,7 +78,9 @@ class RecordingCheckerTest {
     if (skip) {
       l.add("#EXT-X-SKIP:SKIPPED-SEGMENTS=9");
     }
-    for (int s = skip ? first + 9 : first; s <= last; s++) {
+    int listed = skip ? first + 9 : first;
+    l.add("#EXT-X-PROGRAM-DATE-TIME:" + Instant.parse("2026-01-01T12:00:00Z").plusSeconds(6L * listed));
+    for (int s = listed; s <= last; s++) {
       for (int p = 0; s == last && p < 6; p++) {
         l.add("#EXT-X-PART:DURATION=1.0,INDEPENDENT=YES,URI=\"s" + s + "." + p + ".ts\"");
       }

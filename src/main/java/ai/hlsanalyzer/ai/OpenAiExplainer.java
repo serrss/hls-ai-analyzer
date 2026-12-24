@@ -51,7 +51,9 @@ public final class OpenAiExplainer implements AiExplainer {
       throw http.noContent();
     }
     Integer tokens = json.path("usage").has("total_tokens") ? json.path("usage").get("total_tokens").asInt() : null;
-    return ReviewPrompt.parse(content, settings.model(), tokens);
+    // The name of a model can stand for its latest version, so report the one that answered.
+    String answered = json.path("model").asText("");
+    return ReviewPrompt.parse(content, answered.isBlank() ? settings.model() : answered, tokens);
   }
 
   private static boolean schemaRejected(String error) {

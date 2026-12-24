@@ -1,40 +1,40 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "sets": {
     "six playlists": {
       "playlists": 6,
-      "tried": 1569,
-      "noticed": 1390,
-      "valid": 173,
+      "tried": 1576,
+      "noticed": 1396,
+      "valid": 174,
       "missed": 6,
       "ways": {
         "a line is missing": {
-          "tried": 103,
-          "noticed": 76,
+          "tried": 104,
+          "noticed": 77,
           "valid": 24,
           "missed": 3
         },
         "a line is there twice": {
-          "tried": 103,
-          "noticed": 94,
+          "tried": 104,
+          "noticed": 95,
           "valid": 9,
           "missed": 0
         },
         "two lines are swapped": {
-          "tried": 97,
+          "tried": 98,
           "noticed": 46,
-          "valid": 49,
+          "valid": 50,
           "missed": 2
         },
         "a letter of a tag is wrong": {
-          "tried": 82,
-          "noticed": 82,
+          "tried": 83,
+          "noticed": 83,
           "valid": 0,
           "missed": 0
         },
         "the value of a tag is missing": {
-          "tried": 69,
-          "noticed": 69,
+          "tried": 70,
+          "noticed": 70,
           "valid": 0,
           "missed": 0
         },
@@ -105,8 +105,8 @@
           "missed": 0
         },
         "the value of a tag is a word": {
-          "tried": 37,
-          "noticed": 37,
+          "tried": 38,
+          "noticed": 38,
           "valid": 0,
           "missed": 0
         },
@@ -123,8 +123,8 @@
           "missed": 0
         },
         "the file is cut off": {
-          "tried": 84,
-          "noticed": 74,
+          "tried": 85,
+          "noticed": 75,
           "valid": 10,
           "missed": 0
         }
@@ -132,38 +132,38 @@
     },
     "the examples": {
       "playlists": 97,
-      "tried": 7317,
-      "noticed": 6722,
-      "valid": 580,
+      "tried": 7427,
+      "noticed": 6823,
+      "valid": 589,
       "missed": 15,
       "ways": {
         "a line is missing": {
-          "tried": 696,
-          "noticed": 610,
+          "tried": 713,
+          "noticed": 627,
           "valid": 73,
           "missed": 13
         },
         "a line is there twice": {
-          "tried": 744,
-          "noticed": 703,
+          "tried": 761,
+          "noticed": 720,
           "valid": 41,
           "missed": 0
         },
         "two lines are swapped": {
-          "tried": 647,
-          "noticed": 349,
-          "valid": 297,
+          "tried": 664,
+          "noticed": 355,
+          "valid": 308,
           "missed": 1
         },
         "a letter of a tag is wrong": {
-          "tried": 589,
-          "noticed": 589,
+          "tried": 603,
+          "noticed": 603,
           "valid": 0,
           "missed": 0
         },
         "the value of a tag is missing": {
-          "tried": 408,
-          "noticed": 408,
+          "tried": 422,
+          "noticed": 422,
           "valid": 0,
           "missed": 0
         },
@@ -217,8 +217,8 @@
         },
         "a number is a thousand times as large": {
           "tried": 108,
-          "noticed": 95,
-          "valid": 12,
+          "noticed": 96,
+          "valid": 11,
           "missed": 1
         },
         "a number has a unit": {
@@ -234,27 +234,27 @@
           "missed": 0
         },
         "the value of a tag is a word": {
-          "tried": 265,
-          "noticed": 265,
+          "tried": 279,
+          "noticed": 279,
           "valid": 0,
           "missed": 0
         },
         "the value of a tag is negative": {
-          "tried": 249,
-          "noticed": 249,
+          "tried": 252,
+          "noticed": 252,
           "valid": 0,
           "missed": 0
         },
         "the value of a tag is a thousand times as large": {
-          "tried": 248,
-          "noticed": 228,
+          "tried": 251,
+          "noticed": 231,
           "valid": 20,
           "missed": 0
         },
         "the file is cut off": {
-          "tried": 270,
-          "noticed": 256,
-          "valid": 14,
+          "tried": 281,
+          "noticed": 268,
+          "valid": 13,
           "missed": 0
         }
       }

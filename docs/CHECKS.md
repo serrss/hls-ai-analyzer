@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-409 checks in total.
+411 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -19,7 +19,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `BANDWIDTH_INVALID` | ERROR | RFC 8216 §4.3.4.2 | BANDWIDTH must be a decimal integer (bits per second). |
 | `BANDWIDTH_MISSING` | ERROR | RFC 8216 §4.3.4.2 | EXT-X-STREAM-INF requires BANDWIDTH. |
 | `BOM` | ERROR | RFC 8216 §4.1 | Playlist starts with a byte order mark; playlists must not contain one. |
-| `BYTERANGE_INVALID` | ERROR | RFC 8216 §4.3.2.2 | EXT-X-BYTERANGE must be <n>[@<o>]. |
+| `BYTERANGE_INVALID` | ERROR | RFC 8216 §4.3.2.2 | EXT-X-BYTERANGE must be `<n>[@<o>]`. |
 | `BYTERANGE_MISSING` | WARNING | RFC 8216 §4.3.2.2 | A segment is all of a file, and the one next to it is only a part of the same file. |
 | `BYTERANGE_MISSING_OFFSET` | ERROR | RFC 8216 §4.3.2.2 | EXT-X-BYTERANGE has no offset, but the previous segment is not a sub-range of the same resource. |
 | `BYTERANGE_OVERLAP` | WARNING | RFC 8216 §4.3.2.2 | A byte range starts before the end of the one before it in the same file, so some media plays twice or a length is wrong. |
@@ -77,7 +77,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_PART_INF_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-PART-INF | EXT-X-PART-INF appears more than once. |
 | `LL_PART_INF_MISSING` | ERROR | RFC 8216bis, EXT-X-PART-INF | The playlist has EXT-X-PART tags but no EXT-X-PART-INF, which must declare PART-TARGET. |
 | `LL_PART_INVALID_ATTRIBUTE` | ERROR | RFC 8216bis, EXT-X-PART | INDEPENDENT and GAP on EXT-X-PART may only be YES. |
-| `LL_PART_INVALID_BYTERANGE` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART BYTERANGE must be <n>[@<o>]. |
+| `LL_PART_INVALID_BYTERANGE` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART BYTERANGE must be `<n>[@<o>]`. |
 | `LL_PART_INVALID_DURATION` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART requires DURATION, a decimal number of seconds. |
 | `LL_PART_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-PART | EXT-X-PART requires URI. |
 | `LL_PART_TARGET_INVALID` | ERROR | RFC 8216bis, EXT-X-PART-INF | EXT-X-PART-INF requires PART-TARGET, a decimal number of seconds. |
@@ -89,6 +89,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_PRELOAD_HINT_INVALID_KEY` | ERROR | RFC 8216bis, June 2026 preview, EXT-X-PRELOAD-HINT | A hint for a key (TYPE=KEY) has no METHOD or one that needs no key, or another hint has METHOD, KEYFORMAT or KEYFORMATVERSIONS. |
 | `LL_PRELOAD_HINT_INVALID_TYPE` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | TYPE on EXT-X-PRELOAD-HINT must be PART, MAP or KEY. |
 | `LL_PRELOAD_HINT_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-PRELOAD-HINT | EXT-X-PRELOAD-HINT requires URI. |
+| `LL_PROGRAM_DATE_TIME_MISSING` | WARNING | RFC 8216bis, Appendix B.1 | A Low-Latency playlist has no EXT-X-PROGRAM-DATE-TIME. The profile for low latency asks for it in every media playlist, and players that check the profile play with the normal delay. |
 | `LL_RENDITION_REPORT_INVALID` | ERROR | RFC 8216bis, EXT-X-RENDITION-REPORT | LAST-MSN and LAST-PART on EXT-X-RENDITION-REPORT must be decimal integers. |
 | `LL_RENDITION_REPORT_MISSING_URI` | ERROR | RFC 8216bis, EXT-X-RENDITION-REPORT | EXT-X-RENDITION-REPORT requires URI. |
 | `LL_SERVER_CONTROL_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-SERVER-CONTROL | EXT-X-SERVER-CONTROL appears more than once. |
@@ -97,8 +98,9 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `LL_SKIP_DUPLICATE` | ERROR | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP appears more than once. |
 | `LL_SKIP_INVALID` | ERROR | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP requires SKIPPED-SEGMENTS, a decimal integer. |
 | `LL_SKIP_MISPLACED` | WARNING | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP should come before the first segment, in place of the segments it skips. |
+| `LL_SKIP_WITHIN_BOUNDARY` | ERROR | RFC 8216bis §6.2.5.1 | A playlist delta update leaves out segments that are closer to the end than CAN-SKIP-UNTIL. Players may not have them yet, so they must stay in the playlist. |
 | `LL_SKIP_WITHOUT_CAN_SKIP` | WARNING | RFC 8216bis, EXT-X-SKIP | EXT-X-SKIP is used, but EXT-X-SERVER-CONTROL doesn't advertise CAN-SKIP-UNTIL. |
-| `MAP_INVALID_BYTERANGE` | ERROR | RFC 8216 §4.3.2.5 | EXT-X-MAP BYTERANGE must be <n>[@<o>]. |
+| `MAP_INVALID_BYTERANGE` | ERROR | RFC 8216 §4.3.2.5 | EXT-X-MAP BYTERANGE must be `<n>[@<o>]`. |
 | `MAP_MISSING` | WARNING | RFC 8216 §3.3 | The segments have names of fragmented MP4, such as .m4s, but no EXT-X-MAP applies to them. Players can't decode them without the init section. |
 | `MAP_MISSING_URI` | ERROR | RFC 8216 §4.3.2.5 | EXT-X-MAP requires URI. |
 | `MEDIA_CLOSED_CAPTIONS_WITH_URI` | ERROR | RFC 8216 §4.3.4.1 | CLOSED-CAPTIONS renditions must not have a URI. |
@@ -133,7 +135,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `PROGRAM_DATE_TIME_INVALID` | WARNING | RFC 8216 §4.3.2.6 | EXT-X-PROGRAM-DATE-TIME is not an ISO 8601 date and time with a time zone. |
 | `PROGRAM_ID_REMOVED` | WARNING | RFC 8216 §7 | PROGRAM-ID was removed in protocol version 6. |
 | `RESERVED_QUERY_PARAMETER` | WARNING | RFC 8216bis, Delivery Directives Interface | An address has a query parameter of its own whose name begins with `_HLS_`. These names are reserved for the specification. |
-| `RESOLUTION_INVALID` | ERROR | RFC 8216 §4.3.4.2 | RESOLUTION must be <width>x<height>. |
+| `RESOLUTION_INVALID` | ERROR | RFC 8216 §4.3.4.2 | RESOLUTION must be `<width>x<height>`. |
 | `RESOLUTION_MISSING` | WARNING | RFC 8216 §4.3.4.2 | Video variant should include RESOLUTION. |
 | `SCHEDULE_URI_INVALID` | ERROR | RFC 8216bis, June 2026 preview, Appendix H | A Date Range Schedule (`com.apple.hls.daterange-schedule`) has no X-URI, or one that isn't a quoted, valid address. |
 | `SCORE_INVALID` | ERROR | RFC 8216bis, EXT-X-STREAM-INF | SCORE must be a positive decimal number. |
