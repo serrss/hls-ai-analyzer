@@ -54,6 +54,21 @@ Tokens in the addresses of streams are always replaced in these messages.
 hls-analyzer --no-ai --streams channels.txt --watch 24h --metrics /var/lib/node_exporter/hls.prom
 ```
 
+| Metric | What it says |
+|---|---|
+| `hls_watch_running` | 1 while the analyzer is watching, 0 after it has ended. |
+| `hls_findings` | Findings of the check before the watch, by `severity`. |
+| `hls_problems_total` | Problems that began while watching, by `code` and `severity`. It appears with the first one. |
+| `hls_playlist_stalled` | 1 while new segments are overdue. |
+| `hls_playlist_failing` | 1 while the playlist can't be loaded. |
+| `hls_playlist_ended` | 1 after `EXT-X-ENDLIST` appeared. |
+| `hls_playlist_reloads_total`, `hls_playlist_reload_failures_total` | How often the playlist was loaded, and how often that failed. |
+| `hls_playlist_segments_total`, `hls_playlist_media_seconds_total` | New segments since the start, and how long they are together. |
+| `hls_playlist_media_sequence`, `hls_playlist_target_duration_seconds` | What the last playlist says. |
+| `hls_playlist_last_load_timestamp_seconds`, `hls_playlist_last_segment_timestamp_seconds` | When the playlist was last loaded, and when a new segment was last seen. |
+
+The label `stream` has the name of the stream, and `playlist` the quality, sound or subtitles.
+
 The number that says most is how much new media a playlist gets per second. For a healthy live stream it is 1, so this finds the others:
 
 ```text

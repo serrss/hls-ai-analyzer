@@ -52,6 +52,26 @@ hls-analyzer --no-ai --json report.json --html report.html --junit report.xml ht
 }
 ```
 
+### What is in it
+
+| Field | What it has |
+|---|---|
+| `status`, `counts` | `OK`, `WARN` or `FAIL`, and how many errors, warnings and infos there are. |
+| `findings` | What was found, the most severe first. |
+| `playlists` | Each playlist with its segments: what `EXTINF` says, and what the file really has. |
+| `accessibility` | The captions, subtitles and audio descriptions that the stream offers. |
+| `watch` | With [`--watch`](live.md): reloads, new segments, and what happened when. |
+| `simulation` | With [`--simulate`](playback.md): start, stops and qualities on each connection. |
+| `comparison` | With [`--compare`](compare-and-correct.md): what is different. |
+| `quality` | With [`--quality`](segments.md#compare-the-qualities): how good each quality looks. |
+| `fixes` | With [`--fix`](compare-and-correct.md#correct-what-is-obvious): each change, before and after. |
+| `ai` | The [AI review](ai-review.md), when there is one. |
+| `notes` | What wasn't checked, and why. |
+| `url`, `playlistType`, `startedAt`, `durationMs` | What was checked, when, and how long that took. |
+| `schemaVersion`, `tool`, `version` | Which kind of report this is, and what wrote it. |
+
+With [`--streams`](many-streams.md), the report is an overview of all of them. `totals` counts the streams, `checks` says in which of them each check found something, and every entry of `streams` has the whole `report` of one stream.
+
 Fields can be missing when there is nothing to say, and later versions can add new ones. None is removed or renamed [before 2.0](COMPATIBILITY.md).
 
 ### With jq

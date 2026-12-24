@@ -29,9 +29,25 @@ To check many streams in one job, give it a list in place of `url`, or the name 
       https://example.com/sports/master.m3u8  Sports
 ```
 
-With `openai-api-key`, `anthropic-api-key` or `gemini-api-key`, the report also gets an [AI review](ai-review.md).
-
 `@v1` is the latest 1.x version. With a release tag, the action runs the released jar after checking its checksum and [build attestation](https://docs.github.com/en/actions/concepts/security/artifact-attestations). Pinned to a commit, it builds that commit from source.
+
+### Inputs and outputs
+
+| Input | What it does |
+|---|---|
+| `url` | A playlist, as an address or as a path in the workspace. Either this or `streams`. |
+| `streams` | Many streams: a file with one address or path per line and a name behind it, or these lines themselves. |
+| `fail-on` | The step fails when a finding is at least this severe: `error` (the default), `warning` or `info`. |
+| `segments` | Segments to download and probe per media playlist, one by default. `0` checks playlists only. |
+| `profile` | `apple` also checks [Apple's rules](apple.md), `cmaf` requires that [segments follow CMAF](segments.md#inside-the-segments). |
+| `args` | More [options](options.md), on one line or several. They win over the other inputs. |
+| `headers` | Headers for a stream behind a login, one `Name: value` per line. They go to the host of the stream only. Take the value from a secret. |
+| `redact` | Replaces tokens, signatures and passwords in addresses with `REDACTED` in the reports. `false` turns it off. |
+| `summary` | Writes the report into the summary of the job. `false` turns it off. |
+| `openai-api-key`, `anthropic-api-key`, `gemini-api-key` | A key for the [AI review](ai-review.md). Take it from a secret, too. |
+| `ai-provider` | Who does the review: `openai`, `anthropic`, `gemini` or `ollama`. By default the first one with a key. |
+
+The outputs are `status` (`OK`, `WARN` or `FAIL`) and the paths of three reports: `report` for JSON, `markdown` and `sarif`. The action sets `-f`, `-o`, `--json` and `--sarif` itself, so leave these out of `args`.
 
 ### Findings on the lines of a pull request
 

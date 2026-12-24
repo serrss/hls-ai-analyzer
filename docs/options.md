@@ -47,8 +47,11 @@ hls-analyzer [options] <URL, file or recording>
 | `--fail-on error\|warning\|info` | Exit with code 1 when a finding is at least this severe (default `error`). |
 | `--timeout SECONDS` | How long to wait for an answer, and for more data once it has begun (default `15`). A response may take 10 times as long in all. |
 | `--config FILE` | Properties file with AI settings. |
-| `--ffprobe PATH` | `ffprobe` executable (default `ffprobe`). |
+| `--ffprobe PATH` | Where `ffprobe` is, when it isn't on the `PATH` (default `ffprobe`). |
+| `--ffmpeg PATH` | Where `ffmpeg` is, for `--content` and `--quality` (default `ffmpeg`). |
 | `-q, --quiet` | No progress output on stderr. |
+| `-h, --help` | Print the options and exit. |
+| `-V, --version` | Print the version and exit. |
 
 ## Exit codes
 
