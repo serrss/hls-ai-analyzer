@@ -13,6 +13,8 @@ const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
 const read = (...p) => readFileSync(join(...p), "utf8");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** A browser would break --profile after its hyphens. */
+const whole = (html) => html.replace(/--[a-z]+(?:-[a-z]+)*/g, '<span class="nb">$&</span>');
 const fail = (why) => { console.error(`site: ${why}`); process.exit(1); };
 
 // ---- the list of checks, from the same table the analyzer reads
@@ -244,7 +246,7 @@ const checkRows = groups.map((g) => `
         <ul>${g.checks.map((c) => `
           <li class="ck ${level(c.severity)}" id="${c.code}" data-sev="${esc(c.severity.toLowerCase())}${fixable.has(c.code) ? " fix" : ""}">
             <a class="ck-code" href="/checks/${c.code}">${c.code}</a><span class="sev">${esc(c.severity[0] + c.severity.slice(1).toLowerCase().replace(" / ", " or "))}</span>
-            <p>${esc(c.text)}</p>${c.reference ? `<span class="f-ref">${esc(c.reference)}</span>` : ""}</li>`).join("")}
+            <p>${whole(esc(c.text))}</p>${c.reference ? `<span class="f-ref">${esc(c.reference)}</span>` : ""}</li>`).join("")}
         </ul></section>`).join("");
 // A check with two severities counts once, as the higher one, which is listed first.
 const count = (sev) => checks.filter((c) => c.severity.startsWith(sev)).length;
@@ -436,6 +438,31 @@ const NEEDS = {
   Playback: ["--simulate 3g,4g,train", "Plays the stream on these connections, without downloading it."], "Live streams": ["--watch 5m", "Follows the live stream for five minutes."],
   Recordings: ["session.har", "Reads a recording of the browser's network tab instead of an address."], "Apple devices": ["--profile apple", "Adds Apple's rules to those of the RFC."],
 };
+// What to read about the checks of a section, or about one of them. Articles that mention a check come before these by themselves.
+const READ = {
+  "Playlist rules": ["/articles/how-to-read-a-playlist"], "Across playlists": ["/articles/how-to-read-a-playlist"],
+  Segments: ["/docs/segments#inside-the-segments"], CMAF: ["/articles/what-cmaf-asks-of-your-segments", "/docs/segments#check-against-cmaf"],
+  "Picture and sound": ["/docs/segments#look-at-picture-and-sound"], "Quality ladder": ["/articles/is-the-top-quality-worth-it", "/docs/segments#compare-the-qualities"],
+  "DRM and sample encryption": ["/docs/drm"], Playback: ["/docs/playback"], "Live streams": ["/articles/when-a-live-stream-stops", "/docs/live"],
+  Recordings: ["/articles/what-one-viewer-got", "/docs/recordings"], "Apple devices": ["/docs/apple"], Security: ["/docs/security"],
+  Interstitials: ["/docs/ads-and-steering#ads-as-interstitials"], "Content steering": ["/docs/ads-and-steering#content-steering"],
+  MISSING_EXTM3U: ["/docs/troubleshooting#the-stream-cant-be-loaded"], PLAYLIST_CONTENT_TYPE: ["/docs/troubleshooting#the-stream-cant-be-loaded"],
+};
+for (const name of Object.keys(READ)) if (!known.has(name) && !groups.some((g) => g.name === name)) fail(`something to read about ${name}, which docs/CHECKS.md doesn't have`);
+const reading = (code, group) => {
+  const named = articles.filter((a) => a.parts.some((p) => p.text.split(/\W+/).includes(code))).map((a) => `/articles/${a.slug}`);
+  const rows = [...new Set([...named, ...READ[code] ?? READ[group.name] ?? []])].map((to) => {
+    const [path, id] = to.split("#"), article = articles.find((a) => `/articles/${a.slug}` === path), doc = article ?? docs.find((d) => d.href === path) ?? fail(`something to read about ${code} at ${path}, which the site doesn't have`);
+    const title = article?.title ?? esc(id ? doc.headings.find((h) => h.id === id)?.text ?? fail(`${path} has no section ${id}`) : doc.name);
+    return `
+      <div><dt><a href="${to}">${title}</a></dt><dd>${article?.about ?? esc(doc.about)}</dd></div>`;
+  });
+  return rows.length ? `<section class="r-use">
+    <h2>Read more</h2>
+    <dl>${rows.join("")}
+    </dl>
+  </section>` : "";
+};
 // A line in its attributes, and those of them that the line it replaces doesn't have.
 const pieces = (line) => line.match(/^(#EXT[A-Z0-9-]*:)?(.*)$/).slice(1).flatMap((part, i) => i ? part?.match(/(?:[^,"]|"[^"]*"?)+,?|,/g) ?? [] : part ?? []);
 const changed = (line, other) => {
@@ -470,14 +497,14 @@ const rulePage = (c, group) => {
   const needs = NEEDS[group.name] ?? (example ? null : ["", "The analyzer needs the stream for it, because a playlist alone doesn't show it."]);
   const side = (n, name) => n ? `<a href="/checks/${n.code}">${name}<b>${wrap(n.code)}</b></a>` : "<span></span>";
   return {
-    code: c.code, title: wrap(c.code), text: esc(c.text), section: esc(group.name), group: slug(group.name), example: shown, robots: example ? "" : '\n<meta name="robots" content="noindex, follow">',
+    code: c.code, title: wrap(c.code), text: esc(c.text), lede: whole(esc(c.text)), section: esc(group.name), group: slug(group.name), example: shown, robots: example ? "" : '\n<meta name="robots" content="noindex, follow">',
     facts: `<li class="sev ${level(c.severity)}">${word(c.severity)}</li>${c.reference ? `<li>${specLink(c.reference)}</li>` : ""}`,
     explains: example ? "Prints this explanation and the example." : "Prints this explanation.",
     fixes: fixable.has(c.code) ? `
       <div><dt><code>--fix corrected/</code></dt><dd>Writes a corrected playlist into this folder, when only one correction makes sense.</dd></div>` : "",
     needs: needs ? `
-      <div><dt><code>java -jar hls-analyzer.jar --no-ai ${needs[0] === "session.har" ? "session.har" : `${needs[0] ? `${needs[0]} ` : ""}https://example.com/master.m3u8`}</code></dt><dd>${needs[1]}</dd></div>` : "",
-    neighbours: side(group.checks[i - 1], "Previous") + side(group.checks[i + 1], "Next"),
+      <div><dt><code>${whole(`java -jar hls-analyzer.jar --no-ai ${needs[0] === "session.har" ? "session.har" : `${needs[0] ? `${needs[0]} ` : ""}https://example.com/master.m3u8`}`)}</code></dt><dd>${needs[1]}</dd></div>` : "",
+    reading: reading(c.code, group), neighbours: side(group.checks[i - 1], "Previous") + side(group.checks[i + 1], "Next"),
   };
 };
 

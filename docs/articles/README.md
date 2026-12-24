@@ -2,6 +2,7 @@
 
 How HLS streams break, how to see it for yourself with free tools, and what to do about it. The numbers and outputs in them come from real runs. They are also on [hls-ai-analyzer.com/articles](https://hls-ai-analyzer.com/articles).
 
+- [What it costs to rewind a live stream](what-rewinding-costs.md): Viewers can go back in a live stream as far as its playlist reaches, and players load that playlist again every few seconds. What four hours cost a real player on a slow connection, and how to pay almost nothing.
 - [What a language model sees in a playlist](what-a-model-sees-in-a-playlist.md): Three language models looked for the mistake in 117 short HLS playlists, and at the same playlists without it. What they found, what they missed, where they were better than the rules, and how much depends on asking twice.
 - [How to read an HLS playlist](how-to-read-a-playlist.md): An HLS stream is a few text files and many small pieces of video. What each line of a master and a media playlist says, what changes when a stream is live, and how to read one with curl.
 - [Which quality should come first?](which-quality-comes-first.md): Many players begin with the first quality in the playlist, before they know how fast the connection is. What that choice costs on 3G, 4G and Wi-Fi, measured for five qualities and four segment lengths.

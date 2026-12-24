@@ -27,6 +27,8 @@ A new check needs:
 
 Codes, options, exit codes and fields of the JSON report can't be removed or renamed before 2.0, see [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md). `CompatibilityTest` fails when that happens. After adding one, run it with `mvn test -Dtest=CompatibilityTest -DargLine=-Dcompat.write=1`.
 
+A new option, field of the report, metric, input of the Action or argument of an MCP tool also needs a row in the table of its guide. `GuidesTest` fails until it has one.
+
 Use public test streams or made-up playlists only, never a stream of your company.
 
 ## Change the documentation

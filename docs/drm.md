@@ -17,4 +17,4 @@ A clear beginning before the encrypted part is recognized and isn't a mistake. W
 | `DRM_SCHEME_MISMATCH` | The playlist says `cbcs` and the media is `cenc`, or the other way round. Many devices can play only one of the two. |
 | `DRM_MEDIA_NOT_ENCRYPTED` | The playlist promises encryption, and the media is clear. |
 
-[All checks for DRM](CHECKS.md#drm-and-sample-encryption) are in the list.
+[All checks for DRM](CHECKS.md#drm-and-sample-encryption) are in the list. With AES-128 and no DRM, everything depends on who can load the key: [Security](security.md) has the checks for that.

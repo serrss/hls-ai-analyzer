@@ -18,7 +18,7 @@ const OWN = new RegExp(["</?(p|b|em|i|code|pre|ul|ol|li|table|thead|tbody|tr|th|
 /** Something in the HTML that came from the text: another tag or attribute, or one that is closed in the wrong place. */
 function foreign(out) {
   const open = [];
-  const rest = out.replace(OWN, (tag, ...names) => {
+  const rest = out.replace(/(?<=\w_)<wbr>(?=\w)/g, "").replace(OWN, (tag, ...names) => { // <wbr> only in the code of a check
     const name = names.find((n) => typeof n === "string");
     if (tag[1] !== "/") open.push(name);
     else if (open.at(-1) === name) open.pop();
@@ -79,7 +79,7 @@ test("a link that the function refuses isn't shown", () => {
 });
 
 test("the code of a check is a link to its page, but not inside another link", () => {
-  const page = `<a data-check="${CHECK}" href="/checks/${CHECK}">${CHECK}</a>`;
+  const page = `<a data-check="${CHECK}" href="/checks/${CHECK}">${CHECK.replaceAll("_", "_<wbr>")}</a>`;
   assert.equal(line(`\`${CHECK}\` and **\`${CHECK}\`**`), `${page} and <b>${page}</b>`);
   assert.equal(line(`[\`${CHECK}\`](https://example.com/checks/${CHECK})`, { link: (to) => new URL(to).pathname }), page);
   assert.equal(line(`[\`${CHECK}\`](#a) [see \`${CHECK}\`](#a)`), `<a href="#a"><code>${CHECK}</code></a> <a href="#a">see <code>${CHECK}</code></a>`);

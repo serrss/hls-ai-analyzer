@@ -12,4 +12,32 @@ Other assistants take the same command in their list of servers:
 { "mcpServers": { "hls": { "command": "java", "args": ["-jar", "/path/to/hls-analyzer.jar", "--mcp"] } } }
 ```
 
-Three tools: `analyze_stream` (a URL, a local path or a recording, also with `watch_seconds` for live streams and `profile` for Apple devices or CMAF), `explain_check` and `list_checks`. They only read. Since the assistant picks the URL, reports are always redacted, a file that isn't a playlist is never quoted, and the addresses where cloud servers keep credentials (link-local and two others) are refused, also when a playlist or a redirect leads there. Local files and your own network can be reached, as from the command line.
+Then ask in your own words:
+
+- "Check https://example.com/live/master.m3u8, watch it for two minutes, and tell me why it stops."
+- "What is different between our staging stream and the one in production?"
+- "What does `BANDWIDTH_EXCEEDED` mean, and what do I change in my FFmpeg command?"
+
+## The tools
+
+- `analyze_stream` checks a stream and returns the report.
+- `explain_check` describes the check with this `code`.
+- `list_checks` lists the codes of all checks, or only those with the text of `contains` in their code or description.
+
+The assistant chooses the arguments of `analyze_stream` from what you ask for:
+
+| Argument | What it does |
+|---|---|
+| `url` | The playlist or recording to check: an address or a local path. |
+| `segments` | How many segments per playlist are downloaded and measured: one by default, ten at most. |
+| `watch_seconds` | Follows a [live stream](live.md) for this long after the check, for five minutes at most. |
+| `profile` | `apple` for [Apple's rules](apple.md), `cmaf` for segments that must [follow CMAF](segments.md#inside-the-segments). |
+| `compare_with` | Another playlist. The report then lists what is different, [more](compare-and-correct.md). |
+| `content` | Decodes the segments and looks for black, frozen, silent or broken parts, [more](segments.md#look-at-picture-and-sound). |
+| `quality` | Compares how the qualities look, [more](segments.md#compare-the-qualities). |
+| `simulate` | Simulates playback on connections such as `3g,wifi`, [more](playback.md). |
+| `stream` | For a [recording](recordings.md) with several streams: a part of the address of the one to check. |
+
+## What it can reach
+
+The tools only read. Since the assistant picks the address, reports are always redacted, a file that isn't a playlist is never quoted, and the addresses where cloud servers keep credentials (link-local and two others) are refused, also when a playlist or a redirect leads there. Local files and your own network can be reached, as from the command line.
