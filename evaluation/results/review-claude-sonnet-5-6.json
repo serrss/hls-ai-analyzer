@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-24",
+  "version": "1.5.0",
+  "provider": "claude-code",
+  "model": "claude-sonnet-5-6",
+  "answeredBy": "claude-sonnet-5-6",
+  "effort": "medium",
+  "playlists": 30,
+  "valid": 6,
+  "answered": 24,
+  "validSentToTheModel": 0,
+  "medianSeconds": 6.3,
+  "tokens": {
+    "input": 79479,
+    "output": 19171
+  },
+  "findings": 71,
+  "modelAlone": {
+    "statusRight": 24,
+    "errors": 50,
+    "errorsNamed": 50,
+    "codes": 72,
+    "codesInvented": 0,
+    "issues": 57,
+    "severitiesRight": 57,
+    "alarms": 0,
+    "texts": 195,
+    "textsTooLong": 0,
+    "tagsInvented": 0
+  },
+  "shown": {
+    "statusRight": 24,
+    "errors": 50,
+    "errorsNamed": 50,
+    "codes": 72,
+    "codesInvented": 0,
+    "issues": 57,
+    "severitiesRight": 57,
+    "alarms": 0
+  }
+}

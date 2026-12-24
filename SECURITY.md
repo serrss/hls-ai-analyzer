@@ -18,7 +18,7 @@ The analyzer reads playlists, segments and server responses that may be hostile.
 - The [player](https://hls-ai-analyzer.com/player) or the [checker](https://hls-ai-analyzer.com/check) sends a stream, its address, a playlist or a recording anywhere else than to the stream's own servers, or runs something that a stream brings along.
 - A small input makes the analyzer use unreasonable time or memory.
 
-[Safety with untrusted streams](README.md#safety-with-untrusted-streams) describes the protections.
+[Safety with untrusted streams](docs/how-it-works.md#safety-with-untrusted-streams) describes the protections.
 
 ## How releases are built
 

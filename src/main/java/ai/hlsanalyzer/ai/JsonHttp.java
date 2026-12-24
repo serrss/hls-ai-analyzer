@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -92,8 +93,11 @@ final class JsonHttp {
   /** Throws when {@code reply} isn't a success. */
   void requireOk(Reply reply) throws AiException {
     if (!reply.ok()) {
-      String msg = reply.errorMessage();
-      throw new AiException(provider + " returned HTTP " + reply.status() + (msg.isEmpty() ? "" : ": " + msg), null);
+      String msg = reply.errorMessage().strip();
+      // Providers retire models, and a name that worked last year can be gone.
+      String advice = reply.status() != 404 || !msg.toLowerCase(Locale.ROOT).contains("model") ? ""
+          : (msg.endsWith(".") ? "" : ".") + " Choose another one with --model.";
+      throw new AiException(provider + " returned HTTP " + reply.status() + (msg.isEmpty() ? "" : ": " + msg) + advice, null);
     }
   }
 

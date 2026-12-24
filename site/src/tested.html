@@ -68,21 +68,30 @@
   <section class="sec" id="review">
     <div class="title">
       <h2>What a model makes of it</h2>
-      <p>The AI review explains the findings, and models get things wrong. So the analyzer holds each answer to what the checks found. This is how much there was to correct.</p>
+      <p>A model can explain the findings, and models get things wrong. So the analyzer holds each answer to what the checks found. This is what the models said before that.</p>
     </div>
-    <div class="window">
-      <table class="diff t-review">
-        <thead><tr><th scope="col">{{aiPlaylists}} playlists with planted mistakes</th><th scope="col">The model alone</th><th scope="col">In the report</th></tr></thead>
+    <div class="t-two">
+      <section>
+        <h3>With the findings of the checks</h3>
+        <p>{{aiPlaylists}} playlists with three planted mistakes each. The model gets the report and explains it.</p>
+        <div class="window"><table class="diff t-models">
+        <thead><tr><th scope="col">Model</th><th scope="col">Right result</th><th scope="col">Errors it names</th><th scope="col">Checks it made up</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Right status</th><td data-side="The model alone">{{aiStatus}} of {{aiPlaylists}}</td><td data-side="In the report">{{aiPlaylists}} of {{aiPlaylists}}</td></tr>
-          <tr><th scope="row">Points with the right severity</th><td data-side="The model alone">{{aiSeverity}} of {{aiIssues}}</td><td data-side="In the report">{{aiIssues}} of {{aiIssues}}</td></tr>
-          <tr><th scope="row">Checks that it made up</th><td data-side="The model alone">{{aiInvented}}</td><td data-side="In the report">0</td></tr>
-          <tr><th scope="row">Errors it explains</th><td data-side="The model alone">{{aiNamed}} of {{aiErrors}}</td><td data-side="In the report">{{aiNamed}} of {{aiErrors}}, and it says which are missing</td></tr>
-        </tbody>
-      </table>
+          {{reviewRows}}
+        </tbody></table></div>
+      </section>
+      <section>
+        <h3>With nothing but the playlist</h3>
+        <p>{{aloneExamples}} short playlists with one mistake each, and the same playlists without it.</p>
+        <div class="window"><table class="diff t-models">
+        <thead><tr><th scope="col">Model</th><th scope="col">Mistakes it found</th><th scope="col">Saw one where there is none</th></tr></thead>
+        <tbody>
+          {{aloneRows}}
+        </tbody></table></div>
+      </section>
     </div>
-    <p class="t-note">Asked about six playlists without any mistake, the same model called five of them broken. Since version 1.0, a stream without findings isn't sent to a model at all.</p>
-    <p class="t-note">This is Llama 2, a small model from 2023 that runs on a laptop. Newer ones are likely to do better, but that isn't measured here, and nobody has rated how good the explanations are.</p>
+    <p class="t-note">Asked about six playlists without any mistake, Llama 2, a small model from 2023, called five of them broken. The three Claude models called none of them broken. Since version 1.0, a stream without findings isn't sent to a model at all.</p>
+    <p class="t-note"><a href="/articles/what-a-model-sees-in-a-playlist">What a language model sees in a playlist</a> looks at the answers. Nobody has rated how good the explanations are, and <a href="https://github.com/serrss/hls-ai-analyzer/issues/49">OpenAI and Gemini aren't measured yet</a>.</p>
   </section>
 
   <section class="sec" id="streams">
@@ -110,7 +119,7 @@
     <dl class="t-list">
       <div><dt>How common mistakes are in production</dt><dd>Test streams are often broken on purpose, to see how a player copes.</dd></div>
       <div><dt>How often it's wrong about real streams</dt><dd>Nobody has written down which problems the public streams really have, so there is nothing to compare the findings with.</dd></div>
-      <div><dt>How good every model is</dt><dd>One small model was measured. The checks don't use any, and find the same every time.</dd></div>
+      <div><dt>How good every model is</dt><dd>Four were measured, once each. The checks don't use any, and find the same every time.</dd></div>
     </dl>
     <p class="cta"><a class="btn primary" href="/check">Try it with your playlist</a><a class="btn" href="https://github.com/serrss/hls-ai-analyzer/tree/main/evaluation">Run the measurements yourself</a></p>
   </section>

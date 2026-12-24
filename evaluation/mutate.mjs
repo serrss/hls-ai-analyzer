@@ -2,7 +2,7 @@
 // notice. Writes evaluation/results/mutations.json, unless another version's module is named.
 //   node evaluation/mutate.mjs [--show]                            # --show prints what it missed
 //   node evaluation/mutate.mjs path/to/hls-checker.js            # another version, which must know all tags in the playlists
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -110,7 +110,12 @@ export function measure(check) {
   return { results, missed };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+/** Whether a script was started by itself, and not loaded by a test. Its folder can be a link to another one. */
+export function started(url) {
+  try { return realpathSync(process.argv[1]) === fileURLToPath(url); } catch { return false; }
+}
+
+if (started(import.meta.url)) {
   const args = process.argv.slice(2), file = args.find((a) => !a.startsWith("--"));
   const { check, version } = await import(pathToFileURL(file ? resolve(file) : join(here, "..", "web", "target", "hls-checker.js")));
   const { results, missed } = measure(check);

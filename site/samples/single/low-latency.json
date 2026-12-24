@@ -1,9 +1,9 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "status": "FAIL",
   "counts": {
     "errors": 3,
-    "warnings": 1,
+    "warnings": 2,
     "info": 0
   },
   "findings": [
@@ -33,6 +33,13 @@
       "code": "LIVE_WINDOW_TOO_SHORT",
       "message": "Live playlist holds 4.0s of media, less than 3 x target duration (12s); servers must not shrink a live playlist below that.",
       "reference": "RFC 8216 §6.2.2"
+    },
+    {
+      "severity": "WARNING",
+      "code": "LL_PROGRAM_DATE_TIME_MISSING",
+      "message": "Low-Latency HLS playlist without EXT-X-PROGRAM-DATE-TIME. The profile for low latency asks for it in every media playlist, so that players find the same moment in all qualities. Players that check the profile play with the normal delay.",
+      "line": 5,
+      "reference": "RFC 8216bis, Appendix B.1"
     }
   ]
 }

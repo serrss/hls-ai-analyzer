@@ -39,7 +39,7 @@ import org.teavm.jso.typedarrays.Int8Array;
  */
 public final class HlsChecker {
 
-  static final String VERSION = "1.4.0";
+  static final String VERSION = "1.5.0";
   /** For a playlist that was pasted, so nobody knows where it is from. */
   private static final String NO_URL = "file:///playlist.m3u8";
 

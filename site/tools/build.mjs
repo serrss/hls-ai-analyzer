@@ -2,10 +2,12 @@
 // but hls.js for the player, which is in src/vendor as its authors published it.
 //   node site/tools/build.mjs
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { WAYS, own } from "../../evaluation/mutate.mjs";
+import { results as reviewResults, title as modelName } from "../../evaluation/review.mjs";
+import { anchor, render } from "./markdown.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
@@ -263,8 +265,14 @@ const evalTop = Object.entries(run.codes).filter(([, c]) => c.severity !== "INFO
   .map(([code, c]) => `<li><a href="/checks/${code}">${code}</a><span>${c.streams}</span></li>`).join("");
 
 // ---- what a model made of known findings, from evaluation/review.mjs
-const ai = JSON.parse(read(results, "review-llama2.json")), alone = ai.modelAlone, held = ai.shown;
-if (held.statusRight !== ai.answered || held.severitiesRight !== held.issues || held.codesInvented || ai.validSentToTheModel || held.issues !== alone.issues) fail("evaluation/results/review-llama2.json isn't what /tested says");
+const measured = reviewResults(), reviews = measured.filter((r) => r.modelAlone && !("saidFail" in r)).sort((a, b) => b.modelAlone.statusRight - a.modelAlone.statusRight || a.model.localeCompare(b.model));
+for (const { model, shown: held, modelAlone: alone, answered, validSentToTheModel } of reviews)
+  if (held.statusRight !== answered || held.severitiesRight !== held.issues || held.codesInvented || validSentToTheModel || held.issues !== alone.issues || answered !== reviews[0].answered || alone.errors !== reviews[0].modelAlone.errors) fail(`the results of ${model} aren't what /tested says`);
+const alones = measured.filter((r) => "found" in r).sort((a, b) => b.found - a.found);
+const cells = (name, values) => `<tr><th scope="row">${esc(name)}</th>${values.map(([label, v]) => `<td data-side="${label}">${v}</td>`).join("")}</tr>`;
+const reviewRows = reviews.map((r) => cells(modelName(r.model), [["Right result", `${r.modelAlone.statusRight} of ${r.answered}`], ["Errors it names", `${r.modelAlone.errorsNamed} of ${r.modelAlone.errors}`], ["Checks it made up", r.modelAlone.codesInvented]])).join("\n          ");
+const aloneRows = alones.map((r) => cells(modelName(r.model), [["Mistakes it found", `${r.found} of ${r.examples}`], ["Saw one where there is none", `${r.correctedWithErrors} of ${r.corrected}`]])).join("\n          ");
+if (new Set(alones.map((r) => r.examples)).size !== 1) fail("the models were asked about different examples");
 
 // ---- the demo: where each step of the recording starts, as tools/demo.mjs wrote it down
 const demo = JSON.parse(read(site, "samples", "demo.json"));
@@ -473,20 +481,70 @@ const rulePage = (c, group) => {
   };
 };
 
-// ---- articles: a comment with the title, the date and what it is about, then the text
-const articleFiles = readdirSync(join(site, "src", "articles")).filter((f) => f.endsWith(".html"));
+// ---- the documentation and the articles: Markdown in docs/, the same files that GitHub shows
+const HOME = "https://hls-ai-analyzer.com", GITHUB = "https://github.com/serrss/hls-ai-analyzer";
+const lower = (f) => f.replace(/\.md$/, "").toLowerCase();
+/** Where the website shows a file of the repository, or null for those that only GitHub has. */
+const pageOf = (file) => file === "docs/README.md" ? "/docs" : /^docs\/(CHECKS|EXAMPLES)\.md$/.test(file) ? "/checks" : file === "docs/articles/README.md" ? "/articles"
+  : file === "docs/report.schema.json" ? "/report.schema.json" : /^docs\/[^/]+\.md$/.test(file) ? `/docs/${lower(basename(file))}` : /^docs\/articles\/[^/]+\.md$/.test(file) ? `/articles/${lower(basename(file))}` : null;
+const linker = (from) => (to) => {
+  if (to.startsWith("#")) return to;
+  if (/^https?:\/\//.test(to)) return to === HOME || to.startsWith(`${HOME}/`) ? to.slice(HOME.length) || "/" : to;
+  if (/^[^/]*:/.test(to)) fail(`${from} links to ${to}, which isn't a page`); // javascript:, data: and the like
+  const [path, hash = ""] = to.split("#"), file = relative(repo, join(repo, dirname(from), path)).replaceAll("\\", "/");
+  if (!existsSync(join(repo, file))) fail(`${from} links to ${to}, which doesn't exist`);
+  if (file === "docs/CHECKS.md" && hash) {
+    const name = read(repo, file).split("\n").find((l) => l.startsWith("## ") && anchor(l.slice(3)) === hash) ?? fail(`${from} links to a section that CHECKS.md doesn't have: ${hash}`);
+    const id = slug(name.slice(3).replace(/\s*\(.*/, ""));
+    return groups.some((g) => slug(g.name) === id) ? `/checks#${id}` : "/checks";
+  }
+  const page = pageOf(file);
+  return page ? `${page}${hash && `#${hash}`}` : `${GITHUB}/${statSync(join(repo, file)).isDirectory() ? "tree" : "blob"}/main/${file}${hash && `#${hash}`}`;
+};
+const markdown = (file) => {
+  const text = read(repo, file);
+  try {
+    const page = render(text, { link: linker(file), check: (w) => known.has(w) });
+    // Short code stays in one piece: a browser would break --no-ai after its hyphens. Longer code breaks between its choices.
+    return { ...page, html: page.html.replace(/(?<!<pre>)<code>([^<]+)<\/code>/g, (_, c) => c.length > 32 ? `<code>${c.replaceAll("|", "|<wbr>")}</code>` : `<code class="w">${c}</code>`), source: text };
+  } catch (e) { return fail(`${file}: ${e.message}`); }
+};
+
+// The index in docs/README.md is the menu, too: its headings are the sections, its lists the pages.
+const guide = [...read(repo, "docs", "README.md").matchAll(/^## (.+)\n\n((?:- .+\n)+)/gm)].map(([, name, list]) => ({ name, pages: [...list.matchAll(/^- \[(.+?)\]\((.+?\.md)\): (.+)$/gm)].map(([, title, file, about]) => ({ title, about, file: `docs/${file}`, href: pageOf(`docs/${file}`) })) }));
+const docs = guide.flatMap((g) => g.pages.map((p) => ({ ...p, ...markdown(p.file), name: p.title, section: g.name })));
+for (const f of readdirSync(join(repo, "docs"))) if (f.endsWith(".md") && !/^(README|CHECKS|EXAMPLES)\.md$/.test(f) && !docs.some((d) => d.file === `docs/${f}`)) fail(`docs/README.md doesn't list ${f}`);
+const docsMenu = (here) => guide.map((g) => `<section><h2>${esc(g.name)}</h2><ul>${g.pages.map((p) => `<li><a href="${p.href}"${p.href === here ? ' aria-current="page"' : ""}>${esc(p.title)}</a></li>`).join("")}</ul></section>`).join("");
+const docsIndex = guide.map((g) => `
+      <section><h2>${esc(g.name)}</h2><ul>${g.pages.map((p) => `<li><a href="${p.href}"><b>${esc(p.title)}</b><span>${esc(p.about)}</span></a></li>`).join("")}</ul></section>`).join("");
+const docPage = (d, i) => {
+  const side = (n, word) => n ? `<a href="${n.href}">${word}<b>${esc(n.name)}</b></a>` : "<span></span>", parts = d.headings.filter((h) => h.level === 2);
+  return { slug: d.href.slice(6), title: esc(d.title), about: esc(d.about), text: d.html, menu: docsMenu(d.href), file: d.file,
+    contents: parts.length > 1 ? `<nav class="d-here" aria-label="On this page"><h2>On this page</h2><ul>${parts.map((h) => `<li><a href="#${h.id}">${esc(h.text)}</a></li>`).join("")}</ul></nav>` : "",
+    neighbours: side(docs[i - 1], "Previous") + side(docs[i + 1], "Next") };
+};
+
+const articleFiles = readdirSync(join(repo, "docs", "articles")).filter((f) => f.endsWith(".md") && f !== "README.md");
+const articleIndex = read(repo, "docs", "articles", "README.md");
 const articles = articleFiles.map((f) => {
-  const [, meta, text] = read(site, "src", "articles", f).match(/^<!-- ({.*}) -->\n([^]*)$/) ?? fail(`articles/${f} has no title`);
-  const words = text.replace(/<pre>[^]*?<\/pre>/g, " ").replace(/<[^>]+>/g, " ").split(/\s+/).length;
-  const { title, date, about } = JSON.parse(meta);
-  return { slug: f.replace(".html", ""), title: esc(title), about: esc(about), date, day: new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" }), minutes: Math.max(1, Math.round(words / 220)), text: text.trim() };
-}).sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+  const { title, html, source, parts } = markdown(`docs/articles/${f}`);
+  const { date, about } = JSON.parse(source.match(/^<!-- ({.*}) -->\n/)?.[1] ?? fail(`docs/articles/${f} has no date`));
+  if (!articleIndex.includes(`- [${title}](${f}): ${about}`)) fail(`docs/articles/README.md doesn't list ${f} with its title and what it is about`);
+  const words = source.replace(/```[^]*?```|<!--[^]*?-->/g, " ").split(/\s+/).length;
+  return { slug: f.replace(".md", ""), title: esc(title), about: esc(about), date, day: new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" }), minutes: Math.max(1, Math.round(words / 220)), text: html, parts };
+}).sort((a, b) => b.date.localeCompare(a.date) || articleIndex.indexOf(`(${a.slug}.md)`) - articleIndex.indexOf(`(${b.slug}.md)`));
 const articleList = articles.map((a) => `
     <li><a href="/articles/${a.slug}"><h2>${a.title}</h2><p>${a.about}</p><span><time datetime="${a.date}">${a.day}</time>, ${a.minutes} min read</span></a></li>`).join("");
+const docsArticles = articles.slice(0, 4).map((a) => `<li><a href="/articles/${a.slug}"><b>${a.title}</b></a></li>`).join("");
+
+// What the search of the documentation looks through: each section of each page, and the codes of the checks.
+const searched = [...docs.flatMap((d) => d.parts.filter((p) => p.text || !p.id).map((p) => [p.id ? `${d.href}#${p.id}` : d.href, d.title, p.id ? p.title : "", p.text])),
+  ...articles.flatMap((a) => a.parts.filter((p) => p.text).map((p) => [`/articles/${a.slug}${p.id ? `#${p.id}` : ""}`, "Article", p.id ? p.title : a.parts[0].title, p.text])),
+  ...checks.map((c) => [`/checks/${c.code}`, "Check", c.code, c.text])];
 
 const values = {
-  quality, qualityA: mbps(rungs[spare]), qualityAMore: Math.round((rungs[spare].bitrateKbps / under.bitrateKbps - 1) * 100), qualityAGain: points(rungs[spare].score - under.score), qualityTopMore: Math.round((rungs.at(-1).bitrateKbps / rungs.at(-2).bitrateKbps - 1) * 100), qualityTopGain: points(rungs.at(-1).score - rungs.at(-2).score), articleList,
-  aiPlaylists: ai.answered, aiStatus: alone.statusRight, aiSeverity: alone.severitiesRight, aiIssues: alone.issues, aiInvented: alone.codesInvented, aiNamed: held.errorsNamed, aiErrors: held.errors,
+  quality, qualityA: mbps(rungs[spare]), qualityAMore: Math.round((rungs[spare].bitrateKbps / under.bitrateKbps - 1) * 100), qualityAGain: points(rungs[spare].score - under.score), qualityTopMore: Math.round((rungs.at(-1).bitrateKbps / rungs.at(-2).bitrateKbps - 1) * 100), qualityTopGain: points(rungs.at(-1).score - rungs.at(-2).score), articleList, docsIndex, docsArticles, docsCount: docs.length,
+  aiPlaylists: reviews[0].answered, reviewRows, aloneRows, aloneExamples: alones[0].examples,
   examples: examples.size, evalTop, brokenRows, brokenBar: bar(brokenSum), brokenWays: Object.keys(WAYS).length,
   ...Object.fromEntries(Object.entries(brokenSum).map(([k, n]) => [`broken${k[0].toUpperCase()}${k.slice(1)}`, num(n)])),
   hlsjs: HLSJS,
@@ -519,7 +577,7 @@ const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
   if (f === "player.js") writeFileSync(join(dist, f), read(dist, f).replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`)));
-  if (f === "sitemap.xml") writeFileSync(join(dist, f), read(dist, f).replace("</urlset>", `${checks.filter((c) => examples.has(c.code)).map((c) => `  <url><loc>https://hls-ai-analyzer.com/checks/${c.code}</loc></url>\n`).concat(articles.map((a) => `  <url><loc>https://hls-ai-analyzer.com/articles/${a.slug}</loc><lastmod>${a.date}</lastmod></url>\n`)).join("")}</urlset>`));
+  if (f === "sitemap.xml") writeFileSync(join(dist, f), read(dist, f).replace("</urlset>", `${checks.filter((c) => examples.has(c.code)).map((c) => `  <url><loc>https://hls-ai-analyzer.com/checks/${c.code}</loc></url>\n`).concat(docs.map((d) => `  <url><loc>https://hls-ai-analyzer.com${d.href}</loc></url>\n`), articles.map((a) => `  <url><loc>https://hls-ai-analyzer.com/articles/${a.slug}</loc><lastmod>${a.date}</lastmod></url>\n`)).join("")}</urlset>`));
   if (f === "tested.css") writeFileSync(join(dist, f), `${read(dist, f)}${[...new Set(brokenRows.concat(values.brokenBar).match(/(?<= g)\d+(?=")/g))].map((n) => `i.g${n}{flex-grow:${n}}`).join("")}\n`);
   if (f === "style.css") writeFileSync(join(dist, f), `${read(dist, f)}${drawn}\n`);
   if (!f.endsWith(".html")) continue;
@@ -531,14 +589,41 @@ for (const f of readdirSync(dist)) {
   if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`${f} has inline script or style, which the CSP blocks`);
   writeFileSync(join(dist, f), html);
 }
-const articlePage = read(site, "src", "_article.html").replace(/{{(head|top|foot)}}/g, (_, k) => parts[k]);
+const fill = (page, all, name) => {
+  const html = page.replace("{{text}}", () => all.text).replace(/{{(\w+)}}/g, (_, k) => all[k] ?? fail(`${name} uses unknown value ${k}`));
+  for (const [, code] of html.matchAll(/data-check="([^"]+)"/g)) if (!known.has(code)) fail(`${name} names unknown check ${code}`);
+  if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`${name} has inline script or style, which the CSP blocks`);
+  return html;
+};
+const framed = (f, here) => read(site, "src", f).replace(/{{(head|top|foot)}}/g, (_, k) => k === "top" ? parts.top.replace(`<a href="${here}"`, `<a href="${here}" aria-current="page"`) : parts[k]);
+const articlePage = framed("_article.html", "/articles"), docTemplate = framed("_doc.html", "/docs");
+mkdirSync(join(dist, "articles"));
+// for feed readers: what is new, with a link and not the whole text
+writeFileSync(join(dist, "articles", "feed.xml"), `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Articles about HLS</title>
+  <subtitle>How HTTP Live Streaming breaks, and how to find out why</subtitle>
+  <id>${HOME}/articles</id>
+  <link href="${HOME}/articles"/>
+  <link rel="self" href="${HOME}/articles/feed.xml"/>
+  <updated>${articles[0].date}T12:00:00Z</updated>
+  <author><name>HLS AI Analyzer</name></author>
+${articles.map((a) => `  <entry>
+    <title>${a.title}</title>
+    <id>${HOME}/articles/${a.slug}</id>
+    <link href="${HOME}/articles/${a.slug}"/>
+    <updated>${a.date}T12:00:00Z</updated>
+    <summary>${a.about}</summary>
+  </entry>`).join("\n")}
+</feed>
+`);
 articles.forEach((a, i) => {
-  const next = articles[(i + 1) % articles.length], all = { ...values, ...a, nextSlug: next.slug, nextTitle: next.title };
-  const html = articlePage.replace("{{text}}", () => a.text).replace(/{{(\w+)}}/g, (_, k) => all[k] ?? fail(`articles/${a.slug} uses unknown value ${k}`));
-  for (const [, code] of html.matchAll(/data-check="([^"]+)"/g)) if (!known.has(code)) fail(`articles/${a.slug} names unknown check ${code}`);
-  if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`articles/${a.slug} has inline script or style, which the CSP blocks`);
-  writeFileSync(join(dist, "articles", `${a.slug}.html`), html);
+  const next = articles[(i + 1) % articles.length];
+  writeFileSync(join(dist, "articles", `${a.slug}.html`), fill(articlePage, { ...values, ...a, nextSlug: next.slug, nextTitle: next.title }, `articles/${a.slug}`));
 });
+mkdirSync(join(dist, "docs"));
+docs.forEach((d, i) => writeFileSync(join(dist, "docs", `${docPage(d, i).slug}.html`), fill(docTemplate, { ...values, ...docPage(d, i) }, d.file)));
+writeFileSync(join(dist, "docs", "index.js"), `export default ${JSON.stringify(searched)};\n`);
 mkdirSync(join(dist, "checks"));
 const template = read(site, "src", "_rule.html").replace(/{{(head|top|foot)}}/g, (_, k) => parts[k]);
 for (const g of groups) for (const c of g.checks) {
@@ -547,4 +632,23 @@ for (const g of groups) for (const c of g.checks) {
   if (/<script(?![^>]*\bsrc=)|\son\w+=|style="/i.test(html)) fail(`the page of ${c.code} has inline script or style, which the CSP blocks`);
   writeFileSync(join(dist, "checks", `${c.code}.html`), html);
 }
-console.log(`site: built version ${version} with ${total} checks, ${SINGLE.length + 1} samples and ${ROUNDS.length} rounds`);
+
+// ---- every link inside the site leads to a page that exists, and to a heading that it has
+const built = new Map();
+const pageAt = (path) => {
+  if (!built.has(path)) {
+    const file = [path === "/" ? "/index.html" : `${path}.html`, path].map((f) => join(dist, f)).find((f) => existsSync(f) && statSync(f).isFile());
+    built.set(path, file ? { ids: new Set([...readFileSync(file, "utf8").matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])) } : null);
+  }
+  return built.get(path);
+};
+for (const f of readdirSync(dist, { recursive: true })) {
+  if (!f.endsWith(".html") || f.startsWith("example")) continue;
+  const own = `/${f.replaceAll("\\", "/").replace(/\.html$/, "").replace(/^index$/, "")}`;
+  for (const [, to] of readFileSync(join(dist, f), "utf8").matchAll(/<a\b[^>]*?\shref="([/#][^"]*)"/g)) {
+    const [path, hash] = to.split("#"), page = pageAt((path || own).split("?")[0]);
+    if (!page) fail(`${f} links to ${to}, which the site doesn't have`);
+    if (hash && /^\/(docs|articles|checks|$)/.test(path || own) && !page.ids.has(hash)) fail(`${f} links to ${to}, and that page has no such heading`);
+  }
+}
+console.log(`site: built version ${version} with ${total} checks, ${SINGLE.length + 1} samples and ${ROUNDS.length} rounds, ${docs.length} guides and ${articles.length} articles`);

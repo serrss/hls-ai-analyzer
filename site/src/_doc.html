@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/article.css">
+<link rel="stylesheet" href="/docs.css">
+<script src="/docs.js" type="module"></script>
+<title>{{title}} · HLS AI Analyzer documentation</title>
+<meta name="description" content="{{about}}">
+<link rel="canonical" href="https://hls-ai-analyzer.com/docs/{{slug}}">
+<meta property="og:title" content="{{title}} · HLS AI Analyzer documentation">
+<meta property="og:description" content="{{about}}">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-doc">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<div class="wrap d-page">
+  <div class="d-side">
+    <button class="d-open" type="button" aria-expanded="false" aria-controls="d-menu">All guides</button>
+    <div class="d-menu" id="d-menu">
+      <label class="search"><span class="sr">Search the documentation</span><input type="search" id="d-q" placeholder="Search" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+      <p class="sr" id="d-said" aria-live="polite"></p>
+      <ol class="d-found" id="d-found" hidden></ol>
+      <nav id="d-list" aria-label="Documentation">{{menu}}</nav>
+    </div>
+  </div>
+  <main id="main">
+    <article>
+      <h1>{{title}}</h1>
+      <div class="a-text d-text">
+{{text}}
+      </div>
+    </article>
+    <p class="d-edit"><a href="https://github.com/serrss/hls-ai-analyzer/edit/main/{{file}}">Correct this page on GitHub</a></p>
+    <nav class="d-next" aria-label="Next pages">{{neighbours}}</nav>
+  </main>
+  {{contents}}
+</div>
+{{foot}}
+</body>
+</html>

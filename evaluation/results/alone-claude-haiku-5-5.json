@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-24",
+  "version": "1.5.0",
+  "provider": "claude-code",
+  "model": "claude-haiku-5-5",
+  "examples": 117,
+  "found": 92,
+  "saidNothing": 23,
+  "corrected": 117,
+  "correctedWithErrors": 5,
+  "errorsInCorrected": 5,
+  "correctedWithWarnings": 10,
+  "medianSeconds": 5.2
+}

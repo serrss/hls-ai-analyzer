@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/docs.css">
+<script src="/docs.js" type="module"></script>
+<title>Documentation · HLS AI Analyzer</title>
+<meta name="description" content="How to check HLS streams with HLS AI Analyzer: getting started, reports, options, segments, DRM, CI, live streams, the AI review and how it works.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/docs">
+<meta property="og:title" content="HLS AI Analyzer documentation">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-docs">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head d-head">
+    <div>
+      <h1>Documentation</h1>
+      <p class="lede">{{docsCount}} short guides, from the first check to a channel that is watched day and night.</p>
+    </div>
+    <label class="search"><span class="sr">Search the documentation</span><input type="search" id="d-q" placeholder="Search guides, articles and checks" autocomplete="off" spellcheck="false"><kbd>/</kbd></label>
+  </div>
+  <p class="sr" id="d-said" aria-live="polite"></p>
+  <ol class="d-found" id="d-found" hidden></ol>
+  <div id="d-list">
+    <div class="d-index">{{docsIndex}}
+      <section><h2>Reference</h2><ul><li><a href="/checks"><b>All checks</b><span>What each of the {{total}} codes means, and {{examples}} mistakes with their corrections.</span></a></li><li><a href="/command"><b>Build your command</b><span>The right options from a few questions, for a terminal or a CI job.</span></a></li></ul></section>
+      <section class="d-read"><h2>Articles</h2><ul>{{docsArticles}}<li><a href="/articles">All articles</a></li></ul></section>
+    </div>
+  </div>
+</main>
+{{foot}}
+</body>
+</html>

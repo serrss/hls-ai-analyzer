@@ -15,7 +15,7 @@ node evaluation/run.mjs        # writes evaluation/results/<date>.json
 
 The results name checks, not streams. `--details FILE` keeps the full reports for yourself.
 
-## Results of December 24, 2026 (version 1.4.0)
+## Results of December 24, 2026 (version 1.5.0)
 
 | | |
 |---|---|
@@ -24,7 +24,7 @@ The results name checks, not streams. `--details FILE` keeps the full reports fo
 | Could not be fetched | 5 |
 | Playlists checked | 257 |
 | Result OK / WARN / FAIL | 9 / 25 / 2 |
-| Errors, warnings, info | 7, 79, 73 |
+| Errors, warnings, info | 7, 79, 66 |
 | Median time per stream | 2.9 s |
 
 | Check | Severity | Streams | Findings |
@@ -51,7 +51,6 @@ The results name checks, not streams. `--details FILE` keeps the full reports fo
 | `PROGRAM_DATE_TIME_INVALID` | WARNING | 1 | 3 |
 | `RESOLUTION_MISMATCH` | WARNING | 1 | 1 |
 | `SEC_KEY_IV_REUSED` | INFO | 1 | 1 |
-| `SEC_TOKEN_LONG_LIVED` | INFO | 1 | 7 |
 | `SEGMENT_TAG_DUPLICATE` | WARNING | 1 | 1 |
 | `UNKNOWN_TAG` | INFO | 1 | 1 |
 | `VARIANT_TARGET_DURATIONS_DIFFER` | INFO | 1 | 1 |
@@ -62,20 +61,53 @@ The results name checks, not streams. `--details FILE` keeps the full reports fo
 
 ## The AI review
 
-`node evaluation/review.mjs --provider ollama --model llama2` plants three mistakes in each of 24 playlists and compares the model's own answer with what the checks found, before and after the analyzer holds it to them ([`results/review-llama2.json`](results/review-llama2.json)):
+`node evaluation/review.mjs --provider ollama --model llama2` plants three mistakes in each of 24 playlists and compares the model's own answer with what the checks found, before and after the analyzer holds it to them. `--table` puts the results into the tables here and in [the documentation](../docs/ai-review.md):
 
-| 24 playlists with mistakes | The model alone | What the report shows |
-|---|---|---|
-| Right status | 22 of 24 | 24 of 24 |
-| Kinds of errors it is about | 49 of 50 | 49 of 50, and the report names the missing one |
-| Codes that no check reported | 2 | 0 |
-| Points with the right severity | 73 of 75 | 75 of 75 |
+<!-- table: reviews -->
+| Model | Asked through | Right status | Errors it names | Codes that no check reported | Points with the right severity | Median time |
+|---|---|---|---|---|---|---|
+| Claude Haiku 5.5 | Claude Code | 24 of 24 | 50 of 50 | 0 | 79 of 80 | 12 s |
+| Claude Opus 5.6 | Claude Code | 24 of 24 | 50 of 50 | 0 | 72 of 72 | 8 s |
+| Claude Sonnet 5.6 | Claude Code | 24 of 24 | 50 of 50 | 0 | 57 of 57 | 6 s |
+| Llama 2 (7B) | local | 22 of 24 | 49 of 50 | 2 | 73 of 75 | 19 s |
+<!-- end -->
 
-Six more playlists have no mistakes. Version 0.18.0 sent them to the model, too, which answered FAIL for five and WARN for one, with nine errors that don't exist ([`results/review-llama2-valid-0.18.0.json`](results/review-llama2-valid-0.18.0.json)). Since 1.0, a stream without findings isn't sent.
+The report always shows the right status, no code that wasn't found, and each severity as the checks have it. An error that the model leaves out is named, too.
 
-- Llama 2 is a small model from 2023, run once on a laptop. Newer and larger models are likely to do better, but that isn't measured here. The script works with the other providers, too, and their requests cost money.
+Six more playlists have no mistakes. Version 0.18.0 sent them to the model, too. Since 1.0, a stream without findings isn't sent.
+
+<!-- table: valid -->
+| Model | Said OK | Said WARN | Said FAIL | Errors that don't exist |
+|---|---|---|---|---|
+| Claude Haiku 5.5 | 6 | 0 | 0 | 0 |
+| Claude Opus 5.6 | 6 | 0 | 0 | 0 |
+| Claude Sonnet 5.6 | 6 | 0 | 0 | 0 |
+| Llama 2 (7B) | 0 | 1 | 5 | 9 |
+<!-- end -->
+
+- The Claude models were asked through Claude Code (`--provider claude-code`) with the instructions, the data and the schema that the analyzer sends to the API, at the effort that the API uses by default. The API may answer faster or slower.
+- OpenAI and Gemini aren't measured yet, because their requests need a key and cost money. [Issue 49](https://github.com/serrss/hls-ai-analyzer/issues/49) has the commands.
+- Llama 2 is a small model from 2023. It ran on a laptop.
+- Each model was asked once about each playlist. A second run can differ by a few points.
 - The status and the severities are right by design: they come from the checks. What the numbers show is how often a model would have been wrong about them.
 - Nobody rated whether the explanations are good.
+
+## What a model finds alone
+
+`node evaluation/alone.mjs --model claude-opus-5-6` gives a model only a playlist, without findings. It takes the [examples of the documentation](../docs/EXAMPLES.md) whose check is an error by RFC 8216 or its draft, 117 of them, and asks about each one twice: with its mistake, and corrected. A mistake counts as found when the model names its line or the one next to it.
+
+<!-- table: alone -->
+| Model | Mistakes it found | Correct playlists with an error that it saw | Median time |
+|---|---|---|---|
+| Claude Haiku 5.5 | 92 of 117 | 5 of 117 | 5.2 s |
+| Claude Opus 5.6 | 115 of 117 | 1 of 117 | 3.9 s |
+| Claude Sonnet 5.6 | 110 of 117 | 12 of 117 | 3.4 s |
+<!-- end -->
+
+- [What a language model sees in a playlist](../docs/articles/what-a-model-sees-in-a-playlist.md) looks at the answers.
+- The corrected playlists have nothing that the analyzer finds. An error that a model sees there can still be true: the first run showed two rules that were missing, `LL_SKIP_WITHIN_BOUNDARY` and `LL_PROGRAM_DATE_TIME_MISSING`. The table is from the second run, after both were added and the examples corrected.
+- Asked again about 94 playlists that had stayed the same, Haiku found or missed another mistake in 10 of them, Sonnet in 2 and Opus in none.
+- The playlists are short, have one mistake each and come from this project's documentation. Longer ones from real streams are likely to be harder.
 
 ## What the test streams don't show
 

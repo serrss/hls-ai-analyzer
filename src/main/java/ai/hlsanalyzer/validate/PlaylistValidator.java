@@ -463,7 +463,8 @@ public final class PlaylistValidator {
 
     checkParts(parts, partTarget);
     checkServerControl(controls, partInfs, parts, target, partTarget);
-    checkSkip(controls);
+    checkLowLatencyDates(partInfs, parts);
+    checkSkip(controls, target);
     checkPreloadHints();
     checkRenditionReports();
   }
@@ -699,7 +700,18 @@ public final class PlaylistValidator {
     }
   }
 
-  private void checkSkip(List<Tag> controls) {
+  /** The profile for low latency asks for dates. A delta update may have left them out together with old segments. */
+  private void checkLowLatencyDates(List<Tag> partInfs, List<Part> parts) {
+    if (p.isLive() && !(partInfs.isEmpty() && parts.isEmpty()) && !p.segments().isEmpty() && p.tags("EXT-X-PROGRAM-DATE-TIME").isEmpty()
+        && p.tags("EXT-X-SKIP").isEmpty()) {
+      findings.add(new Finding(Severity.WARNING, "LL_PROGRAM_DATE_TIME_MISSING", "Low-Latency HLS playlist without "
+          + "EXT-X-PROGRAM-DATE-TIME. The profile for low latency asks for it in every media playlist, so that players find the same "
+          + "moment in all qualities. Players that check the profile play with the normal delay.", source,
+          partInfs.isEmpty() ? parts.get(0).line() : partInfs.get(0).line(), "RFC 8216bis, Appendix B.1"));
+    }
+  }
+
+  private void checkSkip(List<Tag> controls, Long target) {
     List<Tag> skips = p.tags("EXT-X-SKIP");
     if (skips.isEmpty()) {
       return;
@@ -722,6 +734,16 @@ public final class PlaylistValidator {
     if (!canSkip) {
       addBis(Severity.WARNING, "LL_SKIP_WITHOUT_CAN_SKIP", "EXT-X-SKIP is used, but EXT-X-SERVER-CONTROL doesn't "
           + "advertise CAN-SKIP-UNTIL.", skip.line(), "EXT-X-SKIP");
+      return;
+    }
+    // The last skipped segment is at most as long as the target duration, rounded. If it began within the boundary, it had to stay.
+    Double boundary = controls.get(0).attributes().decimal("CAN-SKIP-UNTIL").orElse(null);
+    double left = p.totalDuration();
+    boolean known = p.segments().stream().allMatch(s -> s.duration() != null);
+    if (boundary != null && target != null && known && p.isLive() && p.skippedSegments() > 0 && left + target + 0.5 <= boundary) {
+      findings.add(new Finding(Severity.ERROR, "LL_SKIP_WITHIN_BOUNDARY", "EXT-X-SKIP leaves out segments from the last "
+          + trim(boundary) + "s: only " + trim(left) + "s of segments follow it. Everything within CAN-SKIP-UNTIL must stay in the "
+          + "playlist, because players may not have it yet.", source, skip.line(), "RFC 8216bis §6.2.5.1"));
     }
   }
 

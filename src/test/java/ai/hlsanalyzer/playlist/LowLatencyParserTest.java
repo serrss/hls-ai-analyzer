@@ -44,7 +44,7 @@ class LowLatencyParserTest {
       // An index into segments(), not a media sequence number.
       assertEquals("seg103.ts", p.segments().get(3).uri());
       assertEquals(103L, p.segments().get(3).sequence());
-      assertEquals(List.of(13, 14, 15, 16, 19, 20, 21, 22, 25, 26), p.parts().stream().map(Part::line).toList());
+      assertEquals(List.of(14, 15, 16, 17, 20, 21, 22, 23, 26, 27), p.parts().stream().map(Part::line).toList());
     }
 
     @Test
@@ -171,8 +171,9 @@ class LowLatencyParserTest {
       Playlist p = fixture("llhls/delta-update.m3u8");
       assertEquals(10, p.skippedSegments());
       assertEquals(50, p.mediaSequence(), "EXT-X-MEDIA-SEQUENCE itself is unchanged");
-      assertEquals(List.of("seg60.ts", "seg61.ts"), p.segments().stream().map(MediaSegment::uri).toList());
-      assertEquals(List.of(60L, 61L), sequences(p));
+      assertEquals(List.of("seg60.ts", "seg61.ts", "seg62.ts", "seg63.ts", "seg64.ts", "seg65.ts"),
+          p.segments().stream().map(MediaSegment::uri).toList());
+      assertEquals(List.of(60L, 61L, 62L, 63L, 64L, 65L), sequences(p));
     }
 
     @Test

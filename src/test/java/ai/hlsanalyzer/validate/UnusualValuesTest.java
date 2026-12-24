@@ -23,7 +23,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 class UnusualValuesTest {
 
   private static final String AUDIO_ONLY = "#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\"";
-  private static final String LL = "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3";
+
+  /** What a low-latency playlist needs apart from its parts. */
+  private static final String LL = "#EXT-X-SERVER-CONTROL:CAN-BLOCK-RELOAD=YES,PART-HOLD-BACK=3\n#EXT-X-PART-INF:PART-TARGET=1\n"
+      + "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T12:00:00Z";
 
   private static List<Finding> check(String playlist) {
     return PlaylistValidator.validate(Fixtures.parse(playlist.split("\n")));
@@ -251,7 +254,7 @@ class UnusualValuesTest {
     void gapsAndDeltaUpdates() {
       clean(vod(8, 6, "#EXT-X-GAP", "#EXTINF:6,", "1.m4s", segments(1, 6)));
       clean(live(9, 4, "#EXT-X-SERVER-CONTROL:CAN-SKIP-UNTIL=24", "#EXT-X-MEDIA-SEQUENCE:9", "#EXT-X-SKIP:SKIPPED-SEGMENTS=9",
-          "#EXTINF:4,", "18.m4s"));
+          segments(6, 4).replace(".ts", ".m4s")));
     }
 
     @Test
@@ -292,7 +295,7 @@ class UnusualValuesTest {
     /** With parts, players are closer to the edge than three segments. */
     @Test
     void lowLatency() {
-      clean(live(9, 4, "#EXT-X-START:TIME-OFFSET=-3", LL, "#EXT-X-PART-INF:PART-TARGET=1", segments(4, 4),
+      clean(live(9, 4, "#EXT-X-START:TIME-OFFSET=-3", LL, segments(4, 4),
           "#EXT-X-PART:DURATION=1,URI=\"4.0.ts\""));
     }
 
@@ -325,15 +328,15 @@ class UnusualValuesTest {
     }
 
     private String parts(String... tail) {
-      return live(9, 4, LL, "#EXT-X-PART-INF:PART-TARGET=1", segments(3, 4), String.join("\n", tail));
+      return live(9, 4, LL, segments(3, 4), String.join("\n", tail));
     }
 
     @Test
     void partsAndReports() {
       String part = "#EXT-X-PART:DURATION=1,URI=\"4.0.ts\"";
-      one(parts(part, part), "TAG_DUPLICATE", Severity.WARNING, 13);
+      one(parts(part, part), "TAG_DUPLICATE", Severity.WARNING, 14);
       String report = "#EXT-X-RENDITION-REPORT:URI=\"b.m3u8\",LAST-MSN=3";
-      one(parts(report, report), "TAG_DUPLICATE", Severity.WARNING, 13);
+      one(parts(report, report), "TAG_DUPLICATE", Severity.WARNING, 14);
       clean(parts(report, report.replace("b.m3u8", "c.m3u8")));
       String next = "#EXT-X-PART:DURATION=1,URI=\"4.ts\",BYTERANGE=\"100%s\"";
       clean(parts(next.formatted("@0"), next.formatted(""), next.formatted("")));

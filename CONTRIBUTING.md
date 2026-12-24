@@ -29,4 +29,12 @@ Codes, options, exit codes and fields of the JSON report can't be removed or ren
 
 Use public test streams or made-up playlists only, never a stream of your company.
 
+## Change the documentation
+
+The guides in [docs](docs/README.md) and the [articles](docs/articles/README.md) are Markdown, and [hls-ai-analyzer.com/docs](https://hls-ai-analyzer.com/docs) is built from the same files. A new page needs a line in the index of its folder, which is also the menu of the website. `node site/tools/build.mjs` builds the site and stops at a link that leads nowhere.
+
+Commands and outputs come from real runs. Tables between `<!-- table: … -->` and `<!-- end -->` are written by `node evaluation/review.mjs --table`, so change the measurement and not the table.
+
+An article is about one problem: how to see it with free tools, what the numbers are, and what to do about it. If you have one in mind, open an issue first.
+
 Pull requests go to `main`. GitHub runs the tests on Linux, Windows and macOS, and I look at every one. By contributing, you agree that your work is under the [license](LICENSE) of the project and that you follow the [code of conduct](CODE_OF_CONDUCT.md).

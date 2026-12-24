@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "counts": {
     "errors": 0,
     "warnings": 0,
@@ -9,13 +9,13 @@
     {
       "severity": "INFO",
       "code": "QUALITY_GAIN_SMALL",
-      "message": "This quality uses 31% more bandwidth than 1920x1080 9.00 Mbps (6.9 Mbps instead of 5.2 Mbps), but it gains only 2.3 points of VMAF, which few viewers will notice. The ladder could do without one of them.",
+      "message": "This quality uses 30% more bandwidth than 1920x1080 9.00 Mbps (6.9 Mbps instead of 5.3 Mbps), but it gains only 2.3 points of VMAF, which few viewers will notice. The ladder could do without one of them.",
       "source": "1080p-high/index.m3u8"
     },
     {
       "severity": "INFO",
       "code": "QUALITY_GAIN_SMALL",
-      "message": "This quality uses 51% more bandwidth than 1280x720 4.50 Mbps (3.9 Mbps instead of 2.6 Mbps), but it gains only 1.4 points of VMAF, which few viewers will notice. The ladder could do without one of them.",
+      "message": "This quality uses 51% more bandwidth than 1280x720 4.50 Mbps (3.9 Mbps instead of 2.6 Mbps), but it gains only 1.3 points of VMAF, which few viewers will notice. The ladder could do without one of them.",
       "source": "720p-high/index.m3u8"
     }
   ],
@@ -28,8 +28,8 @@
         "codec": "h264",
         "width": 768,
         "height": 432,
-        "bitrateKbps": 937,
-        "score": 77.88,
+        "bitrateKbps": 941,
+        "score": 77.98,
         "best": false,
         "segments": 3
       },
@@ -39,8 +39,8 @@
         "codec": "h264",
         "width": 960,
         "height": 540,
-        "bitrateKbps": 1710,
-        "score": 86.3,
+        "bitrateKbps": 1708,
+        "score": 86.29,
         "best": false,
         "segments": 3
       },
@@ -50,8 +50,8 @@
         "codec": "h264",
         "width": 1280,
         "height": 720,
-        "bitrateKbps": 2593,
-        "score": 92.08,
+        "bitrateKbps": 2592,
+        "score": 92.13,
         "best": false,
         "segments": 3
       },
@@ -61,8 +61,8 @@
         "codec": "h264",
         "width": 1280,
         "height": 720,
-        "bitrateKbps": 3912,
-        "score": 93.48,
+        "bitrateKbps": 3913,
+        "score": 93.47,
         "best": false,
         "segments": 3
       },
@@ -72,8 +72,8 @@
         "codec": "h264",
         "width": 1920,
         "height": 1080,
-        "bitrateKbps": 5242,
-        "score": 96.68,
+        "bitrateKbps": 5257,
+        "score": 96.7,
         "best": false,
         "segments": 3
       },
@@ -83,7 +83,7 @@
         "codec": "h264",
         "width": 1920,
         "height": 1080,
-        "bitrateKbps": 6864,
+        "bitrateKbps": 6860,
         "score": 98.98,
         "best": true,
         "segments": 3

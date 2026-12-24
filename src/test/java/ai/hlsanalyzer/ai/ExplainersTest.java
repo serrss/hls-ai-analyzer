@@ -184,7 +184,7 @@ class ExplainersTest {
     server.route(path, TestServer.text(401, JSON_TYPE, "{\"error\":{\"type\":\"auth\",\"message\":\"bad key\"}}"));
     assertEquals(p.label() + " returned HTTP 401: bad key", failure(p));
     server.route(path, TestServer.text(404, JSON_TYPE, "{\"error\":\"model 'x' not found\"}"));
-    assertEquals(p.label() + " returned HTTP 404: model 'x' not found", failure(p));
+    assertEquals(p.label() + " returned HTTP 404: model 'x' not found. Choose another one with --model.", failure(p));
     server.route(path, TestServer.text(529, JSON_TYPE, "{\"error\":{\"message\":null}}"));
     assertEquals(p.label() + " returned HTTP 529", failure(p));
     server.route(path, TestServer.text(500, JSON_TYPE, ""));
