@@ -76,4 +76,4 @@ Picture quality
 - It can't say how good the best quality is, because it doesn't have your source. HDR is left out, since the usual model of VMAF doesn't know it.
 - It decodes all qualities, so a few segments take a minute or more.
 
-[Is the top quality worth it?](articles/is-the-top-quality-worth-it.md) goes through the numbers of a real stream.
+[Is your top quality worth its bandwidth?](articles/is-the-top-quality-worth-it.md) goes through the numbers of a real stream.
