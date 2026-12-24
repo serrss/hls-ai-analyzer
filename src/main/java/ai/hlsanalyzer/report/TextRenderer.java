@@ -317,6 +317,9 @@ public final class TextRenderer implements ReportRenderer {
         List<String> codecs = s.probe().streams().stream().map(st -> st.codec()).filter(c -> c != null).toList();
         parts.add("probed: " + String.join("+", codecs));
       }
+      if (s.container() != null && s.container().cmaf() != null) {
+        parts.add("CMAF (" + s.container().cmaf() + ")");
+      }
       if (s.protection() != null && s.protection().encrypted()) {
         parts.add(s.protection().tracks().stream().map(Protection.Track::scheme).filter(Objects::nonNull).distinct()
             .collect(Collectors.joining("+")) + " encryption");

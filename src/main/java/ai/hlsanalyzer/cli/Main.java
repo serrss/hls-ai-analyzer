@@ -187,7 +187,7 @@ public final class Main implements Callable<Integer> {
 
   @Option(names = "--profile", defaultValue = "none", paramLabel = "NAME",
       description = "Check more than the RFC. apple: Apple's HLS authoring specification, for iPhone, iPad, Apple TV, Mac and "
-          + "Vision Pro (default: ${DEFAULT-VALUE}).")
+          + "Vision Pro. cmaf: segments must follow CMAF, which is checked anyway when they say that they do (default: ${DEFAULT-VALUE}).")
   AnalysisOptions.Profile profile;
 
   @Option(names = "--watch", paramLabel = "DURATION",

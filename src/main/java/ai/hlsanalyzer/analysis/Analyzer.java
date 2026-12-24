@@ -103,6 +103,7 @@ public final class Analyzer {
 
   private AnalysisReport analyzeAll(URI uri) throws FetchException {
     quality = null;
+    segments.requireCmaf(options.profile() == AnalysisOptions.Profile.CMAF);
     Instant started = Instant.now();
     long t0 = System.nanoTime();
     List<Finding> findings = new ArrayList<>();
@@ -143,6 +144,7 @@ public final class Analyzer {
       SegmentChecker.Result seg = probe(root, null);
       findings.addAll(seg.findings());
       findings.addAll(TimestampRules.continuity(new TimestampRules.Checked(root, seg.segments())));
+      findings.addAll(ContainerRules.continuity(new TimestampRules.Checked(root, seg.segments())));
       findings.addAll(ContentRules.playlist(new TimestampRules.Checked(root, seg.segments())));
       checkCaching(top, root, findings);
       if (options.profile() == AnalysisOptions.Profile.APPLE && root.isMedia()) {
@@ -166,6 +168,11 @@ public final class Analyzer {
 
     if (options.profile() == AnalysisOptions.Profile.APPLE && root.startsWithExtM3u()) {
       notes.add("Also checked against Apple's HLS authoring specification (--profile apple).");
+    }
+
+    if (options.profile() == AnalysisOptions.Profile.CMAF && root.startsWithExtM3u()) {
+      notes.add(options.segmentsPerPlaylist() > 0 ? "Fragmented MP4 was also checked against CMAF, ISO/IEC 23000-19 (--profile cmaf)."
+          : TextAnalysis.NO_CMAF);
     }
 
     List<Finding> sorted = mergeRepeats(findings).stream().sorted(AnalysisReport.ORDER).toList();
@@ -330,6 +337,7 @@ public final class Analyzer {
     }
     StreamRules.compare(fetchedVariants, masterSource, findings, fetcher.isRecorded());
     findings.addAll(TimestampRules.alignment(checked));
+    findings.addAll(ContainerRules.alignment(checked, options.profile() == AnalysisOptions.Profile.CMAF));
     findings.addAll(RenditionRules.check(checked, loaded.stream().filter(l -> l.rendition() != null)
         .map(l -> new RenditionRules.Rendered(l.role(), new TimestampRules.Checked(l.playlist(), l.segments()))).toList()));
     findings.addAll(ContentRules.across(decoded(results, "variant"), decoded(results, "audio")));
@@ -427,6 +435,7 @@ public final class Analyzer {
       findings.addAll(r.findings());
       segs = r.segments();
       findings.addAll(TimestampRules.continuity(new TimestampRules.Checked(media, segs)));
+      findings.addAll(ContainerRules.continuity(new TimestampRules.Checked(media, segs)));
       findings.addAll(ContentRules.playlist(new TimestampRules.Checked(media, segs)));
     }
     boolean variant = t.role().equals("variant") && media.isMedia();

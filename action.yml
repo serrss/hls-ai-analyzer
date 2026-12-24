@@ -20,7 +20,7 @@ inputs:
     description: Segments to download and probe per media playlist (0 disables).
     default: '1'
   profile:
-    description: apple also checks Apple's HLS authoring specification, for iPhone, iPad, Apple TV and Mac.
+    description: apple also checks Apple's HLS authoring specification, for iPhone, iPad, Apple TV and Mac. cmaf requires that fMP4 segments follow CMAF.
     default: none
   args:
     description: >-

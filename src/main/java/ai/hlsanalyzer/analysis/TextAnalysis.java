@@ -71,6 +71,8 @@ public final class TextAnalysis {
         .stream().limit(Analyzer.MAX_PLAYLISTS).map(t -> new Link(t.role(), t.label(), t.uri())).toList();
   }
 
+  static final String NO_CMAF = "--profile cmaf: CMAF is about what is in the segments, and none were checked.";
+
   /**
    * The findings of {@link Analyzer} that don't depend on segments or on how a server answers.
    *
@@ -104,6 +106,9 @@ public final class TextAnalysis {
     }
     if (apple && root.startsWithExtM3u()) {
       notes.add("Also checked against Apple's HLS authoring specification.");
+    }
+    if (profile == AnalysisOptions.Profile.CMAF && root.startsWithExtM3u()) {
+      notes.add(NO_CMAF);
     }
     List<Finding> sorted = Analyzer.mergeRepeats(findings).stream().sorted(AnalysisReport.ORDER).toList();
     AnalysisReport.Counts counts = AnalysisReport.Counts.of(sorted);

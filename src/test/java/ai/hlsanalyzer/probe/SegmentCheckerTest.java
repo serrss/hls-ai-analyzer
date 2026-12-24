@@ -325,9 +325,11 @@ class SegmentCheckerTest {
     }
 
     @Test
-    void trailingPartialPacketIsTolerated() {
+    void trailingPartialPacketIsCutOff() {
       byte[] b = Arrays.copyOf(ts(0x0000), 300);
-      assertTrue(structure(b).isEmpty());
+      Finding f = single(structure(b), "TS_CUT_OFF");
+      assertEquals(Severity.WARNING, f.severity());
+      assertTrue(f.message().contains("300 bytes"), f.message());
     }
 
     @ParameterizedTest
@@ -849,7 +851,7 @@ class SegmentCheckerTest {
     void realMediaIsProbedWithoutItsKey() throws Exception {
       assumeFfprobe();
       byte[] real = DrmMedia.encrypt(Fixtures.bytes("fmp4/init.mp4"), "cenc", DrmMedia.KEY_A);
-      MapFetcher f = net(real, Fixtures.bytes("fmp4/seg0.m4s"), Fixtures.bytes("fmp4/seg1.m4s"));
+      MapFetcher f = net(real, DrmMedia.seal(Fixtures.bytes("fmp4/seg0.m4s")), DrmMedia.seal(Fixtures.bytes("fmp4/seg1.m4s")));
       String key = DrmMedia.widevineKey("SAMPLE-AES-CTR", DrmMedia.widevine("cenc", DrmMedia.KEY_A));
       Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", key, MAP, "#EXTINF:2,", "a.m4s", "#EXTINF:4,", "b.m4s");
       SegmentChecker.Result r = new SegmentChecker(f, FfprobeSupport.ffprobe())
@@ -1054,7 +1056,7 @@ class SegmentCheckerTest {
     /** media/packed-audio.aac lasts 6.084 s; ffprobe's container duration for it is a bitrate estimate. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void packedAudioMatchingItsExtinfIsClean(boolean byteRange) throws Exception {
+    void packedAudioMatchingItsExtinfLacksOnlyItsTimestamp(boolean byteRange) throws Exception {
       assumeFfprobe();
       long size = Files.size(Fixtures.path("media/packed-audio.aac"));
       Playlist p = byteRange
@@ -1065,7 +1067,7 @@ class SegmentCheckerTest {
       HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
       SegmentChecker.Result r = new SegmentChecker(files, FfprobeSupport.ffprobe())
           .check(p, variant("BANDWIDTH=64000,CODECS=\"mp4a.40.2\""), 1);
-      assertTrue(r.findings().isEmpty(), describe(r.findings()));
+      assertEquals(List.of("AUDIO_TIMESTAMP_MISSING"), codes(r.findings()), describe(r.findings()));
       ProbeResult probe = r.segments().get(0).probe();
       assertEquals(6.084, probe.mediaDuration(), 0.01);
       assertEquals(probe.mediaDuration(), SegmentChecker.mediaDuration(p.segments().get(0), probe));

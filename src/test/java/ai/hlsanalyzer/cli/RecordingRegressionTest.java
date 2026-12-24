@@ -218,7 +218,7 @@ class RecordingRegressionTest {
   @Test
   void aSegmentThatIsAWebPage() throws Exception {
     Run r = run(new Har().playlist(BASE + "i.m3u8", vod("s")).playlist(BASE + "s0.ts", "<html>Not found</html>").type("text/html"));
-    assertEquals(List.of("TS_SYNC_LOST"), r.codes(), r::toString);
+    assertEquals(List.of("SEGMENT_NOT_MEDIA"), r.codes(), r::toString);
   }
 
   // ---------------------------------------------------------------- content that the browser cut or converted

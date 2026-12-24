@@ -38,7 +38,8 @@ https://hls-ai-analyzer.com/checks/MEDIA_DEFAULT_WITHOUT_AUTOSELECT
 - **Playlist rules**: `#EXTM3U`, BOM and control characters, attribute-list syntax, quoted vs. enumerated values, protocol version requirements (§7), target duration vs. every `EXTINF`, sequence tags, `EXT-X-KEY`, `EXT-X-MAP`, `EXT-X-BYTERANGE`, `EXT-X-DATERANGE`, `EXT-X-START`, live window length (§6.2.2).
 - **Master playlists**: `BANDWIDTH`/`CODECS`/`RESOLUTION`/`FRAME-RATE` on every variant, `AUDIO`/`VIDEO`/`SUBTITLES`/`CLOSED-CAPTIONS` group references, `EXT-X-MEDIA` rendition rules (names, defaults, `INSTREAM-ID`), I-frame playlists, session data.
 - **Across playlists**: every variant reachable and really a media playlist, live/VOD mix, variant durations and media timestamps that don't match, I-frame playlists without `EXT-X-I-FRAMES-ONLY`.
-- **Segments** (first N per playlist, or N spread across it): reachability, MPEG-TS sync and PAT/PMT placement (§3.2), fMP4 init sections, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, timestamps that jump from one segment to the next, WebVTT headers, cue times and `X-TIMESTAMP-MAP` (§3.5), and subtitles that don't appear at the same time as the video they belong to. **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
+- **Segments** (first N per playlist, or N spread across it): reachability, real duration vs. `EXTINF`, codecs vs. `CODECS`, picture size vs. `RESOLUTION`, segment bitrate vs. peak `BANDWIDTH`, timestamps that jump from one segment to the next, WebVTT headers, cue times and `X-TIMESTAMP-MAP` (§3.5), and subtitles that don't appear at the same time as the video they belong to. **AES-128** segments are decrypted with the key from `EXT-X-KEY` (§5.2) and checked like clear ones; a wrong key length, unreachable key or failed decryption is reported.
+- **Inside the segments**: the structure of fragmented MP4, CMAF (ISO/IEC 23000-19), MPEG-TS and packed audio. Files that were cut off, initialization sections that don't fit, missing times, lost or damaged packets, gaps between segments, key frames marked wrongly, and error pages delivered as a segment, [see below](#inside-the-segments).
 - **Captions and subtitles**: whether the closed captions that the playlist promises (CEA-608 and CEA-708) are really in the video, in every quality, and whether there are any that it doesn't mention. IMSC subtitles (TTML in fMP4) are read like WebVTT: broken XML, times that belong to another segment, styles that aren't there. Each report of a master playlist lists what the stream offers to people who are deaf, hard of hearing or blind, by language.
 - **Names and menus** for audio and subtitles (RFC 8216bis draft, Appendix E and G): the JSON files behind `EXT-X-SESSION-DATA` load, and fit the renditions of the playlist.
 - **Picture and sound** (only with `--content`): black, frozen and silent segments, broken data, steps in loudness, and qualities that don't show the same picture at the same time, [see below](#look-at-the-picture).
@@ -67,7 +68,7 @@ Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as 
 | **Jar** (Java 17+) | `curl -LO https://github.com/serrss/hls-ai-analyzer/releases/latest/download/hls-analyzer.jar`, then `java -jar hls-analyzer.jar <url>` |
 | **GitHub Actions** | `uses: serrss/hls-ai-analyzer@v1`, [see below](#in-ci) |
 
-Homebrew and Docker bring **FFmpeg** along. With the jar, install it yourself (`brew install ffmpeg` or `sudo apt install ffmpeg`). Without it, segments are still downloaded and checked for reachability and MPEG-TS structure.
+Homebrew and Docker bring **FFmpeg** along. With the jar, install it yourself (`brew install ffmpeg` or `sudo apt install ffmpeg`). Without it, segments are still downloaded and their structure is checked.
 
 To check files with Docker, share their folder:
 
@@ -96,7 +97,7 @@ java -jar hls-analyzer.jar https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```
-hls-analyzer 1.3.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.4.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -172,7 +173,7 @@ java -jar hls-analyzer.jar --no-ai --streams channels.txt --html report.html
 ```
 
 ```
-hls-analyzer 1.3.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+hls-analyzer 1.4.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
 
 Streams
   GONE  Music   not loaded: HTTP 404
@@ -316,6 +317,23 @@ Streams with FairPlay, Widevine or PlayReady need no extra option, and no key or
 
 A clear beginning before the encrypted part is recognized and isn't a mistake. Whether a license server answers is something only a player with a license can tell. To read a single key tag or a `pssh` box, use the [page on the website](https://hls-ai-analyzer.com/drm). It works in the browser and uploads nothing.
 
+### Inside the segments
+
+A playlist can be correct while the files it names are broken. The analyzer reads the structure of each downloaded segment itself, so this works without FFmpeg:
+
+- **Fragmented MP4**: boxes that are cut off, segments without `moof` or `tfdt`, tracks that the initialization section doesn't describe, samples that point outside the file, missing parameter sets of H.264 and HEVC, gaps of a few milliseconds between segments, and encrypted samples without their initialization vectors.
+- **CMAF**, when the initialization section has the brand `cmfc` or `cmf2`: one track in each file, the order of the boxes, edit lists, key frames at the start, encryption schemes, and segments that start at the same time in every quality.
+- **MPEG-TS**: packets that are lost, damaged or scrambled, tables with a wrong checksum, several programs, timestamps that go back, and streams that are announced and missing, or there and not announced.
+- **Packed audio** (AAC, MP3, AC-3): the timestamp that each segment must begin with, and broken AAC frames.
+
+If your files should be CMAF and don't have the brand yet, ask for it:
+
+```sh
+hls-analyzer --profile cmaf --segments 3 https://example.com/master.m3u8
+```
+
+The CMAF rules are about structure. The media profiles, with their limits for codecs, sizes and frame rates, aren't checked. The report names the format of each segment in `container`.
+
 ### For Apple devices
 
 ```sh
@@ -345,7 +363,7 @@ Other assistants take the same command in their list of servers:
 { "mcpServers": { "hls": { "command": "java", "args": ["-jar", "/path/to/hls-analyzer.jar", "--mcp"] } } }
 ```
 
-Three tools: `analyze_stream` (a URL, a local path or a recording, also with `watch_seconds` for live streams and `profile` for Apple devices), `explain_check` and `list_checks`. They only read. Since the assistant picks the URL, reports are always redacted, a file that isn't a playlist is never quoted, and the addresses where cloud servers keep credentials (link-local and two others) are refused, also when a playlist or a redirect leads there. Local files and your own network can be reached, as from the command line.
+Three tools: `analyze_stream` (a URL, a local path or a recording, also with `watch_seconds` for live streams and `profile` for Apple devices or CMAF), `explain_check` and `list_checks`. They only read. Since the assistant picks the URL, reports are always redacted, a file that isn't a playlist is never quoted, and the addresses where cloud servers keep credentials (link-local and two others) are refused, also when a playlist or a redirect leads there. Local files and your own network can be reached, as from the command line.
 
 ### In the browser and in JavaScript
 
@@ -391,7 +409,7 @@ const { findings } = check([{ url, text }]);
 | `--interstitials N` | Interstitials (scheduled ads) to load; the first N of a recording, the last N of a live playlist. This sends requests to the ad server; `0` sends none (default `3`). |
 | `--sample first\|spread` | Probe the first N segments, or N spread from first to last (default `first`). |
 | `-j, --jobs N` | Media playlists to check in parallel, 1–32 (default `4`). |
-| `--profile NAME` | `apple` also checks Apple's HLS authoring specification, [see above](#for-apple-devices) (default `none`). |
+| `--profile NAME` | `apple` also checks Apple's HLS authoring specification, [see above](#for-apple-devices). `cmaf` checks all fragmented MP4 against CMAF, even without its brand, [see above](#inside-the-segments) (default `none`). |
 | `--stream TEXT` | With a recording that has several streams: check the one with `TEXT` in its URL. |
 | `--simulate CONNECTIONS` | Also [simulate playback](#simulate-playback) on these connections, e.g. `3g,4g,train,5mbps/100ms`. |
 | `--watch DURATION` | Also [watch a live stream](#watch-a-live-stream) for e.g. `90s` or `5m`. |

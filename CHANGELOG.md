@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.4.0 (2026-12-24)
+
+The analyzer looks inside the media segments: 40 new checks for fragmented MP4, CMAF, MPEG-TS and packed audio. They need no FFmpeg.
+
+### Added
+- **CMAF** (ISO/IEC 23000-19) is checked when the initialization section has the brand `cmfc` or `cmf2`, and for all fragmented MP4 with **`--profile cmaf`**: one track in each file, box order, edit lists, fragments, key frames, encryption schemes, event messages, and segments that start at the same time in every quality (`CMAF_*`). (#65)
+- **Fragmented MP4** (`FMP4_*`): files that were cut off, initialization sections that are incomplete or don't fit, missing `tfdt`, samples outside the file, missing parameter sets of H.264 and HEVC, wrong NAL unit lengths, key frames marked wrongly, encrypted samples without initialization vectors, a missing `EXT-X-MAP`, and gaps of more than 2 ms between fragments and segments. (#66)
+- **MPEG-TS** (`TS_*`): lost, damaged and scrambled packets, a file that ends early, wrong checksums, several programs, a missing PMT or clock, decoding times that go back, and streams that are announced and empty or not announced. (#67)
+- **Packed audio** (`AUDIO_*`): a missing or invalid timestamp, and AAC frames that are broken. (#67)
+- `SEGMENT_NOT_MEDIA`: the server answered with a web page or an error message instead of a segment, and with status 200. (#67)
+- `container` in the JSON report says what each segment is: its format, brands and number of fragments. The text report shows CMAF next to the codecs.
+- An [article](https://hls-ai-analyzer.com/articles/what-cmaf-asks-of-your-segments) about CMAF, and why FFmpeg's CMAF option isn't enough.
+
+### Changed
+- `TS_SYNC_LOST` also reports segments that stop being MPEG-TS in the middle.
+
+Streams that were fine with 1.3.0 can get new findings. To start with those that are new to you, compare with an earlier report with `--baseline`, or leave codes out with `--ignore`.
+
 ## 1.3.0 (2026-12-23)
 
 The analyzer now says what each quality is worth, and the numbers it writes while watching come with a dashboard and alerts.

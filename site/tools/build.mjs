@@ -412,6 +412,7 @@ const SPECS = [
   [/^RFC 8216 §([\d.]+)/, (m) => `https://www.rfc-editor.org/rfc/rfc8216#section-${m[1].replace(/\.$/, "")}`],
   [/^RFC 8216bis/, () => "https://datatracker.ietf.org/doc/html/draft-pantos-hls-rfc8216bis"],
   [/^Apple /, () => "https://developer.apple.com/documentation/http-live-streaming/hls-authoring-specification-for-apple-devices"],
+  [/^ISO\/IEC 13818-1 /, () => "https://www.itu.int/rec/T-REC-H.222.0"],
   [/^WebVTT /, () => "https://www.w3.org/TR/webvtt1/"],
 ];
 const specLink = (ref) => {
@@ -421,6 +422,7 @@ const specLink = (ref) => {
 // What a check needs besides the playlist, by section.
 const NEEDS = {
   "Across playlists": ["", "The analyzer compares the playlists of a stream, or how the server sends them."], Segments: ["", "The analyzer downloads segments and looks into them."],
+  CMAF: ["--profile cmaf", "Checks fragmented MP4 against CMAF, even when it doesn't have the brand."],
   "Picture and sound": ["--content", "Decodes segments with ffmpeg, to look at the picture and listen to the sound."],
   "Quality ladder": ["--quality", "Compares the picture of each quality with the best one, with ffmpeg."],
   Playback: ["--simulate 3g,4g,train", "Plays the stream on these connections, without downloading it."], "Live streams": ["--watch 5m", "Follows the live stream for five minutes."],

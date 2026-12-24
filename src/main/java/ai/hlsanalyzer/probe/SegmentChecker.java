@@ -5,6 +5,7 @@ import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.Response;
+import ai.hlsanalyzer.playlist.ByteRange;
 import ai.hlsanalyzer.playlist.InitSection;
 import ai.hlsanalyzer.playlist.Key;
 import ai.hlsanalyzer.playlist.MediaSegment;
@@ -23,6 +24,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,7 +39,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Downloads a sample of segments from a media playlist and checks them against what the playlists
- * declare: reachability, MPEG-TS structure, WebVTT headers, AES-128 keys, duration, codecs,
+ * declare: reachability, the structure of MPEG-TS, fMP4, CMAF and packed audio, WebVTT headers, AES-128 keys, duration, codecs,
  * resolution, peak bitrate and how the samples are encrypted.
  */
 public final class SegmentChecker {
@@ -65,6 +67,7 @@ public final class SegmentChecker {
   private final Sample sample;
   private final Ffmpeg ffmpeg; // null when the media isn't decoded
   private final MediaFiles kept; // null when nobody needs the media afterwards
+  private boolean cmaf;
 
   public SegmentChecker(Fetcher fetcher, Ffprobe ffprobe) {
     this(fetcher, ffprobe, Sample.FIRST);
@@ -86,6 +89,12 @@ public final class SegmentChecker {
     this.ffprobe = ffprobe;
     this.sample = sample;
     this.ffmpeg = ffmpeg;
+  }
+
+  /** Checks fMP4 against CMAF, also when it doesn't say that it is. */
+  public SegmentChecker requireCmaf(boolean required) {
+    cmaf = required;
+    return this;
   }
 
   public boolean canProbe() {
@@ -149,6 +158,7 @@ public final class SegmentChecker {
     final Variant variant;
     final List<Finding> findings;
     final Map<String, byte[]> initCache = new HashMap<>();
+    final Map<String, Mp4File> initFiles = new HashMap<>();
     final Map<String, byte[]> keyCache = new HashMap<>();
     final Set<String> once = new HashSet<>();
     final boolean independent;
@@ -234,6 +244,10 @@ public final class SegmentChecker {
               + "the peak segment bitrate.", bitrateKbps, variant.bandwidth() / 1000), uri, null, "RFC 8216 §4.3.4.2"));
     }
 
+    if (notMedia(data, resp.contentType(), uri, findings)) {
+      return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps, s.encrypted(), null,
+          "not a media segment");
+    }
     if (whole && !"AES-128".equals(method)) {
       ctx.addOnce("encrypted", finding(Severity.INFO, "SEGMENT_ENCRYPTED", "Segments are encrypted with " + method
           + " as a whole; what is in them was not checked.", uri, null, null));
@@ -261,6 +275,10 @@ public final class SegmentChecker {
       }
       data = clear;
     }
+    if (whole && notMedia(data, resp.contentType(), uri, findings)) {
+      return new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(), bitrateKbps, s.encrypted(), null,
+          "not a media segment");
+    }
 
     InitSection map = s.map();
     byte[] init = null;
@@ -279,12 +297,19 @@ public final class SegmentChecker {
       return new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(), bitrateKbps,
           s.encrypted(), null, null).with(cues);
     }
+    Container container = null;
+    // The end of a very large segment wasn't loaded, which must not look like a mistake.
+    boolean complete = !resp.truncated();
     Protection protection = null;
     if (map == null && looksLikeTs(s, data)) {
-      checkTsStructure(data, uri, findings);
+      byte[] packets = complete ? data : Arrays.copyOf(data, data.length - data.length % 188);
+      container = checkTsStructure(packets, uri, !tooLong(s.byteRange(), data), findings) ? Container.TS : null;
       protection = Protection.ofTs(data);
     } else if (init != null) {
       protection = Protection.ofMp4(init, data);
+    }
+    if (container == null && complete && !tooLong(s.byteRange(), data) && !(init != null && tooLong(map.byteRange(), init))) {
+      container = structure(s, data, init, uri, ctx);
     }
     if (protection != null) {
       findings.addAll(DrmRules.media(s, protection, uri));
@@ -342,11 +367,60 @@ public final class SegmentChecker {
       }
     }
     SegmentReport report = new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(),
-        bitrateKbps, s.encrypted(), probe, error).with(content).with(captions(init, data, protection, samples));
+        bitrateKbps, s.encrypted(), probe, error).with(content).with(captions(init, data, protection, samples)).with(container);
     if (protection != null && Imsc.track(init) != null) {
       report = report.withImsc(samples ? null : Imsc.check(init, data, uri, findings));
     }
     return protection != null && sealed(protection) ? report.with(protection) : report;
+  }
+
+  private static boolean notMedia(byte[] data, String contentType, String uri, List<Finding> findings) {
+    List<Finding> page = Container.notMedia(data, contentType, uri);
+    findings.addAll(page);
+    return !page.isEmpty();
+  }
+
+  /** The server ignored the range and sent the whole file, which is reported already. */
+  private static boolean tooLong(ByteRange range, byte[] data) {
+    return range != null && data.length > range.length();
+  }
+
+  /** Checks the boxes of fMP4, or the frames of packed audio. Null when it is neither. */
+  private Container structure(MediaSegment s, byte[] data, byte[] init, String uri, Context ctx) {
+    InitSection map = s.map();
+    if (map == null) {
+      if (Container.looksLikeMp4(data)) {
+        ctx.addOnce("no-map", finding(Severity.ERROR, "FMP4_WITHOUT_MAP", "The segment is fragmented MP4, but the playlist has no EXT-X-MAP "
+            + "for it. Players need the initialization section to decode it.", uri, null, "RFC 8216 §3.3"));
+        return null;
+      }
+      if (!PackedAudio.looksLike(data)) {
+        return null;
+      }
+      ctx.findings.addAll(PackedAudio.check(data, uri));
+      return Container.AUDIO;
+    }
+    if (init == null || !Container.looksLikeMp4(init) && !Container.looksLikeMp4(data)) {
+      return null; // MPEG-TS can have an initialization section, too
+    }
+    String source = map.resolvedUri().toString();
+    String key = source + "#" + (map.byteRange() == null ? "" : map.byteRange().raw());
+    Mp4File header = ctx.initFiles.get(key);
+    boolean first = header == null;
+    if (first) {
+      header = Mp4File.init(init);
+      ctx.initFiles.put(key, header);
+      ctx.findings.addAll(Mp4Rules.init(header, source));
+    }
+    Mp4File file = new Mp4File(data, header);
+    ctx.findings.addAll(Mp4Rules.segment(header, file, uri));
+    if (cmaf || CmafRules.brand(header) != null) {
+      if (first) {
+        ctx.findings.addAll(CmafRules.init(header, source));
+      }
+      ctx.findings.addAll(CmafRules.segment(header, file, uri));
+    }
+    return Container.ofMp4(header, file);
   }
 
   /**
@@ -532,12 +606,19 @@ public final class SegmentChecker {
   /**
    * RFC 8216 §3.2: an MPEG-TS segment without EXT-X-MAP MUST contain a PAT and PMT, and its first two
    * packets SHOULD be the PAT and PMT. Packets are 188 bytes, each starting with sync byte 0x47.
+   *
+   * @return false when it isn't MPEG-TS
    */
-  static void checkTsStructure(byte[] data, String uri, List<Finding> findings) {
+  static boolean checkTsStructure(byte[] data, String uri, List<Finding> findings) {
+    return checkTsStructure(data, uri, true, findings);
+  }
+
+  /** @param one false when it is more than one segment, which don't have to continue each other */
+  private static boolean checkTsStructure(byte[] data, String uri, boolean one, List<Finding> findings) {
     if (data.length < 188 || data[0] != 0x47 || (data.length >= 376 && data[188] != 0x47)) {
       findings.add(finding(Severity.ERROR, "TS_SYNC_LOST", "Segment does not look like MPEG-TS: packets must be 188 "
           + "bytes, each starting with sync byte 0x47.", uri, null, "RFC 8216 §3.2"));
-      return;
+      return false;
     }
     boolean hasPat = false;
     for (int off = 0; off + 188 <= data.length; off += 188) {
@@ -549,7 +630,7 @@ public final class SegmentChecker {
     if (!hasPat) {
       findings.add(finding(Severity.ERROR, "TS_NO_PAT", "Segment contains no PAT (PID 0); every MPEG-TS segment "
           + "without EXT-X-MAP must carry a PAT and PMT.", uri, null, "RFC 8216 §3.2"));
-      return;
+      return true;
     }
     int first = pid(data, 0);
     if (first != 0) {
@@ -557,6 +638,10 @@ public final class SegmentChecker {
           + "not the PAT; the first two packets should be the PAT and PMT so the segment can be decoded on its own.",
           first, pidName(first)), uri, null, "RFC 8216 §3.2"));
     }
+    if (one) {
+      findings.addAll(TsRules.check(data, uri));
+    }
+    return true;
   }
 
   private static int pid(byte[] data, int offset) {
