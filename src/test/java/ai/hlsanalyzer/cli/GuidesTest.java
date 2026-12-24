@@ -4,12 +4,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.mcp.AnalyzerTools;
+import ai.hlsanalyzer.playlist.PlaylistParser;
+import ai.hlsanalyzer.security.SecurityValidator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -140,5 +144,24 @@ class GuidesTest {
     Set<String> written = all(Pattern.compile("\"(hls_[a-z_]+)[\"{]"), read("src/main/java/ai/hlsanalyzer/cli/MetricsFile.java"));
     assertTrue(written.size() > 12, written::toString);
     assertEquals(written, firstCells(read("docs/live.md"), "## Prometheus and Grafana"));
+  }
+
+  @Test
+  void theSecurityChecks() throws IOException {
+    Pattern code = Pattern.compile("^\\| `(SEC_[A-Z_]+)` \\|", Pattern.MULTILINE);
+    String guide = read("docs/security.md");
+    Set<String> checks = all(code, read("docs/CHECKS.md"));
+    assertTrue(checks.size() > 15, checks::toString);
+    assertEquals(checks, all(code, guide));
+
+    // the playlist at the beginning, and what the guide says about it
+    String[] blocks = guide.split("```(?:text)?\n");
+    int playlist = 1;
+    while (!blocks[playlist].startsWith("#EXTM3U")) {
+      playlist++;
+    }
+    List<String> found = SecurityValidator.playlist(PlaylistParser.parse(blocks[playlist], URI.create("https://example.com/movie/720p.m3u8")),
+        Instant.parse("2026-12-24T15:00:00Z")).stream().map(f -> f.severity() + " " + f.code() + " line " + f.line()).sorted().toList();
+    assertEquals(found, blocks[playlist + 2].lines().map(l -> l.replaceAll(" +", " ")).sorted().toList());
   }
 }
