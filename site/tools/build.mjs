@@ -436,6 +436,30 @@ const NEEDS = {
   Playback: ["--simulate 3g,4g,train", "Plays the stream on these connections, without downloading it."], "Live streams": ["--watch 5m", "Follows the live stream for five minutes."],
   Recordings: ["session.har", "Reads a recording of the browser's network tab instead of an address."], "Apple devices": ["--profile apple", "Adds Apple's rules to those of the RFC."],
 };
+// What to read about the checks of a section, or about one of them. Articles that mention a check come before these by themselves.
+const READ = {
+  "Playlist rules": ["/articles/how-to-read-a-playlist"], "Across playlists": ["/articles/how-to-read-a-playlist"],
+  Segments: ["/docs/segments#inside-the-segments"], CMAF: ["/articles/what-cmaf-asks-of-your-segments", "/docs/segments#check-against-cmaf"],
+  "Picture and sound": ["/docs/segments#look-at-picture-and-sound"], "Quality ladder": ["/articles/is-the-top-quality-worth-it", "/docs/segments#compare-the-qualities"],
+  "DRM and sample encryption": ["/docs/drm"], Playback: ["/docs/playback"], "Live streams": ["/articles/when-a-live-stream-stops", "/docs/live"],
+  Recordings: ["/articles/what-one-viewer-got", "/docs/recordings"], "Apple devices": ["/docs/apple"],
+  MISSING_EXTM3U: ["/docs/troubleshooting#the-stream-cant-be-loaded"], PLAYLIST_CONTENT_TYPE: ["/docs/troubleshooting#the-stream-cant-be-loaded"],
+};
+for (const name of Object.keys(READ)) if (!known.has(name) && !groups.some((g) => g.name === name)) fail(`something to read about ${name}, which docs/CHECKS.md doesn't have`);
+const reading = (code, group) => {
+  const named = articles.filter((a) => a.parts.some((p) => p.text.split(/\W+/).includes(code))).map((a) => `/articles/${a.slug}`);
+  const rows = [...new Set([...named, ...READ[code] ?? READ[group.name] ?? []])].map((to) => {
+    const [path, id] = to.split("#"), article = articles.find((a) => `/articles/${a.slug}` === path), doc = docs.find((d) => d.href === path);
+    const title = article?.title ?? esc(id ? doc.headings.find((h) => h.id === id)?.text ?? fail(`${path} has no section ${id}`) : doc.name);
+    return `
+      <div><dt><a href="${to}">${title}</a></dt><dd>${article?.about ?? esc(doc.about)}</dd></div>`;
+  });
+  return rows.length ? `<section class="r-use r-read">
+    <h2>Read more</h2>
+    <dl>${rows.join("")}
+    </dl>
+  </section>` : "";
+};
 // A line in its attributes, and those of them that the line it replaces doesn't have.
 const pieces = (line) => line.match(/^(#EXT[A-Z0-9-]*:)?(.*)$/).slice(1).flatMap((part, i) => i ? part?.match(/(?:[^,"]|"[^"]*"?)+,?|,/g) ?? [] : part ?? []);
 const changed = (line, other) => {
@@ -477,7 +501,7 @@ const rulePage = (c, group) => {
       <div><dt><code>--fix corrected/</code></dt><dd>Writes a corrected playlist into this folder, when only one correction makes sense.</dd></div>` : "",
     needs: needs ? `
       <div><dt><code>java -jar hls-analyzer.jar --no-ai ${needs[0] === "session.har" ? "session.har" : `${needs[0] ? `${needs[0]} ` : ""}https://example.com/master.m3u8`}</code></dt><dd>${needs[1]}</dd></div>` : "",
-    neighbours: side(group.checks[i - 1], "Previous") + side(group.checks[i + 1], "Next"),
+    reading: reading(c.code, group), neighbours: side(group.checks[i - 1], "Previous") + side(group.checks[i + 1], "Next"),
   };
 };
 
