@@ -107,12 +107,15 @@ public final class CaptionMedia {
   }
 
   public static byte[] ts(boolean hevc, Sample... pictures) {
-    byte[] out = DrmMedia.ts(hevc ? 0x24 : 0x1B);
+    byte[] clock = new byte[188];
+    Arrays.fill(clock, (byte) 0xFF);
+    byte[] start = hex("47 0101 20 B7 10 000000007E00"); // no payload, so it doesn't count
+    System.arraycopy(start, 0, clock, 0, start.length);
+    byte[] out = join(DrmMedia.tables(hevc ? 0x24 : 0x1B), clock);
     int counter = 0;
     for (Sample s : pictures) {
-      long t = s.shown();
-      byte[] time = {(byte) (0x21 | t >> 29 & 0x0E), (byte) (t >> 22), (byte) (t >> 14 | 1), (byte) (t >> 7), (byte) (t << 1 | 1)};
-      byte[] packet = join(hex("000001 E0 0000 80 80 05"), time, s.data());
+      byte[] packet = s.shown() == s.decoded() ? join(hex("000001 E0 0000 80 80 05"), time(2, s.shown()), s.data())
+          : join(hex("000001 E0 0000 80 C0 0A"), time(3, s.shown()), time(1, s.decoded()), s.data());
       for (int at = 0; at < packet.length; counter++) {
         int size = Math.min(184, packet.length - at);
         if (size == 183) {
@@ -130,6 +133,11 @@ public final class CaptionMedia {
       }
     }
     return out;
+  }
+
+  /** A timestamp of 33 bits. @param mark says which one it is */
+  public static byte[] time(int mark, long t) {
+    return new byte[] {(byte) (mark << 4 | t >> 29 & 0x0E | 1), (byte) (t >> 22), (byte) (t >> 14 | 1), (byte) (t >> 7), (byte) (t << 1 | 1)};
   }
 
   // ---------------------------------------------------------------- fMP4

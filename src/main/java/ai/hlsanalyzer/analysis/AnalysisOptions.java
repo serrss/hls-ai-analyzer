@@ -39,7 +39,9 @@ public record AnalysisOptions(VariantMode variants, int segmentsPerPlaylist, int
   public enum Profile {
     NONE,
     /** Apple's HLS authoring specification, for iPhone, iPad, Apple TV, Mac and Vision Pro. */
-    APPLE
+    APPLE,
+    /** The Common Media Application Format, also for fMP4 that doesn't say that it follows it. */
+    CMAF
   }
 
   public static AnalysisOptions defaults() {

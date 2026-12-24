@@ -94,7 +94,8 @@ public final class AnalyzerTools implements McpServer.Tools {
     property(p, "watch_seconds", "integer", "For a live stream: how long to follow its updates after the analysis. Default 0. "
         + "60 is enough for most problems.").put("minimum", 0).put("maximum", MAX_WATCH_SECONDS);
     property(p, "profile", "string", "apple: also check Apple's HLS authoring specification, for streams that should play well on "
-        + "iPhone, iPad, Apple TV and Mac. Default none.").putArray("enum").add("none").add("apple");
+        + "iPhone, iPad, Apple TV and Mac. cmaf: segments must follow CMAF, also when they don't say that they do. Default none.")
+        .putArray("enum").add("none").add("apple").add("cmaf");
     property(p, "compare_with", "string", "URL or path of another playlist: the same stream in production, before a change, or from "
         + "another CDN. The report then also lists what differs.");
     property(p, "content", "boolean", "Also decode the downloaded segments: black, frozen or silent parts, broken data, and "
@@ -153,8 +154,8 @@ public final class AnalyzerTools implements McpServer.Tools {
     int watch = number(arguments, "watch_seconds", 0, MAX_WATCH_SECONDS);
     String stream = text(arguments, "stream", false);
     String profile = text(arguments, "profile", false);
-    if (profile != null && !profile.equals("none") && !profile.equals("apple")) {
-      throw new ToolException("\"profile\" must be none or apple.");
+    if (profile != null && !List.of("none", "apple", "cmaf").contains(profile)) {
+      throw new ToolException("\"profile\" must be none, apple or cmaf.");
     }
     boolean content = flag(arguments, "content");
     boolean quality = flag(arguments, "quality");
@@ -178,7 +179,7 @@ public final class AnalyzerTools implements McpServer.Tools {
       RecordedStream recorded = har ? RecordedStream.open(uri, stream) : null;
       URI target = har ? recorded.uri() : uri;
       AnalysisOptions options = new AnalysisOptions(AnalysisOptions.VariantMode.ALL, segments, AnalysisOptions.DEFAULT_JOBS,
-          AnalysisOptions.DEFAULT_INTERSTITIALS, "apple".equals(profile) ? AnalysisOptions.Profile.APPLE : AnalysisOptions.Profile.NONE);
+          AnalysisOptions.DEFAULT_INTERSTITIALS, profile == null ? AnalysisOptions.Profile.NONE : AnalysisOptions.Profile.valueOf(profile.toUpperCase(java.util.Locale.ROOT)));
       Fetcher fetcher = har ? recorded.recording() : new HttpFetcher(timeout, "hls-analyzer/" + Version.get(),
           local(uri), NetworkPolicy.forInput(uri).withoutMetadataServices());
       Ffprobe probe = new Ffprobe(ffprobe, Duration.ofSeconds(Math.max(30, timeout.toSeconds())));

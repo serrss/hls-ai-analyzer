@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-369 checks in total.
+409 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -210,11 +210,29 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 
 | Code | Severity | Reference | Meaning |
 |---|---|---|---|
+| `AUDIO_FRAMES_BROKEN` | WARNING | RFC 8216 §3.4 | A packed audio segment with AAC ends in the middle of a frame, or has something between the frames. |
+| `AUDIO_TIMESTAMP_INVALID` | ERROR | RFC 8216 §3.4 | The timestamp in the ID3 tag of a packed audio segment isn't a 33-bit number in 8 bytes. |
+| `AUDIO_TIMESTAMP_MISSING` | WARNING | RFC 8216 §3.4 | A packed audio segment (AAC, MP3, AC-3) doesn't begin with the ID3 tag that says when it plays, so players can't match it with the video. |
 | `AV_START_OFFSET` | WARNING |  | Audio and video start more than 1 s apart in a segment; players may stall at the gap or play out of sync. |
 | `BANDWIDTH_EXCEEDED` | WARNING | RFC 8216 §4.3.4.2 | A segment's bitrate is more than 10% above the variant's BANDWIDTH, which must be at least the peak segment bitrate. |
 | `BYTERANGE_IGNORED` | WARNING | RFC 8216 §4.3.2.2 | The server ignored the Range request and returned the whole resource; byte-range playlists need servers that honour Range. |
 | `CODECS_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | A segment contains a codec that the variant's CODECS attribute doesn't list. |
 | `DECRYPTION_FAILED` | ERROR | RFC 8216 §5.2 | A segment could not be decrypted with its AES-128 key and IV (wrong key, wrong IV or bad padding). |
+| `FMP4_ADDRESSING_INVALID` | ERROR | RFC 8216 §3.3 | The positions of the samples aren't relative to their fragment: 'tfhd' has a base-data-offset, or a fragment with several tracks lacks default-base-is-moof. Browsers refuse such segments. |
+| `FMP4_BOX_BROKEN` | ERROR | ISO/IEC 14496-12 §4.2 | A box in an fMP4 segment or initialization section is larger than the file, or there is something between the boxes. Usually the file was cut off. |
+| `FMP4_BRAND_MISSING` | WARNING | RFC 8216 §3.3 | The initialization section has no 'ftyp' box, or one without the brand 'iso6' or a later one. |
+| `FMP4_DURATION_NOT_ZERO` | INFO | RFC 8216 §3.3 | The initialization section gives a duration in 'mvhd' or 'tkhd', which must be 0. |
+| `FMP4_ENCRYPTION_DATA_MISSING` | ERROR | ISO/IEC 23001-7 §7 | Samples are encrypted, but the segment has no initialization vectors for them ('senc', or 'saiz' and 'saio'). |
+| `FMP4_INIT_INVALID` | ERROR | RFC 8216 §3.3 | The initialization section lacks 'moov', a track, 'mvex' or 'trex', or it has samples of its own or refers to another file. |
+| `FMP4_KEY_FRAME_FLAG_WRONG` | WARNING | ISO/IEC 14496-12 §8.8.3 | The container marks pictures as key frames that aren't, or doesn't mark the one at the beginning. Only for H.264 and HEVC that isn't encrypted. |
+| `FMP4_NAL_LENGTHS_WRONG` | ERROR | ISO/IEC 14496-15 | The lengths inside an H.264 or HEVC picture don't add up to its size, for example because it still has the start codes of MPEG-TS. |
+| `FMP4_NO_FRAGMENT` | ERROR | RFC 8216 §3.3 | A segment has no 'moof' box, or one without a track. Often it is a whole MP4 file. |
+| `FMP4_PARAMETER_SETS_MISSING` | ERROR | ISO/IEC 14496-15 | Neither the initialization section nor the first picture has the parameter sets of H.264 or HEVC, so a decoder can't start. |
+| `FMP4_SAMPLES_OUTSIDE` | ERROR | ISO/IEC 14496-12 §8.8.8 | 'trun' places samples outside the media data of the segment. |
+| `FMP4_TIME_GAP` | WARNING | RFC 8216 §3 | A fragment or segment starts more than 2 ms before or after the one before it ends, by its 'tfdt' and the durations of the samples. Between segments only up to 0.5 s, because `TIMESTAMPS_JUMP` reports the rest, and only with `--segments 2` or more. |
+| `FMP4_TIME_MISSING` | ERROR | RFC 8216 §3.3 | A fragment has no 'tfdt' box, which says when it plays. |
+| `FMP4_TRACK_UNKNOWN` | ERROR | RFC 8216 §3.3 | A segment has samples for a track that the initialization section doesn't describe. |
+| `FMP4_WITHOUT_MAP` | ERROR | RFC 8216 §3.3 | A segment is fMP4, whatever its name is, but no EXT-X-MAP applies to it. |
 | `IMSC_IMAGE_PROFILE` | WARNING | RFC 8216bis §3.1.5 | IMSC subtitles are pictures. HLS allows only the Text Profile. |
 | `IMSC_INVALID` | ERROR | RFC 8216bis §3.1.5 | IMSC subtitles aren't readable: broken XML, not TTML, not UTF-8, or with a document type definition. |
 | `IMSC_STYLE_UNDEFINED` | WARNING | RFC 8216bis §3.1.5 | IMSC subtitles use a style or a region that their segment doesn't define. |
@@ -231,16 +249,45 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `SEGMENT_DURATION_MISMATCH` | WARNING | RFC 8216 §4.3.2.1 | The media in a segment lasts longer or shorter than its EXTINF says. |
 | `SEGMENT_EMPTY` | ERROR |  | Segment is empty (0 bytes). |
 | `SEGMENT_ENCRYPTED` | INFO |  | Segments are encrypted. With SAMPLE-AES and SAMPLE-AES-CTR, timing, codecs and key IDs are checked without the key, but not picture and sound. With other methods that the analyzer can't decrypt, only size and delivery are checked. |
+| `SEGMENT_NOT_MEDIA` | ERROR |  | The server answered with a web page, JSON, a playlist or an error message instead of a segment, but reported success. |
 | `SEGMENT_UNREACHABLE` | ERROR |  | A segment could not be downloaded. |
 | `TIMESTAMPS_JUMP` | WARNING | RFC 8216 §4.3.2.3 | The media of a segment starts more than 0.5 s before or after the one before it ends, without EXT-X-DISCONTINUITY between them. Needs `--segments 2` or more. |
+| `TS_CUT_OFF` | WARNING | ISO/IEC 13818-1 §2.4.3.2 | The size of an MPEG-TS segment isn't a multiple of 188 bytes, so its end is probably missing. |
+| `TS_NO_CLOCK` | WARNING | ISO/IEC 13818-1 §2.7.2 | An MPEG-TS segment has no clock reference (PCR) in the packets that the PMT names for it. |
 | `TS_NO_PAT` | ERROR | RFC 8216 §3.2 | A segment contains no PAT (PID 0); every MPEG-TS segment without EXT-X-MAP must carry a PAT and PMT. |
+| `TS_NO_PMT` | ERROR | RFC 8216 §3.2 | A segment has a PAT but no PMT, so players don't know which packets are video and which are audio. |
+| `TS_PACKETS_DAMAGED` | ERROR | ISO/IEC 13818-1 §2.4.3.3 | Packets are marked as damaged (transport_error_indicator). They were already broken when they reached the packager. |
+| `TS_PACKETS_LOST` | WARNING | ISO/IEC 13818-1 §2.4.3.3 | The continuity counter of the audio or video jumps inside a segment, so packets are missing. |
 | `TS_PAT_NOT_FIRST` | WARNING | RFC 8216 §3.2 | The first TS packet is not the PAT; the first two packets should be the PAT and PMT so the segment can be decoded on its own. |
-| `TS_SYNC_LOST` | ERROR | RFC 8216 §3.2 | A segment doesn't look like MPEG-TS: packets must be 188 bytes, each starting with sync byte 0x47. |
+| `TS_SCRAMBLED` | ERROR | ISO/IEC 13818-1 §2.4.3.3 | Audio or video is still scrambled by a broadcast system. HLS players have no key for that. |
+| `TS_SEVERAL_PROGRAMS` | ERROR | RFC 8216 §3.2 | The PAT of a segment lists more than one program. |
+| `TS_STREAM_EMPTY` | WARNING | ISO/IEC 13818-1 §2.4.4.8 | The PMT announces audio or video that the segment doesn't have. Some players wait for it. |
+| `TS_STREAM_NOT_ANNOUNCED` | WARNING | ISO/IEC 13818-1 §2.4.4.8 | A segment has audio or video that the PMT doesn't list, so players ignore it. |
+| `TS_SYNC_LOST` | ERROR | RFC 8216 §3.2 | A segment doesn't look like MPEG-TS, or stops being it in the middle: packets must be 188 bytes, each starting with sync byte 0x47. |
+| `TS_TABLE_CRC_WRONG` | WARNING | ISO/IEC 13818-1 §2.4.4 | The checksum of the PAT or PMT is wrong. Players that check it ignore the table. |
+| `TS_TIMESTAMPS_BACKWARDS` | WARNING | ISO/IEC 13818-1 §2.7.5 | The decoding timestamps go back inside a segment. |
 | `WEBVTT_CUE_INVALID` | ERROR | WebVTT §4.1 | A subtitle has times that players can't read, such as `00:00:01,000` with a comma, or ends before it starts. Players leave it out. |
 | `WEBVTT_INVALID` | ERROR | RFC 8216 §3.5 | Subtitle segment does not start with 'WEBVTT'. |
 | `WEBVTT_NOT_UTF8` | ERROR | WebVTT §4.1 | A subtitle segment isn't valid UTF-8, so players show wrong characters. |
 | `WEBVTT_NO_TIMESTAMP_MAP` | WARNING | RFC 8216 §3.5 | A WebVTT segment has no X-TIMESTAMP-MAP header, so cue times can't be aligned with the audio and video timestamps. |
 | `WEBVTT_TIMESTAMP_MAP_INVALID` | ERROR | RFC 8216 §3.5 | X-TIMESTAMP-MAP lacks LOCAL or MPEGTS, or comes after an empty line, where players don't look for it. |
+
+## CMAF
+
+The Common Media Application Format, ISO/IEC 23000-19, allows less than fMP4 does, so that the same files work in HLS and DASH. The analyzer checks it when the initialization section has the brand `cmfc` or `cmf2`, and for all fMP4 with `--profile cmaf`. These rules come on top of those for fMP4 above. Not checked are the media profiles, such as the allowed H.264 levels and sizes.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `CMAF_BRAND_MISSING` | WARNING | ISO/IEC 23000-19 §7.2 | The initialization section has neither the brand 'cmfc' nor 'cmf2'. Only with `--profile cmaf`. |
+| `CMAF_COMPOSITION_INVALID` | ERROR / WARNING | ISO/IEC 23000-19 §7.5.17, §7.7.3 | The first picture of a segment is shown at another time than its 'tfdt' says (WARNING), or 'trun' has version 0 although the brand is 'cmf2' (ERROR). |
+| `CMAF_EDIT_LIST_INVALID` | ERROR / WARNING | ISO/IEC 23000-19 §7.5.13, §7.7.2 | An edit list has more than one entry, a duration or another speed (WARNING), or the video has one although the brand is 'cmf2' (ERROR). |
+| `CMAF_ENCRYPTION_INVALID` | ERROR | ISO/IEC 23000-19 §8.2 | A track is encrypted with another scheme than 'cenc' or 'cbcs'. |
+| `CMAF_EVENT_TIMESCALE` | WARNING | ISO/IEC 23000-19 §7.4.5 | An event message ('emsg') has another timescale than the track. |
+| `CMAF_FRAGMENT_INVALID` | ERROR | ISO/IEC 23000-19 §7.5 | A fragment doesn't have exactly one 'traf' and one 'mdat', or lacks default-base-is-moof or data-offset-present. |
+| `CMAF_HEADER_INVALID` | ERROR | ISO/IEC 23000-19 §7.3.2, §7.5.2 | The boxes of the initialization section are in another order than a CMAF header needs, there is more than one 'moov', or metadata is beside it. |
+| `CMAF_SEGMENTS_NOT_ALIGNED` | WARNING | ISO/IEC 23000-19 §7.3.4 | The same segment starts at different times in two qualities with the same codec. Only for complete playlists, and differences of more than 2 ms. |
+| `CMAF_SEGMENT_NO_KEY_FRAME` | ERROR | ISO/IEC 23000-19 §9.2.8 | A video segment doesn't start with a key frame, or it isn't marked as one. |
+| `CMAF_SEVERAL_TRACKS` | ERROR | ISO/IEC 23000-19 §7.3.2 | Audio and video are in the same segments. CMAF has one track in each file. |
 
 ## Picture and sound (`--content`, decoded with ffmpeg)
 

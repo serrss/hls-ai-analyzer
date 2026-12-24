@@ -3,7 +3,7 @@
 <head>
 {{head}}
 <title>More than the rules · HLS AI Analyzer</title>
-<meta name="description" content="Look at the picture, find lost captions and wasted bitrate, simulate slow connections, compare two streams, replay a browser session and correct playlists, with real results of the analyzer.">
+<meta name="description" content="Look at the picture and into the segments, find lost captions and wasted bitrate, simulate slow connections, compare two streams, replay a browser session and correct playlists, with real results of the analyzer.">
 <link rel="canonical" href="https://hls-ai-analyzer.com/features">
 <meta property="og:title" content="More than the rules">
 <meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
@@ -42,6 +42,24 @@
       <div class="window runs">{{runs}}
       </div>
       <figcaption class="same">One stream on three connections. Each block is a segment while it loads, in the row of its quality. Where it's red, playback has stopped. <a href="/simulate">Try it with your stream and draw the connection yourself</a>.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="sec" id="segments">
+  <div class="wrap split">
+    <div class="title"><h2>The playlist is right. Are the files?</h2><p>An upload that stops early leaves a segment that begins correctly and ends in the middle of a picture. The server delivers it without an error. The analyzer opens each segment it downloads and compares what the file says about itself with what is there: fragmented MP4, CMAF, MPEG-TS and packed audio.</p>
+      <p><a href="/articles/what-cmaf-asks-of-your-segments">What CMAF asks of your segments</a></p></div>
+    <figure class="window session">
+      <p class="bar"><span class="name">video2.m4s</span><span>1 error, 1 warning</span></p>
+      <dl class="offers">
+        <div><dt>Format</dt><dd>CMAF (cmfc)</dd></div>
+        <div><dt>The file says</dt><dd>184,481 bytes of video</dd></div>
+        <div><dt>The file has</dt><dd>122,792 bytes</dd></div>
+      </dl>
+      <ul class="found">
+        <li class="error"><p class="f-top"><b><a data-check="FMP4_BOX_BROKEN" href="/checks/FMP4_BOX_BROKEN">FMP4_BOX_BROKEN</a></b></p><p class="f-msg">The segment is broken or cut off: the 'mdat' box at byte 584 says that it has 184481 bytes, but there are only 122792.</p></li>
+        <li class="warning"><p class="f-top"><b><a data-check="SEGMENT_DURATION_MISMATCH" href="/checks/SEGMENT_DURATION_MISMATCH">SEGMENT_DURATION_MISMATCH</a></b></p><p class="f-msg">EXTINF says 2.000s but the media lasts 1.320s.</p></li></ul>
     </figure>
   </div>
 </section>

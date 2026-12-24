@@ -1,5 +1,5 @@
 {
-  "version": "1.3.0",
+  "version": "1.4.0",
   "counts": {
     "errors": 0,
     "warnings": 0,
@@ -28,8 +28,8 @@
         "codec": "h264",
         "width": 768,
         "height": 432,
-        "bitrateKbps": 939,
-        "score": 77.84,
+        "bitrateKbps": 937,
+        "score": 77.88,
         "best": false,
         "segments": 3
       },
@@ -39,8 +39,8 @@
         "codec": "h264",
         "width": 960,
         "height": 540,
-        "bitrateKbps": 1703,
-        "score": 86.19,
+        "bitrateKbps": 1710,
+        "score": 86.3,
         "best": false,
         "segments": 3
       },
@@ -50,8 +50,8 @@
         "codec": "h264",
         "width": 1280,
         "height": 720,
-        "bitrateKbps": 2587,
-        "score": 92.07,
+        "bitrateKbps": 2593,
+        "score": 92.08,
         "best": false,
         "segments": 3
       },
@@ -61,8 +61,8 @@
         "codec": "h264",
         "width": 1280,
         "height": 720,
-        "bitrateKbps": 3910,
-        "score": 93.47,
+        "bitrateKbps": 3912,
+        "score": 93.48,
         "best": false,
         "segments": 3
       },
@@ -72,8 +72,8 @@
         "codec": "h264",
         "width": 1920,
         "height": 1080,
-        "bitrateKbps": 5241,
-        "score": 96.67,
+        "bitrateKbps": 5242,
+        "score": 96.68,
         "best": false,
         "segments": 3
       },
@@ -83,7 +83,7 @@
         "codec": "h264",
         "width": 1920,
         "height": 1080,
-        "bitrateKbps": 6860,
+        "bitrateKbps": 6864,
         "score": 98.98,
         "best": true,
         "segments": 3

@@ -317,6 +317,27 @@
         }
       }
     },
+    "Container" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "format" : {
+          "type" : "string"
+        },
+        "brands" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "cmaf" : {
+          "type" : "string"
+        },
+        "fragments" : {
+          "type" : "integer"
+        }
+      }
+    },
     "Content" : {
       "type" : "object",
       "required" : [ "seconds", "damage" ],
@@ -912,6 +933,9 @@
         },
         "captions" : {
           "$ref" : "#/$defs/Captions"
+        },
+        "container" : {
+          "$ref" : "#/$defs/Container"
         }
       }
     },

@@ -63,6 +63,10 @@ AnalysisReportWatchSummary.seconds number
 AnalysisReportWatchSummary.uri string
 Captions.channels array? of string
 Captions.present boolean
+Container.brands array of string
+Container.cmaf string
+Container.format string
+Container.fragments integer
 Content.black number
 Content.damage integer
 Content.firstError string
@@ -191,6 +195,7 @@ ProtectionTrack.type string
 SegmentReport.bitrateKbps number
 SegmentReport.bytes integer
 SegmentReport.captions Captions
+SegmentReport.container Container
 SegmentReport.content Content
 SegmentReport.contentType string
 SegmentReport.cues WebVttCues

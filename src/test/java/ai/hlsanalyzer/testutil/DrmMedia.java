@@ -1,13 +1,14 @@
 package ai.hlsanalyzer.testutil;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
 
 /**
- * Builds what says how media is encrypted: boxes of fMP4, tables of MPEG-TS, and the data of DRM systems. There are no samples
- * in it, and all identifiers are made up.
+ * Builds what says how media is encrypted: boxes of fMP4, tables of MPEG-TS, and the data of DRM systems. Nothing in it can be
+ * decoded, and all identifiers are made up.
  */
 public final class DrmMedia {
 
@@ -248,10 +249,10 @@ public final class DrmMedia {
     return join(box("ftyp", ascii("iso6"), u32(0)), box("moov", box("mvhd", new byte[100]), join(tracks), box("mvex", defaults)));
   }
 
-  /** The samples of a track. @param description the sample entry they use, or 0 for the usual one */
+  /** The samples of a track, which begin at 0. @param description the sample entry they use, or 0 for the usual one */
   public static byte[] traf(int id, int description, byte[]... more) {
     return box("traf", description == 0 ? box("tfhd", u32(0x020000), u32(id)) : box("tfhd", u32(0x020002), u32(id), u32(description)),
-        join(more));
+        box("tfdt", u32(0x01000000), new byte[8]), join(more));
   }
 
   public static byte[] segment(byte[]... trafs) {
@@ -282,10 +283,64 @@ public final class DrmMedia {
     return out;
   }
 
+  /** A real segment whose samples get initialization vectors, as if they were encrypted. The samples stay as they are. */
+  public static byte[] seal(byte[] segment) {
+    byte[] out = new byte[0];
+    for (int at = 0; at < segment.length;) {
+      int size = ByteBuffer.wrap(segment).getInt(at);
+      byte[] whole = Arrays.copyOfRange(segment, at, at + size);
+      boolean moof = new String(whole, 4, 4, StandardCharsets.US_ASCII).equals("moof");
+      out = join(out, moof ? moof(whole, moof(whole, 0).length - size) : whole);
+      at += size;
+    }
+    return out;
+  }
+
+  /** @param longer by how much the box grows, which moves the samples behind it */
+  private static byte[] moof(byte[] box, int longer) {
+    byte[] out = new byte[0];
+    ByteBuffer b = ByteBuffer.wrap(box);
+    int samples = 0;
+    for (int at = 8; at < box.length;) {
+      int size = b.getInt(at);
+      byte[] inner = Arrays.copyOfRange(box, at, at + size);
+      switch (new String(inner, 4, 4, StandardCharsets.US_ASCII)) {
+        case "traf" -> inner = moof(inner, longer);
+        case "trun" -> {
+          samples += b.getInt(at + 12);
+          ByteBuffer.wrap(inner).putInt(16, b.getInt(at + 16) + longer); // both files have a data offset
+        }
+        default -> {
+          // stays as it is
+        }
+      }
+      out = join(out, inner);
+      at += size;
+    }
+    String type = new String(box, 4, 4, StandardCharsets.US_ASCII);
+    return type.equals("traf") ? box(type, out, box("senc", u32(0), u32(samples), new byte[8 * samples])) : box(type, out);
+  }
+
   // ---------------------------------------------------------------- MPEG-TS
 
-  /** A program association table, and a program map table with streams of these types. */
+  /** The tables of a program with streams of these types, and a packet for each stream. The first one has the clock. */
   public static byte[] ts(int... types) {
+    byte[] out = tables(types);
+    for (int i = 0; i < types.length; i++) {
+      boolean clock = i == 0;
+      byte[] field = clock ? hex("07 10 000000007E00") : hex("01 00");
+      byte[] media = new byte[184 - field.length];
+      Arrays.fill(media, (byte) 0x5A);
+      boolean video = types[i] == 0x1B || types[i] == 0x24 || types[i] == 0xDB;
+      byte[] start = hex("000001" + (video ? "E0" : "C0") + "0000 80 80 05 21 00 01 00 01");
+      System.arraycopy(start, 0, media, 0, start.length);
+      out = join(out, new byte[] {0x47}, u16(0x4000 | 0x101 + i), hex("30"), field, media);
+    }
+    return out;
+  }
+
+  /** A program association table, and a program map table with streams of these types. */
+  public static byte[] tables(int... types) {
     byte[] streams = new byte[0];
     for (int i = 0; i < types.length; i++) {
       streams = join(streams, stream(types[i], 0x101 + i, new byte[0]));
@@ -299,13 +354,26 @@ public final class DrmMedia {
 
   public static byte[] pat(int map) {
     byte[] programs = join(u16(1), u16(0xE000 | map));
-    return packet(0, join(new byte[] {0}, u16(0xB000 | programs.length + 9), hex("0001 C1 00 00"), programs, u32(0)));
+    return packet(0, checked(new byte[] {0}, u16(0xB000 | programs.length + 9), hex("0001 C1 00 00"), programs));
   }
 
   /** @param descriptors what is said about the whole program */
   public static byte[] pmt(byte[] descriptors, byte[] streams) {
-    return join(new byte[] {2}, u16(0xB000 | descriptors.length + streams.length + 13), hex("0001 C1 00 00 E101"),
-        u16(0xF000 | descriptors.length), descriptors, streams, u32(0));
+    return checked(new byte[] {2}, u16(0xB000 | descriptors.length + streams.length + 13), hex("0001 C1 00 00 E101"),
+        u16(0xF000 | descriptors.length), descriptors, streams);
+  }
+
+  /** A table with its checksum, CRC-32/MPEG-2, behind it. */
+  public static byte[] checked(byte[]... parts) {
+    byte[] table = join(parts);
+    int crc = -1;
+    for (byte v : table) {
+      for (int bit = 7; bit >= 0; bit--) {
+        boolean odd = (crc < 0) != ((v >> bit & 1) != 0);
+        crc = crc << 1 ^ (odd ? 0x04C11DB7 : 0);
+      }
+    }
+    return join(table, u32(crc));
   }
 
   /** One packet that starts with a section. */
