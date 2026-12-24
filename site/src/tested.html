@@ -45,8 +45,9 @@
     </div>
     <dl class="t-list">
       <div><dt>A missing or misplaced <code>EXT-X-DISCONTINUITY</code></dt><dd>Only the media shows that the encoder started anew. With segments downloaded, <a href="/checks/TIMESTAMPS_JUMP">TIMESTAMPS_JUMP</a> can find it.</dd></div>
-      <div><dt>A missing <code>EXT-X-KEY</code></dt><dd>The segments after it are still encrypted, and the playlist no longer says so.</dd></div>
-      <div><dt>A missing <code>EXT-X-BYTERANGE</code></dt><dd>Without one, the segment is the whole file, which is allowed.</dd></div>
+      <div><dt>A missing <code>EXT-X-KEY</code></dt><dd>The segments after it are still encrypted, and the playlist no longer says so. With segments downloaded, <a href="/checks/TS_SYNC_LOST">TS_SYNC_LOST</a> can find it.</dd></div>
+      <div><dt>A missing <code>EXT-X-BYTERANGE</code></dt><dd>Without one, the segment is the whole file, which is allowed. With segments downloaded, <a href="/checks/SEGMENT_DURATION_MISMATCH">SEGMENT_DURATION_MISMATCH</a> can find it.</dd></div>
+      <div><dt>A missing <code>EXT-X-MAP</code> after another one</dt><dd>The segments of an ad are then put together with the start of the main video. Only decoding shows that: <a href="/checks/MEDIA_DAMAGED">MEDIA_DAMAGED</a>, with <code>--content</code>.</dd></div>
       <div><dt>A number that is wrong, but possible</dt><dd>A delta update can say that it skips 7,000 segments instead of 7, and only the full playlist shows that it doesn't.</dd></div>
     </dl>
     <p class="t-note">The 19 checks that were new in 1.0, and later ones, come from looking at what was missed. That makes this a way to find gaps, and no score to compare tools with: the analyzer has now seen the questions.</p>

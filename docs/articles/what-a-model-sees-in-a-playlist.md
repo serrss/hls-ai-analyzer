@@ -2,9 +2,9 @@
 
 # What a language model sees in a playlist
 
-You can paste an HLS playlist into a chat and ask what is wrong with it. The answer sounds good. Is it right? And if it is, why write hundreds of rules in code?
+You can paste an HLS playlist into a chat and ask what is wrong with it. The answer sounds good. Is it right?
 
-Both can be measured. The [examples](../EXAMPLES.md) of this project are pairs: a short playlist with one mistake, and the same playlist without it. 117 of them break the specification itself. Three Claude models got all 234 playlists, one at a time, with a number before each line. They were told that the rules are RFC 8216 and the draft of its next edition, that many playlists are correct, and to name each mistake with its line. They didn't know what the analyzer says.
+That can be measured. The [examples](../EXAMPLES.md) of this project are pairs: a short playlist with one mistake, and the same playlist without it. 117 of them break the specification itself. Three Claude models got all 234 playlists, one at a time, with a number before each line. They were told that the rules are RFC 8216 and the draft of its next edition, that many playlists are correct, and to name each mistake with its line. They didn't know what the analyzer says.
 
 ## The result
 
@@ -58,7 +58,7 @@ Sonnet's are more interesting. All of them are about one question: do finished s
 | Claude Sonnet 5.6 | 2 of 94 |
 | Claude Opus 5.6 | 0 of 94 |
 
-In a chat, that hardly matters. In a build that fails or passes, a check that finds the same mistake on Monday and not on Tuesday is worse than none, because people stop believing it.
+In a chat, that hardly matters. A build that has to pass or fail needs the same answer every time.
 
 ## What this doesn't show
 
@@ -68,11 +68,9 @@ In a chat, that hardly matters. In a build that fails or passes, a check that fi
 - The models were asked through Claude Code, at medium effort, once in each run. Other instructions would give other numbers.
 - The rules need 0.15 seconds for all 234 playlists together. A model takes some seconds for each.
 
-## So who does what?
+## Try it with another model
 
-Rules for everything that has a clear answer: they are the same every time, cost nothing, and can stop a release. A model for what comes after: which of twelve findings is the cause of the others, what to change first, and how to say it to somebody who has never read the RFC. In [the AI review](../ai-review.md) of this project the model gets the findings and explains them, and its answer is compared with them before anybody sees it.
-
-To repeat the test, or to try it with another model:
+To repeat the test, or to ask a model that isn't in the table:
 
 ```sh
 mvn -q install -DskipTests && mvn -q -f web/pom.xml package
@@ -80,4 +78,4 @@ node evaluation/alone.mjs --model claude-opus-5-6
 node evaluation/alone.mjs --provider ollama --model qwen3
 ```
 
-The [script](../../evaluation/alone.mjs) and [all results](../../evaluation/README.md#what-a-model-finds-alone) are in the repository.
+The [script](../../evaluation/alone.mjs) and [all results](../../evaluation/README.md#what-a-model-finds-alone) are in the repository. [The AI review](../ai-review.md) of this project is another task: there, the model gets the findings of the checks and explains them. The documentation has the numbers for that, too.
