@@ -52,7 +52,7 @@ inputs:
 
 outputs:
   status:
-    description: OK, WARN or FAIL.
+    description: OK, WARN or FAIL, or ERROR when there is no report because the stream could not be loaded.
     value: ${{ steps.analyze.outputs.status }}
   report:
     description: Path of the JSON report.

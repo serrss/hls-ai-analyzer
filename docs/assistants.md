@@ -22,7 +22,7 @@ Then ask in your own words:
 
 - `analyze_stream` checks a stream and returns the report.
 - `explain_check` describes the check with this `code`.
-- `list_checks` lists the codes of all checks, or only those that contain the text in `contains`.
+- `list_checks` lists the codes of all checks, or only those with the text of `contains` in their code or description.
 
 The assistant chooses the arguments of `analyze_stream` from what you ask for:
 

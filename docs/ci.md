@@ -47,7 +47,7 @@ To check many streams in one job, give it a list in place of `url`, or the name 
 | `openai-api-key`, `anthropic-api-key`, `gemini-api-key` | A key for the [AI review](ai-review.md). Take it from a secret, too. |
 | `ai-provider` | Who does the review: `openai`, `anthropic`, `gemini` or `ollama`. By default the first one with a key. |
 
-The outputs are `status` (`OK`, `WARN` or `FAIL`) and the paths of three reports: `report` for JSON, `markdown` and `sarif`. The action sets `-f`, `-o`, `--json` and `--sarif` itself, so leave these out of `args`.
+The outputs are `status` (`OK`, `WARN` or `FAIL`) and the paths of three reports: `report` for JSON, `markdown` and `sarif`. When the stream can't be loaded, there is no report, and `status` is `ERROR`. The action sets `-f`, `-o`, `--json` and `--sarif` itself, so leave these out of `args`.
 
 ### Findings on the lines of a pull request
 

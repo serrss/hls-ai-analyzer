@@ -66,7 +66,7 @@ hls-analyzer --no-ai --json report.json --html report.html --junit report.xml ht
 | `quality` | With [`--quality`](segments.md#compare-the-qualities): how good each quality looks. |
 | `fixes` | With [`--fix`](compare-and-correct.md#correct-what-is-obvious): each change, before and after. |
 | `ai` | The [AI review](ai-review.md), when there is one. |
-| `notes` | What wasn't checked, and why. |
+| `notes` | Remarks about the run, such as what wasn't checked and why. |
 | `url`, `playlistType`, `startedAt`, `durationMs` | What was checked, when, and how long that took. |
 | `schemaVersion`, `tool`, `version` | Which kind of report this is, and what wrote it. |
 
