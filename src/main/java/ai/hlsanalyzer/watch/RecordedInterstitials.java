@@ -49,17 +49,18 @@ final class RecordedInterstitials {
   private void add(UnaryOperator<String> range, URI base, int depth) {
     String type = range.apply("CLASS");
     if (DateRange.INTERSTITIAL_CLASS.equals(type)) {
-      addAsset(range.apply("X-ASSET-URI"));
+      addAsset(base, range.apply("X-ASSET-URI"));
       read(Uris.resolve(base, range.apply("X-ASSET-LIST")), (list, at) ->
-          list.path("ASSETS").forEach(a -> addAsset(a.path("URI").textValue())));
+          list.path("ASSETS").forEach(a -> addAsset(at, a.path("URI").textValue())));
     } else if (DateRange.SCHEDULE_CLASS.equals(type) && depth < MAX_DEPTH) {
       read(Uris.resolve(base, range.apply("X-URI")), (schedule, at) ->
           schedule.path("DATERANGES").forEach(r -> add(name -> r.path(name).textValue(), at, depth + 1)));
     }
   }
 
-  private void addAsset(String address) {
-    URI uri = Uris.resolve(null, address);
+  /** The address must be absolute. The check of the stream reports one that isn't, and some players load it anyway. */
+  private void addAsset(URI base, String address) {
+    URI uri = Uris.resolve(base, address);
     if (uri != null && uri.getHost() != null) {
       playlists.add(uri);
     }

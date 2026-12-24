@@ -259,6 +259,20 @@ class RecordingCheckerTest {
     }
   }
 
+  /** A mistake that the report can only name when it is about the program. */
+  @Test
+  void anAdWithARelativeAddress() throws Exception {
+    Har har = ad(new Har().playlist(ADS + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-URI=\"car.m3u8\""))), "car");
+    assertEquals(List.of("program.m3u8", "car.m3u8"), names(har));
+    AnalysisReport r = open(har, null);
+    assertTrue(r.findings().stream().anyMatch(f -> f.message().contains("X-ASSET-URI")), r.findings().toString());
+    assertTrue(note(r, "other stream").contains("car.m3u8"), r.notes().toString()); // it wasn't checked
+
+    Har list = json(new Har().playlist(BASE + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-LIST=\"" + ADS + "list.json\""))),
+        ADS + "list.json", "{\"ASSETS\":[{\"URI\":\"tea.m3u8\",\"DURATION\":24}]}");
+    assertEquals(List.of("program.m3u8", "tea.m3u8"), names(ad(list, "tea")));
+  }
+
   @Test
   void aProgramThatSchedulesItself() throws Exception {
     Har har = new Har().playlist(BASE + "program.m3u8", program(interstitial("ad", "DURATION=24,X-ASSET-URI=\"" + BASE + "program.m3u8\"")));
