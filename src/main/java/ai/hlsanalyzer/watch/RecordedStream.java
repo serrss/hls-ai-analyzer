@@ -3,12 +3,15 @@ package ai.hlsanalyzer.watch;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Recording;
+import ai.hlsanalyzer.playlist.Uris;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -26,7 +29,7 @@ public record RecordedStream(Recording recording, URI uri, List<URI> others) {
   }
 
   /**
-   * Opens the stream with {@code text} in its URL, or the one with the most requests.
+   * Opens the stream with {@code text} in its URL, or the one with the most requests that isn't an ad in another one.
    *
    * @throws IOException    when the file can't be read or isn't a recording
    * @throws FetchException when the stream isn't in it
@@ -64,8 +67,11 @@ public record RecordedStream(Recording recording, URI uri, List<URI> others) {
   /** Adds what the recording shows about the stream to its report. */
   public AnalysisReport check(AnalysisReport report) {
     AnalysisReport r = RecordingChecker.check(recording, uri, report);
-    return others.isEmpty() ? r : r.withExtra(List.of(), List.of("The recording also has " + others.size()
-        + " other stream(s); --stream TEXT checks one of them: " + others.stream().limit(MAX_OTHERS).map(URI::toString)
-        .collect(Collectors.joining(", ")) + (others.size() > MAX_OTHERS ? ", …" : "") + "."), null);
+    Set<String> checked = report.playlists().stream().map(p -> Uris.resolve(null, p.uri())).filter(Objects::nonNull)
+        .map(Recording::key).collect(Collectors.toSet());
+    List<URI> left = others.stream().filter(u -> !checked.contains(Recording.key(u))).toList(); // ads are checked with their stream
+    return left.isEmpty() ? r : r.withExtra(List.of(), List.of("The recording also has " + left.size()
+        + " other stream(s); --stream TEXT checks one of them: " + left.stream().limit(MAX_OTHERS).map(URI::toString)
+        .collect(Collectors.joining(", ")) + (left.size() > MAX_OTHERS ? ", …" : "") + "."), null);
   }
 }

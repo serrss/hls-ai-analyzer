@@ -211,7 +211,7 @@ public final class Main implements Callable<Integer> {
 
   @Option(names = "--stream", paramLabel = "TEXT",
       description = "With a .har file that has several streams: check the one with TEXT in its URL (default: the one with "
-          + "the most requests).")
+          + "the most requests that isn't an ad in another one).")
   String stream;
 
   @Option(names = {"-j", "--jobs"}, defaultValue = "4", paramLabel = "N",
