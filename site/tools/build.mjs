@@ -13,6 +13,8 @@ const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
 const read = (...p) => readFileSync(join(...p), "utf8");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** A browser would break --profile after its hyphens. */
+const whole = (html) => html.replace(/--[a-z]+(?:-[a-z]+)*/g, '<span class="nb">$&</span>');
 const fail = (why) => { console.error(`site: ${why}`); process.exit(1); };
 
 // ---- the list of checks, from the same table the analyzer reads
@@ -244,7 +246,7 @@ const checkRows = groups.map((g) => `
         <ul>${g.checks.map((c) => `
           <li class="ck ${level(c.severity)}" id="${c.code}" data-sev="${esc(c.severity.toLowerCase())}${fixable.has(c.code) ? " fix" : ""}">
             <a class="ck-code" href="/checks/${c.code}">${c.code}</a><span class="sev">${esc(c.severity[0] + c.severity.slice(1).toLowerCase().replace(" / ", " or "))}</span>
-            <p>${esc(c.text)}</p>${c.reference ? `<span class="f-ref">${esc(c.reference)}</span>` : ""}</li>`).join("")}
+            <p>${whole(esc(c.text))}</p>${c.reference ? `<span class="f-ref">${esc(c.reference)}</span>` : ""}</li>`).join("")}
         </ul></section>`).join("");
 // A check with two severities counts once, as the higher one, which is listed first.
 const count = (sev) => checks.filter((c) => c.severity.startsWith(sev)).length;
@@ -494,13 +496,13 @@ const rulePage = (c, group) => {
   const needs = NEEDS[group.name] ?? (example ? null : ["", "The analyzer needs the stream for it, because a playlist alone doesn't show it."]);
   const side = (n, name) => n ? `<a href="/checks/${n.code}">${name}<b>${wrap(n.code)}</b></a>` : "<span></span>";
   return {
-    code: c.code, title: wrap(c.code), text: esc(c.text), section: esc(group.name), group: slug(group.name), example: shown, robots: example ? "" : '\n<meta name="robots" content="noindex, follow">',
+    code: c.code, title: wrap(c.code), text: esc(c.text), lede: whole(esc(c.text)), section: esc(group.name), group: slug(group.name), example: shown, robots: example ? "" : '\n<meta name="robots" content="noindex, follow">',
     facts: `<li class="sev ${level(c.severity)}">${word(c.severity)}</li>${c.reference ? `<li>${specLink(c.reference)}</li>` : ""}`,
     explains: example ? "Prints this explanation and the example." : "Prints this explanation.",
     fixes: fixable.has(c.code) ? `
       <div><dt><code>--fix corrected/</code></dt><dd>Writes a corrected playlist into this folder, when only one correction makes sense.</dd></div>` : "",
     needs: needs ? `
-      <div><dt><code>java -jar hls-analyzer.jar --no-ai ${needs[0] === "session.har" ? "session.har" : `${needs[0] ? `${needs[0]} ` : ""}https://example.com/master.m3u8`}</code></dt><dd>${needs[1]}</dd></div>` : "",
+      <div><dt><code>${whole(`java -jar hls-analyzer.jar --no-ai ${needs[0] === "session.har" ? "session.har" : `${needs[0] ? `${needs[0]} ` : ""}https://example.com/master.m3u8`}`)}</code></dt><dd>${needs[1]}</dd></div>` : "",
     reading: reading(c.code, group), neighbours: side(group.checks[i - 1], "Previous") + side(group.checks[i + 1], "Next"),
   };
 };
