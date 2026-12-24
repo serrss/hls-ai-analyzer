@@ -40,6 +40,7 @@
 .d-table th, .d-table td { padding: 10px 22px 11px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: baseline; font-size: 15.5px; line-height: 1.5; }
 .d-table th { color: var(--faint); font-size: 14px; font-weight: 500; }
 .d-table td:first-child { color: var(--text); }
+@media (min-width: 641px) { .d-table td:first-child > a[data-check] { white-space: nowrap; } .d-table td:first-child > a wbr { display: none; } }
 .d-table .n { text-align: right; font-variant-numeric: tabular-nums; font-feature-settings: "zero" 0; }
 .d-table th:last-child, .d-table td:last-child { padding-right: 0; }
 .note { padding: 14px 20px 15px; border-radius: var(--r); background: var(--panel); box-shadow: 0 0 0 1px var(--line); }

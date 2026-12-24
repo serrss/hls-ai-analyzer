@@ -22,6 +22,9 @@ const LINE = /^(<|>|```|~~~|[*+] |\d+\) |#{5,} |=+$|-+$|([*_-])( *\2){2,}$|\[[^\
 const BOLD = /^\*\*((?:``(?:[^`]|`(?!`))+``|`[^`]+`|\\.|[^`\\])+?)\*\*(?!\*)/, ITALICS = /^\*(?![\s*])((?:``(?:[^`]|`(?!`))+``|`[^`]+`|\\.|\*\*[^*]+\*\*|[^`\\*])+?)(?<!\s)\*(?!\*)/;
 const WORDS = /~~|&(\w+|#\w+);|(?<!\w)_+(?=\S)[^_]*(_[^_]+)*_+(?!\w)/;
 
+/** The code of a check may break after an underscore, not in the middle of a word. */
+const breakable = (code) => code.replaceAll("_", "_<wbr>");
+
 /**
  * Bold, italics, code and links in one line of text.
  * @param link  turns the target of a link into an address, or fails
@@ -33,11 +36,11 @@ export function inline(text, { link, check }, linked = false) {
     let m;
     if ((m = rest.match(/^(`+)(.+?)\1(?!`)/))) {
       const code = inCode(m[2]);
-      out += check(code) && !linked ? `<a data-check="${code}" href="/checks/${code}">${code}</a>` : `<code>${esc(code)}</code>`;
+      out += check(code) && !linked ? `<a data-check="${code}" href="/checks/${code}">${breakable(code)}</a>` : `<code>${esc(code)}</code>`;
     } else if ((m = rest.match(/^\[((?:`[^`]*`|\[[^\][]*\]|[^\][`])*)\]\(([^)\s]+)\)/))) {
       const code = m[1].match(/^`(\w+)`$/)?.[1], to = link(m[2]);
       if (m[2].includes("(")) stop(rest); // the address can go on after the first ")"
-      out += code && check(code) && to === `/checks/${code}` ? `<a data-check="${code}" href="${to}">${code}</a>`
+      out += code && check(code) && to === `/checks/${code}` ? `<a data-check="${code}" href="${to}">${breakable(code)}</a>`
         : `<a href="${esc(to)}">${inline(m[1], { link, check }, true)}</a>`;
     } else if (/^(\*\*\*|!\[|<[a-z/!]|\[\^|\[[^\]]*\]\()/i.test(rest)) stop(rest);
     else if ((m = rest.match(BOLD))) out += `<b>${inline(m[1], { link, check }, linked)}</b>`;
