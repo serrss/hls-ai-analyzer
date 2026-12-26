@@ -345,7 +345,8 @@ public final class SubtitleChecker {
     int b = Math.min(to, from + 20);
     for (; a > 0 && from - a < 12 && !Character.isWhitespace(text.charAt(a - 1)); a--) { }
     for (; b < text.length() && b - to < 12 && !Character.isWhitespace(text.charAt(b)); b++) { }
-    return text.substring(a, b);
+    // Not through the middle of a character that Java has in two parts.
+    return text.substring(a > 0 && Character.isLowSurrogate(text.charAt(a)) ? a - 1 : a, b < text.length() && Character.isLowSurrogate(text.charAt(b)) ? b + 1 : b);
   }
 
   /** Players leave out a text that they already have. When its times differ, they show both. */

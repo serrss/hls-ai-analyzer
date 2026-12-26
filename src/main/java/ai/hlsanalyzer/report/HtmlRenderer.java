@@ -161,7 +161,7 @@ public final class HtmlRenderer implements ReportRenderer {
       h.append("</tr>\n");
       for (List<String> row : t.rows()) {
         h.append("<tr>");
-        row.forEach(c -> h.append("<td>").append(c.startsWith("  ") ? "&emsp;" : "").append(c.strip().lines().map(HtmlRenderer::esc).collect(Collectors.joining("<br>")))
+        row.forEach(c -> h.append("<td>").append(c.startsWith("  ") ? "&emsp;" : "").append(ReportRenderer.lines(c.strip()).stream().map(HtmlRenderer::esc).collect(Collectors.joining("<br>")))
             .append("</td>"));
         h.append("</tr>\n");
       }

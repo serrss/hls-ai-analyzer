@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /** Finds the ad breaks that are part of a media playlist, by the first of these signs that it has: cue tags, date ranges, folders. */
 final class AdBreaks {
@@ -224,6 +225,10 @@ final class AdBreaks {
     private final double[] offsets;
     /** The earliest date from each of them to the end, because dates can also jump back. */
     private final double[] earliest;
+    /** Which of them has the first date, the second and so on. */
+    private final int[] order;
+    private final double[] sorted;
+    private final double total;
 
     Clock(Playlist p) {
       double[] at = new double[p.segments().size()];
@@ -245,11 +250,21 @@ final class AdBreaks {
         offsets[i] = dates[i] - at[i];
         earliest[i] = i == n - 1 ? dates[i] : Math.min(dates[i], earliest[i + 1]);
       }
+      order = IntStream.range(0, n).boxed().sorted(Comparator.comparingDouble(i -> dates[i])).mapToInt(Integer::intValue).toArray();
+      sorted = Arrays.stream(order).mapToDouble(i -> dates[i]).toArray();
+      total = t;
     }
 
     Double position(String date) {
       OffsetDateTime when = PlaylistValidator.parseDateTime(date);
-      return when == null || offsets.length == 0 ? null : Double.valueOf(epoch(when) - offsets[last(earliest, epoch(when))]);
+      if (when == null || offsets.length == 0) {
+        return null;
+      }
+      // Ads often keep the dates of the day when somebody made them. The moment is in the part that was on air then, if there is one.
+      int part = order[last(sorted, epoch(when))];
+      double place = epoch(when) - offsets[part];
+      double end = part == places.length - 1 ? total : places[part + 1];
+      return place >= places[part] - 0.001 && place <= end + 0.001 ? place : epoch(when) - offsets[last(earliest, epoch(when))];
     }
 
     Instant date(double position) {

@@ -26,7 +26,7 @@ public record SubtitleText(Double zero, List<Cue> cues, String problem) {
   }
 
   private static final Pattern TAG = Pattern.compile("</?[a-zA-Z0-9][^<>]*>|</?>");
-  private static final Pattern REFERENCE = Pattern.compile("&(?:#(\\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]{2,8}[1-4]{0,2}));");
+  private static final Pattern REFERENCE = Pattern.compile("&(?:#(\\d{1,9})|#[xX]([0-9a-fA-F]{1,7})|([a-zA-Z]{2,8}[1-4]{0,2}));");
 
   /** The names that HTML has for the characters from 160 to 255. */
   private static final String LATIN = "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil "
@@ -94,7 +94,11 @@ public record SubtitleText(Double zero, List<Cue> cues, String problem) {
         : character(m.group(1) != null ? Integer.parseInt(m.group(1)) : Integer.parseInt(m.group(2), 16)))).strip();
   }
 
+  /** As in a browser, which shows U+FFFD for a number that no character has. */
   private static String character(int code) {
-    return code >= 128 && code < 160 ? WINDOWS.substring(code - 128, code - 127) : code >= ' ' && Character.isValidCodePoint(code) ? Character.toString(code) : "";
+    if (code == 0 || !Character.isValidCodePoint(code) || code >= Character.MIN_SURROGATE && code <= Character.MAX_SURROGATE) {
+      return "\uFFFD";
+    }
+    return code >= 128 && code < 160 ? WINDOWS.substring(code - 128, code - 127) : code >= ' ' ? Character.toString(code) : "";
   }
 }

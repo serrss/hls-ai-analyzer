@@ -8,6 +8,7 @@ import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.testutil.CaptionMedia;
 import ai.hlsanalyzer.testutil.Dialogs;
+import ai.hlsanalyzer.testutil.DrmMedia;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.validate.Finding;
@@ -468,6 +469,35 @@ class SubtitleCheckerTest {
       assertNothing();
     }
 
+    /** Subtitles for people who can't hear also have the songs, and what there is to hear. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u266A Line %d of the song \u266A", "\u266A Line %d\nof the song \u266A", "# Line %d of the song #", "[DOOR %d OPENS]", "- [Music %d]", "(dog barks %d times)"})
+    void whatNobodySays(String text) {
+      List<Cue> more = IntStream.range(0, 40).mapToObj(i -> new Cue(610 + i * 7, 614 + i * 7, text.formatted(i))).toList();
+      playlist("en", 900, join(dialog("en", 0, 600), more)).playlist("fr", 900, dialog("fr", 0, 600));
+      choice("English SDH", "en", "en").choice("Français", "fr", "fr");
+      assertNothing();
+    }
+
+    /** A sound and a sentence, or a song that somebody talks about. */
+    @ParameterizedTest
+    @ValueSource(strings = {"(laughs) Tell me more, number %d.", "[Mary] Tell me more, number %d.", "Do you know \u266A number %d?"})
+    void whatSomebodySaysBesides(String text) {
+      List<Cue> more = IntStream.range(0, 40).mapToObj(i -> new Cue(610 + i * 7, 614 + i * 7, text.formatted(i))).toList();
+      playlist("en", 900, join(dialog("en", 0, 600), more)).playlist("fr", 900, dialog("fr", 0, 600));
+      choice("English SDH", "en", "en").choice("Français", "fr", "fr");
+      assertFrench("have no text after 9:57, and the stream ends at 15:00. \"English SDH\" (en) has 40 there.");
+    }
+
+    /** Not every playlist says it with the attribute. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Français (forced)", "French - Forced", "FORCED"})
+    void forcedByTheirName(String name) {
+      playlist("en", 1200, dialog("en", 0, 1200)).playlist("de", 1200, dialog("de", 0, 1200)).playlist("fr", 1200, lines("GARE CENTRALE"));
+      choice("English", "en", "en").choice("Deutsch", "de", "de").choice(name, "fr", "fr");
+      assertNothing();
+    }
+
     /** It has the most text where nobody in the film speaks. */
     @Test
     void aCommentaryAsTheOnlyOther() {
@@ -765,6 +795,19 @@ class SubtitleCheckerTest {
       file("a", dialog("en", 0, 600)).file("b", List.of()).choice("English", "en", "a").choice("Deutsch", "de", "b");
       net.ok(BASE + "b.vtt", "<html><body>Not found</body></html>".getBytes(StandardCharsets.UTF_8), "text/html");
       assertOnly(Severity.WARNING, "SUBTITLES_INCOMPLETE", "b", "The subtitles \"Deutsch\" (de) have no text at all. \"English\" (en) has 149 there.");
+      assertEquals(List.of("--subtitles: some files of \"Deutsch\" (de) could not be read: they are neither WebVTT nor IMSC."), notes(check()));
+    }
+
+    /** A player may still show them, so nobody can say that they are empty. */
+    @Test
+    void webVttInsideOfMp4() {
+      file("a", dialog("en", 0, 600)).choice("English", "en", "a").choice("Deutsch", "de", "b");
+      net.ok(BASE + "wvtt.mp4", DrmMedia.init(CaptionMedia.track(1, "text", "wvtt")), "video/mp4");
+      net.ok(BASE + "b.m4s", CaptionMedia.imsc(0, 600, CaptionMedia.ttml("", "")), "video/mp4");
+      net.ok(BASE + "b.m3u8", "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:600\n#EXT-X-MAP:URI=\"wvtt.mp4\"\n#EXTINF:600,\nb.m4s\n#EXT-X-ENDLIST\n");
+      AnalysisReport report = check();
+      assertEquals(List.of(), about(report));
+      assertEquals(List.of("--subtitles: some files of \"Deutsch\" (de) could not be read: they are WebVTT inside of MP4."), notes(report));
     }
 
     /** The server says that it doesn't have the second of three files. */
@@ -837,6 +880,28 @@ class SubtitleCheckerTest {
 
   // ---------------------------------------------------------------- the table
 
+  /** A text of 15 s is in four files here, whole or in parts. The same words after a pause are another text. */
+  @ParameterizedTest
+  @EnumSource(Files.class)
+  void aTextInSeveralFilesIsOneText(Files how) {
+    playlist("a", 60, how, List.of(new Cue(4, 19, "To be continued"), new Cue(30, 33, "Go!"), new Cue(37, 40, "Go!"))).choice("English", "en", "a");
+    Subtitles.Track track = check().subtitles().tracks().get(0);
+    assertEquals(3, track.texts());
+    assertEquals(1.0, track.charactersPerSecond(), "15 characters in 15 s");
+  }
+
+  /** Java has them in two parts, and the example in the message begins and ends in the middle of a long word. */
+  @ParameterizedTest
+  @ValueSource(ints = {5, 6, 7})
+  void noHalfCharactersInTheExample(int before) {
+    String smile = "\uD83D\uDE00";
+    String word = "x".repeat(before % 2) + smile.repeat(before) + "caf\u00C3\u00A9" + "x".repeat(before % 2) + smile.repeat(before + 3);
+    playlist("a", 60, lines(word, word, "Good morning.")).choice("A", "en", "a");
+    String message = about(check()).get(0).message();
+    assertEquals(message, new String(message.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8), "half of a character becomes a question mark");
+    assertTrue(message.contains(smile + "caf\u00C3\u00A9"), message);
+  }
+
   @Nested
   class Overview {
 
@@ -848,7 +913,7 @@ class SubtitleCheckerTest {
       assertEquals("Subtitles", table.title());
       assertEquals(List.of("Track", "LANGUAGE", "Text is in", "Texts", "Last text", "Reading speed"), table.header());
       assertEquals(List.of("English", "en-US", "English", "150 texts", "until 9:56"), table.rows().get(0).subList(0, 5));
-      assertEquals(List.of("Deutsch", "de", "not clear", "1 texts", "until 0:07", "4 characters/s"), table.rows().get(1));
+      assertEquals(List.of("Deutsch", "de", "not clear", "1 text", "until 0:07", "4 characters/s"), table.rows().get(1));
       assertEquals(List.of("Italiano", "none", "not clear", "0 texts", "", ""), table.rows().get(2));
     }
 

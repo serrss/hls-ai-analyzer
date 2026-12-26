@@ -99,6 +99,7 @@ final class KnownPlayers {
         .neverOpens(NO_TS, SAMPLE_AES)
         .neverOpens(ONLY_TS, WIDEVINE, FAIRPLAY, PLAYREADY)
         .shows(0, FMP4)
+        .needsSubtitles() // tried with 1.7.5 in Chrome
         .knows(LOW_LATENCY, INTERSTITIALS, GAPS, I_FRAMES, VARIABLES);
   }
 

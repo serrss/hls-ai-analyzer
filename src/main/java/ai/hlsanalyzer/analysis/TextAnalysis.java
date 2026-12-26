@@ -68,10 +68,10 @@ public final class TextAnalysis {
    *
    * @param all     the playlist that a player opens first, then those it lists
    * @param checked what is known about their segments
-   * @param refused the kinds of files that a web page can't load, see {@link CorsChecker#refused()}
+   * @param refused what a web page can't load, see {@link CorsChecker#refused()}
    * @return null when there is nothing to play
    */
-  public static List<PlayerReport> players(List<Document> all, List<PlaylistReport> checked, List<Players.Wanted> wanted, Set<String> refused) {
+  public static List<PlayerReport> players(List<Document> all, List<PlaylistReport> checked, List<Players.Wanted> wanted, Players.Refused refused) {
     Document top = all.get(0);
     Playlist first = PlaylistParser.parse(top.text() == null ? "" : top.text(), top.uri());
     if (!first.startsWithExtM3u() || first.segments().isEmpty() && first.variants().isEmpty()) {

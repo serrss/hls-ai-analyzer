@@ -370,8 +370,9 @@ public final class SegmentChecker {
         bitrateKbps, s.encrypted(), probe, error).with(content).with(captions(init, data, protection, samples)).with(container);
     Set<String> formats = protection == null ? Set.of() : Mp4Samples.formats(init);
     if (formats.contains("stpp")) {
-      report = report.withImsc(samples ? null : Imsc.check(init, data, uri, findings));
+      report = report.withText("stpp", samples ? null : Imsc.check(init, data, uri, findings));
     } else if (formats.contains("wvtt")) {
+      report = report.withText("wvtt", null);
       findings.add(finding(Severity.WARNING, "WEBVTT_IN_MP4", "These subtitles are WebVTT inside of MP4. In HLS, WebVTT is always a text file, and only IMSC is in "
           + "MP4, so players don't have to know this and can show nothing.", uri, null, "RFC 8216 §3.5"));
     }

@@ -35,7 +35,7 @@ Nothing is played for this, and nothing but the stream is loaded. It is a compar
 | `yes` | At least one quality plays with its sound. The points next to it say what else to expect. |
 | `yes, from 2020` | The same for TVs of 2020 and later. The TV has the player, so older models don't get better. |
 | `partly` | Some qualities, sound tracks or subtitles don't play. |
-| `maybe` | It depends on the browser or the device, or the documentation doesn't say it. |
+| `maybe` | It depends on the browser or the device, or nothing says it: the documentation doesn't, or the stream has no `CODECS` and no segment was read with ffprobe. |
 | `no` | The stream needs something that isn't supported, in every quality. |
 
 [hls-ai-analyzer.com/players](https://hls-ai-analyzer.com/players) shows the same for a stream or a playlist, in the browser.
@@ -46,7 +46,7 @@ Nothing is played for this, and nothing but the stream is loaded. It is a compar
 hls-analyzer --no-ai --players hls.js,apple,tizen:2019,webos:2020 https://example.com/master.m3u8
 ```
 
-A player that you name has to play the stream. If it can't, that is an error (`PLAYER_CANNOT_PLAY`), and the exit code is `1`, so a [CI job](ci.md) stops before viewers notice. If it leaves something out, that is a warning (`PLAYER_LEAVES_OUT`):
+A player that you name has to play the stream. If it can't, that is an error (`PLAYER_CANNOT_PLAY`), and the exit code is `1`, so a [CI job](ci.md) stops before viewers notice. If it is certain to leave something out, that is a warning (`PLAYER_LEAVES_OUT`):
 
 ```text
 Findings
@@ -66,6 +66,8 @@ Findings
 | `tizen` | The player of Samsung TVs, from Tizen 2.3 (2015) to 10.0 (2026). |
 
 The year after `webos` or `tizen` is the oldest model that has to play it. `all,tizen:2019` shows all players and makes one of them a condition.
+
+With [a list of streams](many-streams.md), the reports in HTML and JSON have the table of each stream. The ones in text and Markdown stay short: they have the findings, so name the players there.
 
 ## On a web page
 
@@ -91,6 +93,11 @@ Findings
 
 For each server, it is one request per kind of file: playlists, keys, initialization sections, segments, subtitles and ads. The simplest answer that works everywhere is `Access-Control-Allow-Origin: *`, as long as the player doesn't send cookies. Requests for DRM licenses aren't checked, and neither are players that send headers of their own.
 
+If the page can load some qualities, sound tracks or subtitles and not others, `--players` says `partly`. Two cases are worse than they look, and get a `no`:
+
+- **The default sound track is blocked.** Players start with it and don't try another one.
+- **The default subtitles are blocked, and the player is hls.js.** It stops within a few seconds, although pictures and sound are fine. If they aren't the default, it stops when a viewer turns them on.
+
 `--origin` works without `--players`, too. Safari doesn't need the permission when the page gives the address to a `<video>` element, and neither do apps. [It plays in VLC, but not on your web page](articles/plays-in-vlc-not-on-your-page.md) shows what these mistakes look like in a player, and how to find them with curl.
 
 ## What the answers are based on
@@ -106,7 +113,7 @@ This is what the documentation said on December 26, 2026. When a maker changes s
 - **LG** ([streaming and DRM](https://webostv.developer.lge.com/develop/specifications/streaming-protocol-drm), [codecs](https://webostv.developer.lge.com/develop/specifications/video-audio-260), [model years](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine)). HLS version 3 before 2018, 5 until 2019 and 7 since 2020. AES-128 is the only encryption. The sound has to be cut like the video. LG doesn't mention fMP4: it needs version 6, so the answer is 2020.
 - **Samsung** ([general specifications](https://developer.samsung.com/smarttv/develop/specifications/general-specifications.html), [media](https://developer.samsung.com/smarttv/develop/specifications/media-specifications.html)). HLS version 3 in 2015, 7 since 2016 and 10 since 2024. AES-128 only in MPEG-TS, Widevine and PlayReady only in fMP4, both since 2017. No variables, no content steering, no gaps.
 
-Two of these players were also asked directly. 27 small streams, each with another container, codec or encryption, ran in Chrome with hls.js 1.7.5 and in AVPlayer on macOS 26.5. Wherever the answer is `yes` or `no`, the player did the same. With HEVC in MPEG-TS, AVPlayer plays the sound and shows no picture, and that is a `no` here.
+Two of these players were also asked directly. 27 small streams, each with another container, codec or encryption, ran in Chrome with hls.js 1.7.5 and in AVPlayer on macOS 26.5. Wherever the answer is `yes` or `no`, the player did the same. With HEVC in MPEG-TS, AVPlayer plays the sound and shows no picture, and that is a `no` here. 24 more streams ran in Chrome on a page that wasn't allowed to load some part of them, with the same result.
 
 For TVs, the answers are about the player of the TV. An app can bring another one, such as hls.js or Shaka Player, and then their answers count. A player must not play a stream whose `EXT-X-VERSION` is higher than what it knows ([RFC 8216, section 6.3.1](https://www.rfc-editor.org/rfc/rfc8216#section-6.3.1)), so the version alone can lead to a `no`, even if a real TV isn't that strict.
 

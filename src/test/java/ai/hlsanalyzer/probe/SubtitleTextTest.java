@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import ai.hlsanalyzer.probe.SubtitleText.Cue;
 import ai.hlsanalyzer.testutil.CaptionMedia;
 import ai.hlsanalyzer.testutil.CaptionMedia.Sample;
+import ai.hlsanalyzer.testutil.DrmMedia;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
@@ -134,6 +136,40 @@ class SubtitleTextTest {
       assertEquals(List.of(text), shown(line));
     }
 
+    /** What HTML has a name for. A browser shows a name that it doesn't know as it is. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '~', value = {"&Uuml;ber|\u00DCber", "na&iuml;ve|na\u00EFve", "&iquest;Qu&eacute;?|\u00BFQu\u00E9?", "Stra&szlig;e|Stra\u00DFe",
+        "&Agrave; la|\u00C0 la", "Ha&yuml;|Ha\u00FF", "&OElig;uvre|\u0152uvre", "Wait&hellip;|Wait\u2026", "9&ndash;5|9\u20135", "No&mdash;|No\u2014", "&ldquo;Stay&rdquo;|\u201CStay\u201D",
+        "Don&rsquo;t|Don\u2019t", "&laquo;Oui&raquo;|\u00ABOui\u00BB", "m&sup2;|m\u00B2", "&frac12; past|\u00BD past", "5 &euro;|5 \u20AC", "&sung; Hey|\u266A Hey", "sylla&shy;ble|syllable",
+        "One&ensp;two|One two", "&foo;|&foo;", "&eacutes;|&eacutes;", "&EACUTE;|&EACUTE;", "&;|&;", "&#;|&#;", "&#x;|&#x;", "Q&A; then|Q&A; then"})
+    void namesOfCharacters(String line, String text) {
+      assertEquals(List.of(text), shown(line));
+    }
+
+    /** Old tools write the numbers that Windows had for quotes and dashes. A browser shows what they mean. */
+    @Test
+    void numbersOfWindows() {
+      for (int i = 128; i < 160; i++) {
+        String character = new String(new byte[] {(byte) i}, Charset.forName("windows-1252"));
+        String expected = "a" + (character.equals("\uFFFD") ? Character.toString(i) : character) + "b";
+        assertEquals(List.of(expected), shown("a&#" + i + ";b"));
+        assertEquals(List.of(expected), shown("a&#x" + Integer.toHexString(i) + ";b"));
+      }
+      assertEquals(List.of("Don\u2019t"), shown("Don&#146;t"));
+    }
+
+    /** No character has them, and half of one is none. */
+    @ParameterizedTest
+    @ValueSource(strings = {"&#0;", "&#x0;", "&#xD800;", "&#57343;", "&#1114112;", "&#x110000;", "&#999999999;", "&#xFFFFFFF;"})
+    void numbersWithoutACharacter(String number) {
+      assertEquals(List.of("a\uFFFDb"), shown("a" + number + "b"));
+    }
+
+    @Test
+    void charactersBeyondTheFirst65536() {
+      assertEquals(List.of("\uD83D\uDE00 \uD83D\uDE00"), shown("&#128512; &#x1F600;"));
+    }
+
     @Test
     void twoSpeakersAndTwoLines() {
       assertEquals(List.of("- Where are you?\n- Here."), shown("<v Mary>- Where are you?</v>\n<v John>- Here.</v>"));
@@ -145,6 +181,22 @@ class SubtitleTextTest {
       byte[] file = bytes("WEBVTT\n\n00:01.000 --> 00:02.000\ncaf\u00E9\n");
       assertEquals(List.of("caf\uFFFD"), texts(SubtitleText.of(new String(file, StandardCharsets.UTF_8).getBytes(StandardCharsets.ISO_8859_1), NOTHING)));
     }
+  }
+
+  // ---------------------------------------------------------------- neither of them
+
+  /** HLS has WebVTT only as text files. */
+  @Test
+  void webVttInsideOfMp4() {
+    byte[] init = DrmMedia.init(CaptionMedia.track(1, "text", "wvtt"));
+    byte[] segment = imsc(0, 6, ttml("", ""));
+    assertEquals(new SubtitleText(null, List.of(), "they are WebVTT inside of MP4"), SubtitleText.of(segment, init));
+    assertEquals(new SubtitleText(null, List.of(), null), SubtitleText.of(NOTHING, init));
+  }
+
+  @Test
+  void video() {
+    assertEquals(SubtitleText.SOMETHING_ELSE, SubtitleText.of(CaptionMedia.ts(false, CaptionMedia.plain(false)), NOTHING).problem());
   }
 
   // ---------------------------------------------------------------- IMSC
@@ -200,6 +252,18 @@ class SubtitleTextTest {
         "\n  <span style=\"s1\">Good</span>\n  <span style=\"s1\">morning</span>\n"})
     void aSpaceBetweenTwoSpans(String content) {
       assertEquals("Good morning", text(content));
+    }
+
+    /** What has no times that this program knows is no reason to say that something is missing. */
+    @Test
+    void whyThereCanBeMore() {
+      assertNull(SubtitleText.of(imsc(100, 6, ttml("", "<p begin=\"101s\" end=\"103s\">One</p>")), imscInit()).problem());
+      assertNull(SubtitleText.of(imsc(100, 6, ttml("", "")), imscInit()).problem(), "nobody speaks");
+      assertEquals("they are pictures", SubtitleText.of(imsc(100, 6, ttml("xmlns:smpte=\"http://www.smpte-ra.org/schemas/2052-1/2010/smpte-tt\"",
+          "<div begin=\"101s\" end=\"103s\" smpte:backgroundImage=\"1.png\"/>")), imscInit()).problem());
+      SubtitleText unknown = SubtitleText.of(imsc(100, 6, ttml("", "<p begin=\"wallclock(2026-01-01T10:00:00)\">One</p>")), imscInit());
+      assertEquals("their times are written in a way that isn't supported here", unknown.problem());
+      assertEquals(List.of(), unknown.cues());
     }
 
     @Test

@@ -29,7 +29,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * For parity.test.mjs: runs the checks in Java. Reads one {@code {playlists, profile, now}} per line and writes one
@@ -125,7 +124,7 @@ public class Reference {
   /** Null when there is nothing to play. */
   private static Object players(JsonNode c) throws Exception {
     try {
-      return TextAnalysis.players(documents(c.get("playlists")), List.of(), Players.wanted(c.get("names").asText()), Set.of());
+      return TextAnalysis.players(documents(c.get("playlists")), List.of(), Players.wanted(c.get("names").asText()), Players.Refused.NOTHING);
     } catch (IllegalArgumentException e) {
       return Map.of("failed", e.getMessage());
     }

@@ -32,7 +32,7 @@ public record Subtitles(List<Track> tracks) {
     List<List<String>> rows = new ArrayList<>();
     for (Track t : tracks) {
       rows.add(List.of(t.name() == null ? file(t.playlist()) : t.name(), t.language() == null ? "none" : t.language(),
-          t.foundLanguage() == null ? "not clear" : Languages.nameOfText(t.foundLanguage(), t.language()), String.format(Locale.ROOT, "%,d texts", t.texts()),
+          t.foundLanguage() == null ? "not clear" : Languages.nameOfText(t.foundLanguage(), t.language()), String.format(Locale.ROOT, "%,d text%s", t.texts(), t.texts() == 1 ? "" : "s"),
           t.lastText() == null ? "" : "until " + Loudness.clock(t.lastText()), t.charactersPerSecond() == null ? "" : String.format(Locale.ROOT, "%.0f characters/s", t.charactersPerSecond())));
     }
     return new Table("Subtitles", "The language is recognized by the words and letters of the text. The reading speed is the median.",

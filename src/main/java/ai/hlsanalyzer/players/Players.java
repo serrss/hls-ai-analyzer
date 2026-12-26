@@ -31,8 +31,28 @@ public final class Players {
   public static final String ALL = "all";
   /** Of what isn't documented. A hostile playlist can have any number of codecs and key formats. */
   private static final int MAX_NAMES = 6;
-  /** Without these, a page plays nothing. */
-  private static final Set<String> VITAL = Set.of("playlists", "segments", "initialization sections", "keys");
+  /** The findings that say more about a file that a page can't load. */
+  private static final String REFUSED = " (CORS_BLOCKED or MIXED_CONTENT_BLOCKED)";
+
+  /**
+   * What the servers don't let a web page load: the kinds of files, such as "segments".
+   *
+   * @param top    of the playlist that a player opens first
+   * @param lists  of the other playlists, by their address in the master playlist
+   * @param others what belongs to no playlist
+   */
+  public record Refused(Set<String> top, Map<URI, Set<String>> lists, Set<String> others) {
+
+    public static final String STEERING = "steering manifest";
+    public static final Refused NOTHING = new Refused(Set.of(), Map.of(), Set.of());
+
+    /** For the playlist with this address. A page that can't load the first one doesn't get to any other. */
+    Set<String> of(URI playlist) {
+      Set<String> all = new LinkedHashSet<>(top);
+      all.addAll(playlist == null ? Set.of() : lists.getOrDefault(playlist, Set.of()));
+      return all;
+    }
+  }
 
   /**
    * A player that somebody asks for.
@@ -79,7 +99,9 @@ public final class Players {
       }
       Docs d = KnownPlayers.ALL.stream().filter(x -> x.id.equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException(
           "there is no player \"" + id + "\". Known are " + String.join(", ", names()) + " and " + ALL));
-      named.put(id, new Wanted(id, colon < 0 ? null : year(d, name.substring(colon + 1)), true));
+      // The year is that of the oldest model that has to play the stream, so of two years the earlier one counts.
+      named.merge(id, new Wanted(id, colon < 0 ? null : year(d, name.substring(colon + 1)), true),
+          (one, two) -> one.year() == null || two.year() != null && two.year() < one.year() ? two : one);
     }
     if (!all) {
       return List.copyOf(named.values());
@@ -102,26 +124,27 @@ public final class Players {
    * @param top      the playlist that a player opens
    * @param media    the playlists by the address in the master playlist, null for one that isn't known
    * @param segments what was learned about some segments of these playlists, null for nothing
-   * @param refused  the kinds of files that a page can't load, by the names in {@code CorsChecker}
+   * @param refused  what a page can't load
    */
   public static List<PlayerReport> check(Playlist top, Function<URI, Playlist> media, Function<URI, List<SegmentReport>> segments, List<Wanted> wanted,
-                                         Set<String> refused) {
-    Needs needs = Needs.of(top, media, segments);
-    return wanted.stream().map(w -> report(KnownPlayers.ALL.stream().filter(d -> d.id.equals(w.id())).findFirst().orElseThrow(), needs, w.year(), refused)).toList();
+                                         Refused refused) {
+    Needs needs = Needs.of(top, media, segments, refused);
+    return wanted.stream().map(w -> report(KnownPlayers.ALL.stream().filter(d -> d.id.equals(w.id())).findFirst().orElseThrow(), needs, w.year(), refused.others())).toList();
   }
 
-  /** Those that the user asked for by name, and that can't play the stream or only a part of it. */
+  /** Those that the user asked for by name, and that can't play the stream or surely leave out a part of it. */
   public static List<Finding> findings(List<PlayerReport> reports, List<Wanted> wanted, String source) {
     List<Finding> out = new ArrayList<>();
     for (int i = 0; i < reports.size(); i++) {
       PlayerReport r = reports.get(i);
-      if (!wanted.get(i).required() || r.plays() != Plays.NO && r.plays() != Plays.PARTLY) {
+      String why = String.join(" ", r.points().stream().filter(p -> p.kind() == Kind.NOT_PLAYED).map(Point::text).toList());
+      if (!wanted.get(i).required() || why.isEmpty()) {
         continue;
       }
-      String why = String.join(" ", r.points().stream().filter(p -> p.kind() == Kind.NOT_PLAYED).map(Point::text).toList());
       out.add(r.plays() == Plays.NO
           ? new Finding(Severity.ERROR, "PLAYER_CANNOT_PLAY", name(r) + " can't play the stream. " + why, source, null, "Documentation of " + r.name())
-          : new Finding(Severity.WARNING, "PLAYER_LEAVES_OUT", name(r) + " plays only a part of the stream. " + why, source, null, "Documentation of " + r.name()));
+          : new Finding(Severity.WARNING, "PLAYER_LEAVES_OUT", name(r) + (r.plays() == Plays.MAYBE ? " plays at most" : " plays only") + " a part of the stream. " + why,
+              source, null, "Documentation of " + r.name()));
     }
     return out;
   }
@@ -155,13 +178,16 @@ public final class Players {
     }
   }
 
+  /** @param refused what a page can't load besides the playlists and their files */
   private static PlayerReport report(Docs d, Needs needs, Integer wantedYear, Set<String> refused) {
     int newest = wantedYear == null ? d.newest() : wantedYear;
     List<Point> points = new ArrayList<>();
     boolean lowLatency = needs.features().contains(Feature.LOW_LATENCY);
     Map<String, List<Judged>> sound = new LinkedHashMap<>();
-    needs.sound().forEach((group, tracks) -> sound.put(group, tracks.stream().map(t -> judge(d, t, newest, lowLatency)).toList()));
-    List<Judged> qualities = needs.qualities().stream().map(q -> judge(d, q, sound, newest, lowLatency)).toList();
+    needs.sound().forEach((group, tracks) -> sound.put(group, tracks.stream().map(t -> t == Track.INSIDE ? judged(List.of()) : judge(d, t, newest, lowLatency)).toList()));
+    Map<String, Judged> heard = new LinkedHashMap<>(); // often thousands of qualities have the same group
+    sound.forEach((group, tracks) -> heard.put(group, heard(tracks)));
+    List<Judged> qualities = needs.qualities().stream().map(q -> judge(d, q, heard, newest, lowLatency)).toList();
     List<Judged> playable = qualities.stream().filter(Judged::plays).toList();
     int since = playable.stream().mapToInt(Judged::year).min().orElse(0);
 
@@ -182,13 +208,17 @@ public final class Players {
       missing(tracks, "sound tracks", "doesn't play", "don't play", points);
       part |= subtitles.stream().anyMatch(t -> !t.plays());
       missing(subtitles, "subtitle tracks", "isn't shown", "aren't shown", points);
+      all = d.needsSubtitles && needs.subtitles().stream().anyMatch(t -> t.standard() && !t.refused().isEmpty());
     }
-    if (d.web && !refused.isEmpty()) {
-      boolean played = refused.equals(Set.of("steering manifest"));
-      points.add(0, new Point(played ? Kind.IGNORED : Kind.NOT_PLAYED, "The page can't load the " + and(List.copyOf(refused))
-          + " (CORS_BLOCKED or MIXED_CONTENT_BLOCKED)" + (played ? ", so the player doesn't change to another CDN." : ".")));
-      all |= refused.stream().anyMatch(VITAL::contains);
-      part |= !played;
+    if (d.web && !all) {
+      List<String> ads = refused.stream().filter(k -> !k.equals(Refused.STEERING)).toList();
+      if (!ads.isEmpty()) {
+        points.add(new Point(Kind.NOT_PLAYED, "The page can't load the " + and(ads) + REFUSED + "."));
+        part = true;
+      }
+      if (refused.contains(Refused.STEERING)) {
+        points.add(new Point(Kind.IGNORED, "The page can't load the " + Refused.STEERING + REFUSED + ", so the player doesn't change to another CDN."));
+      }
     }
     if (!all) {
       List<Judged> shown = new ArrayList<>(playable);
@@ -201,42 +231,75 @@ public final class Players {
       }
       depends(playable, shown, points);
       apps(d, needs, points);
-      features(d, needs, shown, newest, since, points);
+      features(d, needs, shown, newest, wantedYear == null ? since : newest, points);
     }
-    Plays plays = all ? Plays.NO : playable.stream().allMatch(q -> q.level() == Level.MAYBE) ? Plays.MAYBE : part ? Plays.PARTLY : Plays.YES;
     boolean year = d.tv() && !all && wantedYear == null;
+    // The answer is about the first model year that plays anything, and not about a quality that only newer ones play.
+    Plays plays = all ? Plays.NO : playable.stream().filter(q -> !year || q.year() <= Math.max(since, d.oldest())).allMatch(q -> q.level() == Level.MAYBE) ? Plays.MAYBE
+        : part ? Plays.PARTLY : Plays.YES;
     return new PlayerReport(d.id, d.name, d.version, wantedYear, plays, year ? d.release(Math.max(since, d.oldest())).version() : null,
         year ? (Integer) Math.max(since, d.oldest()) : null, List.copyOf(points), d.sources);
   }
 
-  private static Judged judge(Docs d, Quality q, Map<String, List<Judged>> sound, int newest, boolean lowLatency) {
+  /** One of the sound tracks is enough. But a player starts with the first one, and doesn't try the others when it can't load that. */
+  private static Judged heard(List<Judged> tracks) {
+    return tracks.get(0).answers().stream().anyMatch(Players::blocked) ? tracks.get(0)
+        : tracks.stream().reduce((a, b) -> b.level().compareTo(a.level()) < 0 || b.level() == a.level() && b.year() < a.year() ? b : a).orElseThrow();
+  }
+
+  /** @param heard for each group, the sound that counts */
+  private static Judged judge(Docs d, Quality q, Map<String, Judged> heard, int newest, boolean lowLatency) {
     Judged own = judge(d, q.media(), newest, lowLatency);
     if (q.group() == null) {
       return own;
     }
-    // One of the sound tracks is enough to play it.
-    Judged best = sound.get(q.group()).stream().reduce((a, b) -> b.level().compareTo(a.level()) < 0 || b.level() == a.level() && b.year() < a.year() ? b : a).orElseThrow();
     List<Answer> answers = new ArrayList<>(own.answers());
-    answers.addAll(best.answers());
+    // When a page can load neither the pictures nor the sound, it is enough to say it once.
+    boolean blocked = own.answers().stream().anyMatch(Players::blocked);
+    heard.get(q.group()).answers().stream().filter(a -> !blocked || !blocked(a)).forEach(answers::add);
     return judged(answers);
   }
 
   private static Judged judge(Docs d, Track t, int newest, boolean lowLatency) {
-    List<Answer> answers = new ArrayList<>();
+    List<Answer> answers = loaded(d, t, !t.features().contains(Feature.SOUND_APART) ? "" : t.standard() ? " of the default sound track" : " of the sound", "");
     answers.add(d.version(t.version(), lowLatency));
     t.packed().forEach(p -> answers.add(d.container(p)));
     t.codecs().forEach(c -> answers.add(d.codec(t.mostly(), c)));
+    if (t.codecs().isEmpty()) {
+      String what = t.features().contains(Feature.SOUND_APART) ? "the codecs of the sound" : "the codecs";
+      answers.add(new Answer(Level.MAYBE, 0, what, what + " aren't known: the playlists don't say them, and no segment was read with ffprobe"));
+    }
     t.ciphers().forEach(keys -> answers.add(d.cipher(t.mostly(), keys)));
     t.features().forEach(f -> answers.add(d.feature(f)));
     return judged(at(d, answers, newest));
   }
 
   private static Judged subtitles(Docs d, Track t, int newest, boolean lowLatency) {
-    List<Answer> answers = new ArrayList<>(List.of(d.version(t.version(), lowLatency)));
+    List<Answer> answers = loaded(d, t, t.standard() ? " of the default subtitles" : " of the subtitles",
+        !d.needsSubtitles ? "" : t.standard() ? ", and the player stops there" : ", and the player stops when a viewer turns them on");
+    answers.add(d.version(t.version(), lowLatency));
     if (t.mostly() != null) {
       answers.add(d.subtitles(t.mostly()));
     }
     return judged(at(d, answers, newest));
+  }
+
+  /**
+   * @param whose files they are, when it isn't clear
+   * @param then  what the player does about it, when that is a surprise
+   * @return a list to add to, with the reason why a page can't load the playlist or its files
+   */
+  private static List<Answer> loaded(Docs d, Track t, String whose, String then) {
+    List<Answer> answers = new ArrayList<>();
+    if (d.web && !t.refused().isEmpty()) {
+      String what = and(t.refused().stream().map(kind -> kind.replace("subtitle segments", "segments")).toList()) + whose;
+      answers.add(new Answer(Level.NO, 0, what, "the page can't load the " + what + REFUSED + then));
+    }
+    return answers;
+  }
+
+  private static boolean blocked(Answer a) {
+    return a.why() != null && a.why().contains(REFUSED);
   }
 
   private static Judged judged(List<Answer> answers) {
@@ -276,7 +339,7 @@ public final class Players {
       Set<String> what = new LinkedHashSet<>();
       some.forEach(j -> j.answers().stream().filter(a -> a.year() == year).forEach(a -> what.add(a.what())));
       points.add(new Point(Kind.NEWER, capital(and(List.copyOf(what))) + (what.size() == 1 ? " needs " : " need ") + name(d, year)
-          + (some.size() == all.size() && one.equals("quality") ? "." : ": " + some.size() + " of " + all.size() + " " + (all.size() == 1 ? one : many) + ".")));
+          + (some.size() == all.size() && one.equals("quality") ? "." : all.size() == 1 ? ": the only " + one + "." : ": " + some.size() + " of " + all.size() + " " + many + ".")));
     });
   }
 

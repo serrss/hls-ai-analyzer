@@ -1,4 +1,4 @@
-<!-- {"date": "2026-12-26", "about": "A stream plays in VLC, in an app and in Safari, and stays black on your own web page. Seven mistakes in the headers of a server, what hls.js and Chrome say about each, and how to find them with curl."} -->
+<!-- {"date": "2026-12-26", "about": "A stream plays in VLC, in an app and in Safari, and stays black on your own web page. Eight mistakes in the headers of a server, what hls.js and Chrome say about each, and how to find them with curl."} -->
 
 # It plays in VLC, but not on your web page
 
@@ -10,7 +10,7 @@ It may even play in Safari, on the very same page. [The player of the browser](#
 
 ## The player can't tell you
 
-For this page, one small stream was put on servers with seven different mistakes, and played with [hls.js](https://github.com/video-dev/hls.js) 1.7.5 in Chrome on `https://www.example.com`:
+For this page, one small stream was put on servers with eight different mistakes, and played with [hls.js](https://github.com/video-dev/hls.js) 1.7.5 in Chrome on `https://www.example.com`:
 
 | What the server does | What hls.js reports | It gives up |
 |---|---|---|
@@ -19,12 +19,15 @@ For this page, one small stream was put on servers with seven different mistakes
 | It names two sites in one line | `manifestLoadError`, status 0 | at once |
 | It allows another site | `manifestLoadError`, status 0 | at once |
 | It has `http`, and the page has `https` | `manifestLoadError`, status 0 | at once |
+| Only the server of the subtitles allows nobody | `subtitleTrackLoadError`, status 0 | after 4 seconds |
 | Only the server of the key allows nobody | `keyLoadError`, status 0 | after 9 seconds |
 | Only the server of the segments allows nobody | `fragLoadError`, status 0 | after 32 seconds |
 
 Status 0 means that there was no answer the player may see. It says the same, word for word, when the server is down, because browsers hide the reason from scripts on purpose. So the logs of your player are full of network errors, and none of them says "permission".
 
 The last two are the unpleasant ones. The playlist loads, the player knows how long the film is, and then it tries the first segment seven times. The viewer looks at a spinner for half a minute.
+
+Even subtitles can stop a film. Pictures and sound are fine, but hls.js doesn't go on without the subtitles that it shows. Here they were the default (`DEFAULT=YES`). If they aren't, everything works until a viewer turns them on.
 
 The browser does tell you, only not the player. Open the developer tools and look into the console:
 
@@ -111,6 +114,6 @@ ERROR    CORS_BLOCKED  film.m3u8:7
          Access-Control-Allow-Origin. (Fetch standard, CORS check)
 ```
 
-It named the right server and the right reason for all seven mistakes above, and had nothing to say about the same stream with `*`. In a CI job, it stops a change of the CDN that would take the picture from your page. [Where a stream plays](../players.md#on-a-web-page) has the details.
+It named the right server and the right reason for all eight mistakes above, and had nothing to say about the same stream with `*`. In a CI job, it stops a change of the CDN that would take the picture from your page. [Where a stream plays](../players.md#on-a-web-page) has the details.
 
 If the servers allow everything and the picture is still black, the browser may not know the format. HEVC plays in some browsers only, and hls.js doesn't play Dolby Digital Plus in MPEG-TS at all. [This page](https://hls-ai-analyzer.com/players) looks that up for your stream.

@@ -23,7 +23,7 @@ public record PlayerReport(String id, String name, String version, Integer model
     YES,
     /** Some qualities, some of the sound or the subtitles aren't played. */
     PARTLY,
-    /** It depends on the device, or the documentation doesn't say it. */
+    /** It depends on the device, or nobody says it: neither the documentation nor the stream. */
     MAYBE,
     NO
   }

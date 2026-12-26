@@ -67,7 +67,7 @@ public final class MarkdownRenderer implements ReportRenderer {
     for (Table t : ReportRenderer.tables(r)) {
       md.append("\n## ").append(t.title()).append("\n\n").append(inline(t.explained())).append("\n\n| ").append(String.join(" | ", t.header()))
           .append(" |\n").append("|---".repeat(t.header().size())).append("|\n");
-      t.rows().forEach(row -> md.append("| ").append(row.stream().map(value -> value.strip().lines().map(MarkdownRenderer::cell).collect(Collectors.joining("<br>")))
+      t.rows().forEach(row -> md.append("| ").append(row.stream().map(value -> ReportRenderer.lines(value.strip()).stream().map(MarkdownRenderer::cell).collect(Collectors.joining("<br>")))
           .collect(Collectors.joining(" | "))).append(" |\n"));
     }
     if (r.simulation() != null) {

@@ -28,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSExport;
 import org.teavm.jso.JSFunctor;
@@ -217,7 +216,7 @@ public final class HlsChecker {
   @JSExport
   public static JSObject players(JSArrayReader<JSObject> playlists, JSObject names) {
     List<PlayerReport> reports = TextAnalysis.players(documents(playlists, "players() needs a list"), List.of(),
-        Players.wanted(missing(names) ? Players.ALL : string(names)), Set.of());
+        Players.wanted(missing(names) ? Players.ALL : string(names)), Players.Refused.NOTHING);
     if (reports == null) {
       return null;
     }

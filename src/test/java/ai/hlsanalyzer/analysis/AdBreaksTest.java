@@ -177,6 +177,27 @@ class AdBreaksTest {
           "#EXT-X-CUE-IN", "2.ts", "3.ts"));
     }
 
+    /** The tag also says how long the break is, so its end is known without EXT-X-CUE-IN. */
+    @ParameterizedTest
+    @ValueSource(strings = {":10/30", ":10.0/30.0", ":ElapsedTime=10.0,Duration=30.0,SCTE35=/DAlAAAAAAAAAP", ":CAID=0x01,ElapsedTime=10,Duration=30"})
+    void itEndsAsPlanned(String value) {
+      assertEquals("0-20", breaks("#EXT-X-CUE-OUT-CONT" + value, "ad2.ts", "#EXT-X-CUE-OUT-CONT", "ad3.ts", "1.ts", "2.ts", "3.ts"));
+    }
+
+    /** Then only EXT-X-CUE-IN can say where it ends. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", ":10", ":10/0", ":ElapsedTime=10.0", ":ElapsedTime=10.0,Duration=0"})
+    void nobodyKnowsHowLongItIs(String value) {
+      assertEquals("0-50", breaks("#EXT-X-CUE-OUT-CONT" + value, "ad2.ts", "ad3.ts", "ad4.ts", "ad5.ts", "ad6.ts"));
+    }
+
+    /** Nothing of the break is over yet, so what comes before it is the program. */
+    @Test
+    void theFirstTagSaysThatItBeginsHere() {
+      assertEquals("10-30", breaks("1.ts", "#EXT-X-CUE-OUT-CONT:0/20", "ad1.ts", "#EXT-X-CUE-OUT-CONT:10/20", "ad2.ts", "#EXT-X-CUE-IN", "2.ts", "3.ts"));
+      assertEquals("10-30", breaks("1.ts", "#EXT-X-CUE-OUT-CONT:0/20", "ad1.ts", "ad2.ts", "2.ts", "3.ts"));
+    }
+
     /** Many packagers write no EXT-X-CUE-OUT-CONT. The first tag says that everything before it was an ad, which must not count as the program. */
     @Test
     void theFirstTagIsCueIn() {
@@ -420,6 +441,33 @@ class AdBreaksTest {
       assertEquals("2026-01-01T12:00:00Z", String.valueOf(AdBreaks.date(p, 30)));
       assertEquals("2026-01-01T12:00:15Z", String.valueOf(AdBreaks.date(p, 45)));
       assertNull(AdBreaks.date(playlist("1.ts"), 0));
+    }
+
+    /** Ads often keep the dates of the day when somebody made them. */
+    @Test
+    void adsWithOldDates() {
+      Playlist p = playlist(TEN, "1.ts", "2.ts", NEXT, "#EXT-X-PROGRAM-DATE-TIME:2025-03-01T00:00:00Z", "ad1.ts", "ad2.ts", NEXT,
+          "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T10:00:40Z", "3.ts", "4.ts");
+      assertEquals(12, AdBreaks.position(p, "2026-01-01T10:00:12Z"), 0.001);
+      assertEquals(20, AdBreaks.position(p, "2026-01-01T10:00:20Z"), 0.001);
+      assertEquals(25, AdBreaks.position(p, "2025-03-01T00:00:05Z"), 0.001);
+      assertEquals(41, AdBreaks.position(p, "2026-01-01T10:00:41Z"), 0.001);
+      assertEquals(100, AdBreaks.position(p, "2026-01-01T10:01:40Z"), 0.001, "after the end");
+      assertEquals("20-40", breaks(playlist(TEN, "1.ts", "#EXT-X-DATERANGE:ID=\"1\",START-DATE=\"2026-01-01T10:00:20Z\",DURATION=20,SCTE35-OUT=0xFC", "2.ts", NEXT,
+          "#EXT-X-PROGRAM-DATE-TIME:2025-03-01T00:00:00Z", "ad1.ts", "ad2.ts", NEXT, "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T10:00:40Z", "3.ts", "4.ts")));
+    }
+
+    /** Somebody has corrected the clock of the encoder by an hour. */
+    @Test
+    void theClockWasPutBack() {
+      Playlist p = playlist(TEN, "1.ts", "2.ts", NEXT, "#EXT-X-PROGRAM-DATE-TIME:2026-01-01T09:00:20Z", "3.ts", "4.ts");
+      assertEquals(5, AdBreaks.position(p, "2026-01-01T10:00:05Z"), 0.001);
+      assertEquals(25, AdBreaks.position(p, "2026-01-01T09:00:25Z"), 0.001);
+      assertEquals(60, AdBreaks.position(p, "2026-01-01T09:01:00Z"), 0.001, "after the end");
+      assertEquals(3630, AdBreaks.position(p, "2026-01-01T10:00:30Z"), 0.001, "in an hour, by the new time");
+      assertTrue(AdBreaks.position(p, "2026-01-01T09:00:10Z") < 0, "before the first segment");
+      assertEquals("2026-01-01T10:00:19Z", String.valueOf(AdBreaks.date(p, 19)));
+      assertEquals("2026-01-01T09:00:21Z", String.valueOf(AdBreaks.date(p, 21)));
     }
 
     /** Both ways lead to the same place, also after the clock has jumped. */

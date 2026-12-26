@@ -95,7 +95,8 @@ async function show(docs, unread, focus = true, also = "") {
   }));
   const missing = unread.length + docs.filter((d) => d.problem).length, linked = checker.links(stream[0]).length;
   const notes = [also, missing ? `${plural(missing, "playlist")} of the stream couldn't be loaded, so the answers are about the rest.` : "",
-    docs.length === 1 && linked ? "This is only the master playlist. The containers and the encryption are in the playlists that it lists." : ""].filter(Boolean);
+    docs.length === 1 && linked ? "This is only the master playlist. The containers and the encryption are in the playlists that it lists." : "",
+    stream.some((d) => d.text?.includes('CODECS="')) ? "" : "The stream has no CODECS, and this page doesn't read segments. The command below does, so it can say more."].filter(Boolean);
   $("notes").replaceChildren(...notes.map((n) => el("li", n)));
   $("link").hidden = !shared;
   $("paste").hidden = true;

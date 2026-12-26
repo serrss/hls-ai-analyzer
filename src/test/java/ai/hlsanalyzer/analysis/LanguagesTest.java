@@ -199,7 +199,8 @@ class LanguagesTest {
     /** Subtitles for people who learn a language, or for a country with two of them, have both in each text. Whatever LANGUAGE says, it is right. */
     @ParameterizedTest
     @CsvSource({"en,es", "en,fr", "en,de", "en,it", "en,pt", "en,vi", "en,pl", "en,cs", "en,hu", "en,ro", "en,ru", "en,ar", "en,hi", "en,th", "en,ja", "en,zh",
-        "en,ko", "fr,nl", "de,fr", "de,it", "fi,sv", "es,ca", "ru,uk", "et,ru", "lv,ru", "hu,ro", "pl,cs"})
+        "en,ko", "fr,nl", "de,fr", "de,it", "fi,sv", "es,ca", "ru,uk", "et,ru", "lv,ru", "hu,ro", "pl,cs",
+        "ru,bg", "uk,bg", "ru,be", "sr,mk", "sr,bg", "ar,fa", "ar,ur", "fa,ur", "ja,zh", "ja,zh-Hant", "ko,ja", "he,ru", "he,ar", "el,en", "hi,ur", "th,zh"})
     void twoLanguagesAtOnce(String one, String two) {
       String[] a = Dialogs.in(one).split("(?<=[.?!।۔؟。？]) *");
       String[] b = Dialogs.in(two).split("(?<=[.?!।۔؟。？]) *");
@@ -317,6 +318,15 @@ class LanguagesTest {
   @ValueSource(strings = {"", " ", "??", "-", "Deutsch (Österreich)", "e"})
   void noNameForWhatIsNoTag(String tag) {
     assertNotNull(Languages.name(tag));
+  }
+
+  /** Some texts can be in one of two languages. When the playlist names one of them, that is the one. */
+  @ParameterizedTest
+  @CsvSource({"no,,Danish or Norwegian", "no,da,Danish", "no,dan,Danish", "no,no-NO,Norwegian", "no,sv,Danish or Norwegian", "id,,Indonesian or Malay", "id,ms-MY,Malay",
+      "id,ind,Indonesian", "hr,,Croatian or Serbian", "hr,sr-Latn,Serbian", "hr,sl,Croatian or Serbian", "cs,,Czech or Slovak", "cs,slo,Slovak", "cs,cs-CZ,Czech", "cs,pl,Czech or Slovak",
+      "de,,German", "de,de-AT,German", "de,en,German", "zh,zh-Hant-TW,Chinese", "fr,,French", "ru,und,Russian"})
+  void nameOfTheLanguageOfAText(String found, String declared, String name) {
+    assertEquals(name, Languages.nameOfText(found, declared));
   }
 
   // ---------------------------------------------------------------- how much a character says

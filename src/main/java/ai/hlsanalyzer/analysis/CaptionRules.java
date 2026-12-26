@@ -152,7 +152,7 @@ final class CaptionRules {
   private static void codecs(Playlist master, Map<Rendition, List<SegmentReport>> subtitles, String source, List<Finding> out) {
     Set<String> groups = new TreeSet<>();
     subtitles.forEach((r, segments) -> {
-      if (r.groupId() != null && segments.stream().anyMatch(SegmentReport::imsc)) {
+      if (r.groupId() != null && segments.stream().anyMatch(s -> "stpp".equals(s.textFormat()))) {
         groups.add(r.groupId());
       }
     });

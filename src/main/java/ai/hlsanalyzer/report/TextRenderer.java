@@ -30,6 +30,9 @@ public final class TextRenderer implements ReportRenderer {
   private static final String GREEN = "\u001B[32m";
   private static final String CYAN = "\u001B[36m";
 
+  /** Of a line in a terminal. */
+  private static final int WIDTH = 96;
+
   private final boolean color;
 
   public TextRenderer(boolean color) {
@@ -351,13 +354,22 @@ public final class TextRenderer implements ReportRenderer {
   private void table(Table t, StringBuilder out) {
     String nl = System.lineSeparator();
     out.append(nl).append(c(BOLD, t.title())).append(nl);
+    List<List<List<String>>> rows = t.rows().stream().map(r -> r.stream().map(ReportRenderer::lines).map(cell -> cell.stream().map(Sanitize::text).toList()).toList()).toList();
     List<Integer> widths = new ArrayList<>();
     for (int i = 0; i < t.header().size(); i++) {
       int column = i;
-      widths.add(t.rows().stream().flatMap(r -> r.get(column).lines()).mapToInt(l -> width(Sanitize.text(l))).max().orElse(0));
+      widths.add(rows.stream().flatMap(r -> r.get(column).stream()).mapToInt(TextRenderer::width).max().orElse(0));
     }
-    for (List<String> row : t.rows()) {
-      List<List<String>> cells = row.stream().map(c -> c.lines().map(Sanitize::text).toList()).toList();
+    // In a terminal, the last column is wrapped like all other text.
+    int last = widths.size() - 1;
+    int room = WIDTH - 2 - widths.subList(0, last).stream().mapToInt(w -> w + 3).sum();
+    boolean wrapped = color && widths.get(last) > room && room > WIDTH / 3;
+    for (List<List<String>> row : rows) {
+      List<List<String>> cells = new ArrayList<>(row);
+      if (wrapped) {
+        // The first line of a text is further left, so that it is clear where the next one begins.
+        cells.set(last, row.get(last).stream().flatMap(l -> wrap(l, "  ", room).substring(2).lines()).toList());
+      }
       int height = cells.stream().mapToInt(List::size).max().orElse(1);
       for (int n = 0; n < height; n++) {
         StringBuilder line = new StringBuilder("  ");
@@ -418,7 +430,10 @@ public final class TextRenderer implements ReportRenderer {
   }
 
   static String wrap(String text, String indent) {
-    int width = 96;
+    return wrap(text, indent, WIDTH);
+  }
+
+  private static String wrap(String text, String indent, int width) {
     StringBuilder out = new StringBuilder();
     StringBuilder line = new StringBuilder(indent);
     for (String word : text.split("\\s+")) {

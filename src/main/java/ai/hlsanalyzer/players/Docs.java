@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Function;
 
 /** What the documentation of one player says. What isn't named here isn't in it. */
 final class Docs {
@@ -38,6 +39,8 @@ final class Docs {
   final List<String> sources;
   /** Runs in a page, where the browser asks each server for its permission (CORS). */
   final boolean web;
+  /** Whether it stops when it can't load the subtitles that it shows. */
+  boolean needsSubtitles;
   private final List<Release> releases = new ArrayList<>();
   private final Map<Packed, Map<Codec, Answer>> codecs = new EnumMap<>(Packed.class);
   private final Map<Packed, Map<Cipher, Answer>> ciphers = new EnumMap<>(Packed.class);
@@ -60,6 +63,11 @@ final class Docs {
 
   Docs release(String number, int year) {
     releases.add(new Release(number, year));
+    return this;
+  }
+
+  Docs needsSubtitles() {
+    needsSubtitles = true;
     return this;
   }
 
@@ -205,32 +213,56 @@ final class Docs {
 
   /** @param p null when nobody knows what it is packed in, so it can be what suits the player */
   Answer codec(Packed p, Codec c) {
-    Answer best = null;
-    for (Packed each : p == null ? Packed.values() : new Packed[] {p}) {
-      Answer a = codecs.getOrDefault(each, Map.of()).get(c);
-      best = a != null && (best == null || a.level().compareTo(best.level()) < 0) ? a : best;
-    }
-    return best != null ? best : unknown(p == null || p == Packed.FMP4 ? c.label() : in(p, c));
+    Answer known = p == null ? easiest(each -> codecs.getOrDefault(each, Map.of()).get(c)) : codecs.getOrDefault(p, Map.of()).get(c);
+    return known != null ? known : unknown(p == null || p == Packed.FMP4 ? c.label() : in(p, c));
   }
 
-  /** The easiest of the keys for a segment. */
+  /** The best answer of all containers, or null without any. */
+  private Answer easiest(Function<Packed, Answer> of) {
+    Answer best = null;
+    for (Packed p : Packed.values()) {
+      Answer a = of.apply(p);
+      if (a != null) {
+        int year = container(p).year(); // a TV also has to know the container
+        a = a.level() == Level.NO || a.year() >= year ? a : new Answer(a.level(), year, a.what(), a.why());
+        best = easier(a, best) ? a : best;
+      }
+    }
+    return best;
+  }
+
+  /** Whether more is known to be possible, or it is possible with an older TV. */
+  private static boolean easier(Answer a, Answer than) {
+    return than == null || a.level().compareTo(than.level()) < 0 || a.level() == than.level() && a.year() < than.year();
+  }
+
+  /**
+   * The easiest of the keys for a segment.
+   *
+   * @param p null when nobody knows what it is packed in, so it can be what suits the player
+   */
   Answer cipher(Packed p, Set<Cipher> keys) {
-    Map<Cipher, Answer> known = ciphers.getOrDefault(p == null ? Packed.FMP4 : p, Map.of());
+    String all = String.join(", ", keys.stream().map(Cipher::label).toList());
+    if (p == null) {
+      Answer best = easiest(each -> keys.stream().anyMatch(ciphers.getOrDefault(each, Map.of())::containsKey) ? cipher(each, keys) : null);
+      return best == null ? unknown(all.replace(", ", " or ")) : best.level() != Level.NO || keys.size() > 1 ? best : new Answer(Level.NO, 0, all, all + " isn't supported");
+    }
+    Map<Cipher, Answer> known = ciphers.getOrDefault(p, Map.of());
     if (web && keys.contains(Cipher.WIDEVINE) && keys.contains(Cipher.FAIRPLAY) && known.containsKey(Cipher.WIDEVINE)
         && known.get(Cipher.WIDEVINE).level() == Level.MAYBE) {
       return new Answer(Level.YES, 0, "DRM", null); // each browser has one of the two
     }
     Answer best = null;
     for (Map.Entry<Cipher, Answer> e : known.entrySet()) {
-      if (keys.contains(e.getKey()) && (best == null || e.getValue().level().compareTo(best.level()) < 0)) {
+      if (keys.contains(e.getKey()) && easier(e.getValue(), best)) {
         best = e.getValue();
       }
     }
     if (best == null) {
-      return unknown(String.join(" or ", keys.stream().map(Cipher::label).toList()) + (p == null ? "" : " in " + p.label()));
+      return unknown(all.replace(", ", " or ") + " in " + p.label());
     }
     return best.level() != Level.NO || keys.size() == 1 ? best
-        : new Answer(Level.NO, 0, best.what(), "none of the key systems is supported (" + String.join(", ", keys.stream().map(Cipher::label).toList()) + ")");
+        : new Answer(Level.NO, 0, best.what(), "none of the key systems is supported (" + all + ")");
   }
 
   Answer container(Packed p) {
@@ -238,12 +270,11 @@ final class Docs {
   }
 
   Answer subtitles(Packed p) {
-    Packed kind = p == Packed.FMP4 ? p : Packed.WEBVTT;
-    return subtitles.getOrDefault(kind, unknown(text(kind)));
+    return subtitles.getOrDefault(p, unknown(text(p)));
   }
 
   private static String text(Packed p) {
-    return p == Packed.FMP4 ? "IMSC (TTML in fMP4)" : "WebVTT";
+    return p == Packed.FMP4 ? "IMSC (TTML in fMP4)" : p.label();
   }
 
   Answer feature(Feature f) {

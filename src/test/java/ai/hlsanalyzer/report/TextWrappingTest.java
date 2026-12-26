@@ -5,10 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.PlaylistReport;
+import ai.hlsanalyzer.players.PlayerReport;
+import ai.hlsanalyzer.players.PlayerReport.Kind;
+import ai.hlsanalyzer.players.PlayerReport.Plays;
+import ai.hlsanalyzer.players.PlayerReport.Point;
 import ai.hlsanalyzer.testutil.Reports;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -85,6 +90,26 @@ class TextWrappingTest {
     assertTrue(text.contains(NL + "            " + words + " · v3 · VOD · 10 segments · "), text);
     assertTrue(text.contains(NL + INDENT + words + " (" + REFERENCE + ")" + NL), text);
     assertTrue(text.contains(NL + "note: " + words + NL), text);
+  }
+
+  /** Only its last column has sentences. The first line of each is further left, so that nobody takes the rest for the next one. */
+  @Test
+  void aTable() {
+    AnalysisReport r = report("m", null);
+    List<PlayerReport> players = List.of(player("Google Cast", "HEVC needs a Chromecast Ultra, a Chromecast with Google TV or a Google TV Streamer.",
+        "The app has to say what the sound is packed in."), player("Shaka Player", "x".repeat(100)), player("Android"));
+    r = new AnalysisReport(r.tool(), r.version(), r.url(), r.playlistType(), r.startedAt(), r.durationMs(), r.status(), r.counts(), r.playlists(), r.findings(),
+        r.watch(), r.ai(), r.fixes(), r.comparison(), r.simulation(), r.accessibility(), r.quality(), r.loudness(), r.subtitles(), players, r.notes(), r.excerpts());
+    String column = " ".repeat(25);
+    List<String> lines = plain(new TextRenderer(true).render(r)).lines().dropWhile(l -> !l.equals("Where it plays")).skip(1).limit(6).toList();
+    assertEquals(List.of("  Google Cast    maybe   HEVC needs a Chromecast Ultra, a Chromecast with Google TV or a", column + "  Google TV Streamer.",
+        column + "The app has to say what the sound is packed in.", "  Shaka Player   maybe   " + "x".repeat(100), "  Android        maybe"), lines.subList(0, 5));
+    assertTrue(lines.get(5).startsWith("  What the makers of the players write"), lines.get(5));
+    assertTrue(new TextRenderer(false).render(r).contains(" or a Google TV Streamer." + NL), "for a program, a line stays whole");
+  }
+
+  private static PlayerReport player(String name, String... points) {
+    return new PlayerReport(name, name, null, null, Plays.MAYBE, null, null, Stream.of(points).map(p -> new Point(Kind.DEPENDS, p)).toList(), List.of());
   }
 
   @ParameterizedTest
