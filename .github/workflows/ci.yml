@@ -80,6 +80,8 @@ jobs:
         run: choco install ffmpeg --no-progress -y
 
       - name: Build and test
+        env:
+          HLS_TEST_SLOWER: ${{ runner.os == 'macOS' && 3 || 1 }} # the Intel Mac takes two to three times as long
         run: mvn -B verify
 
       - name: Check a stream

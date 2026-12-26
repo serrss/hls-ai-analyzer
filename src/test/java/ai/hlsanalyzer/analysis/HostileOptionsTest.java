@@ -15,6 +15,7 @@ import ai.hlsanalyzer.testutil.CaptionMedia;
 import ai.hlsanalyzer.testutil.FakeProgram;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.testutil.TestServer;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Finding;
 import java.io.IOException;
 import java.net.URI;
@@ -40,7 +41,7 @@ class HostileOptionsTest {
 
   private static final String BASE = "https://example.com/show/";
   private static final int SIZE = 1_000_000;
-  private static final Duration LIMIT = Duration.ofSeconds(10);
+  private static final Duration LIMIT = TimeLimit.seconds(10);
   private static final String HEAD = "#EXTM3U\n#EXT-X-VERSION:8\n#EXT-X-TARGETDURATION:6\n";
   private static final String END = "#EXT-X-ENDLIST\n";
   private static final AnalysisOptions OPTIONS = new AnalysisOptions(AnalysisOptions.VariantMode.ALL, 0, 1);

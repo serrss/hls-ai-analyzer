@@ -9,6 +9,7 @@ import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.Splices;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Finding;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +28,7 @@ class HostileInputTest {
 
   private static final URI INPUT = URI.create("https://example.com/live/master.m3u8");
   private static final int SIZE = 1_000_000;
-  private static final Duration LIMIT = Duration.ofSeconds(10);
+  private static final Duration LIMIT = TimeLimit.seconds(10);
 
   private final AtomicInteger requests = new AtomicInteger();
 

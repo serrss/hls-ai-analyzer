@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.net.URI;
 import java.time.Duration;
 import java.util.List;
@@ -17,8 +18,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Playlists that are made to keep {@code --players} busy, or to fill its report. One megabyte must not take longer than ten seconds. */
 class HostileStreamTest {
 
-  private static final int SIZE = 1_000_000;
-  private static final Duration LIMIT = Duration.ofSeconds(10);
+  private static final int SIZE = 4_000_000; // so large that work done again for each line shows on a fast machine too
+  private static final Duration LIMIT = TimeLimit.seconds(10);
   private static final String ONE_QUALITY = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000\nv.m3u8\n";
   private static final String ONE_SEGMENT = "#EXTINF:6,\n1.ts\n#EXT-X-ENDLIST\n";
   private static final String HEAD = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n";

@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.Fixtures;
-import java.time.Duration;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -662,7 +662,7 @@ class UnusualValuesTest {
     void manyUnknownAttributesAreCountedInOneFinding() {
       String variants = IntStream.range(0, 30_000).mapToObj(i -> "#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\",Q" + i
           + "=1\n" + i + ".m3u8").collect(Collectors.joining("\n"));
-      List<Finding> found = assertTimeout(Duration.ofSeconds(5), () -> check(master(variants)))
+      List<Finding> found = assertTimeout(TimeLimit.seconds(5), () -> check(master(variants)))
           .stream().filter(f -> f.code().equals("ATTRIBUTE_UNKNOWN")).toList();
       assertEquals(21, found.size());
       assertTrue(found.get(20).message().startsWith("29980 more"), found.get(20).message());

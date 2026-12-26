@@ -11,12 +11,12 @@ import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.testutil.Fixtures;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Fixer.Change;
 import ai.hlsanalyzer.validate.Fixer.Result;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -728,7 +728,7 @@ class FixerTest {
         }).append('\n');
       }
       text.append("#EXT-X-ENDLIST\n");
-      Result r = assertTimeout(Duration.ofSeconds(20), () -> fix(text.toString()));
+      Result r = assertTimeout(TimeLimit.seconds(20), () -> fix(text.toString()));
       assertEquals(Map.of(), problems(r.text()));
       assertEquals(n, r.changes().size(), "the target duration, and all of them but the EXT-X-MEDIA-SEQUENCE that stays");
       assertEquals(n / 5, parse(r.text()).segments().size());
@@ -738,7 +738,7 @@ class FixerTest {
     @Test
     void manyDeprecatedTagsWithoutAVersion() {
       String text = "#EXTM3U\n" + "#EXT-X-ALLOW-CACHE:YES\n".repeat(30_000) + "#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n";
-      Result r = assertTimeout(Duration.ofSeconds(5), () -> fix(text));
+      Result r = assertTimeout(TimeLimit.seconds(5), () -> fix(text));
       assertEquals(Set.of("TARGETDURATION_MISSING"), r.changes().stream().flatMap(c -> c.codes().stream()).collect(Collectors.toSet()));
     }
   }

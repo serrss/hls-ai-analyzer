@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.testutil.Fixtures;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
@@ -503,6 +504,6 @@ class DrmRulesTest {
     long start = System.nanoTime();
     DrmRules.playlist(parse(b.toString()));
     long millis = (System.nanoTime() - start) / 1_000_000;
-    assertTrue(millis < 1000, millis + " ms for " + b.length() / 1024 + " KB");
+    assertTrue(millis < TimeLimit.seconds(1).toMillis(), millis + " ms for " + b.length() / 1024 + " KB");
   }
 }
