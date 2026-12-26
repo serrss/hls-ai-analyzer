@@ -491,14 +491,19 @@ public final class SegmentChecker {
       return null;
     }
     try {
-      Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-      cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, "AES"), new IvParameterSpec(iv(key, s.sequence())));
-      return cipher.doFinal(data);
+      return decrypt(data, k, iv(key, s.sequence()));
     } catch (GeneralSecurityException | IllegalArgumentException e) {
       ctx.findings.add(finding(Severity.ERROR, "DECRYPTION_FAILED", "Could not decrypt the segment with its AES-128 key "
           + "and IV (wrong key, wrong IV or bad padding).", uri, null, "RFC 8216 §5.2"));
       return null;
     }
+  }
+
+  /** @throws GeneralSecurityException when the key, the IV or the end of the data is wrong */
+  static byte[] decrypt(byte[] data, byte[] k, byte[] iv) throws GeneralSecurityException {
+    Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+    cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, "AES"), new IvParameterSpec(iv));
+    return cipher.doFinal(data);
   }
 
   private byte[] fetchKey(URI keyUri, Key key, Context ctx) {

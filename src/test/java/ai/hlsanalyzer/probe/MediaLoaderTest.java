@@ -14,9 +14,6 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
-import javax.crypto.Cipher;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -57,9 +54,7 @@ class MediaLoaderTest {
   }
 
   private static byte[] encrypted(byte[] text, byte[] iv) throws Exception {
-    Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding");
-    c.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(KEY, "AES"), new IvParameterSpec(iv));
-    return c.doFinal(text);
+    return SegmentCheckerTest.aes(KEY, iv, text);
   }
 
   /** What stands for a segment number when the key has no IV. */

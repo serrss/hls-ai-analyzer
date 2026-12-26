@@ -15,9 +15,6 @@ import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import javax.crypto.Cipher;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Loads many segments for the checks that need more than a few: decrypted, when AES-128 encrypts them as a whole. What is wrong with
@@ -135,9 +132,7 @@ public final class MediaLoader {
       }
     }
     try {
-      Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-      cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, "AES"), new IvParameterSpec(SegmentChecker.iv(key, s.sequence())));
-      return cipher.doFinal(data);
+      return SegmentChecker.decrypt(data, k, SegmentChecker.iv(key, s.sequence()));
     } catch (GeneralSecurityException | IllegalArgumentException e) {
       throw new NotReadable("it can't be decrypted with its key");
     }
