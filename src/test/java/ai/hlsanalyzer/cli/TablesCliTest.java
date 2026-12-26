@@ -251,7 +251,7 @@ class TablesCliTest {
     write("master.m3u8", "#EXTM3U", "#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID=\"s\",NAME=\"one\rtwo\",LANGUAGE=\"en\",URI=\"text.m3u8\"",
         "#EXT-X-STREAM-INF:BANDWIDTH=1000000,CODECS=\"avc1.64001f,mp4a.40.2\",SUBTITLES=\"s\"", "text.m3u8");
     String report = report(format, "--subtitles", "master.m3u8");
-    assertFalse(report.contains("\r"), report);
+    assertFalse(report.replace("\r\n", "\n").contains("\r"), report); // on Windows each line of the text ends with both
     assertEquals(List.of("one\\x0dtwo"), rows(format, report, "Subtitles").get(0).get(0));
   }
 }
