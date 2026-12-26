@@ -59,7 +59,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # Not macos-latest: some days GitHub has no macOS 26 machine for free projects, and a job
+        # without a machine is given up after 15 minutes. GitHub ends macos-15 in November 2027.
+        os: [windows-latest, macos-15]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
