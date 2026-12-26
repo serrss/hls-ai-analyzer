@@ -64,6 +64,8 @@ public final class Playlist {
   private Map<String, Integer> unavailableVariables = Map.of();
   private Map<Integer, String> variableProblems = Map.of();
   private Map<String, List<Integer>> undefinedVariables = Map.of();
+  /** Looked up once, because a playlist can have many thousands of tags. Null before that. */
+  private Optional<Integer> version;
 
   Playlist(URI uri, List<String> lines) {
     this.uri = uri;
@@ -147,13 +149,16 @@ public final class Playlist {
 
   /** The declared EXT-X-VERSION, or null when absent or malformed (absent means version 1). */
   public Integer version() {
-    return first("EXT-X-VERSION").map(Tag::value).filter(AttributeList::isDecimalInteger).map(v -> {
-      try {
-        return Integer.parseInt(v);
-      } catch (NumberFormatException e) {
-        return null;
-      }
-    }).orElse(null);
+    if (version == null) {
+      version = first("EXT-X-VERSION").map(Tag::value).filter(AttributeList::isDecimalInteger).map(v -> {
+        try {
+          return Integer.parseInt(v);
+        } catch (NumberFormatException e) {
+          return null;
+        }
+      });
+    }
+    return version.orElse(null);
   }
 
   /** The version clients will assume: the declared one, or 1. */
