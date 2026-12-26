@@ -2,6 +2,7 @@ package ai.hlsanalyzer.analysis;
 
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.play.Simulation;
+import ai.hlsanalyzer.players.PlayerReport;
 import ai.hlsanalyzer.security.Secrets;
 import ai.hlsanalyzer.validate.Baseline;
 import ai.hlsanalyzer.validate.Finding;
@@ -36,6 +37,7 @@ public record AnalysisReport(
     PictureQuality quality,
     Loudness loudness,
     Subtitles subtitles,
+    List<PlayerReport> players,
     List<String> notes,
     @JsonIgnore Map<String, String> excerpts) {
 
@@ -50,44 +52,49 @@ public record AnalysisReport(
                         Status status, Counts counts, List<PlaylistReport> playlists, List<Finding> findings,
                         WatchSummary watch, AiSummary ai, List<String> notes, Map<String, String> excerpts) {
     this(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists, findings, watch, ai, null,
-        null, null, null, null, null, null, notes, excerpts);
+        null, null, null, null, null, null, null, notes, excerpts);
   }
 
   public AnalysisReport withFixes(List<Corrected> corrected, String note) {
     List<String> n = new java.util.ArrayList<>(notes);
     n.add(note);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, ai, corrected, comparison, simulation, accessibility, quality, loudness, subtitles, List.copyOf(n), excerpts);
+        findings, watch, ai, corrected, comparison, simulation, accessibility, quality, loudness, subtitles, players, List.copyOf(n), excerpts);
   }
 
   public AnalysisReport withComparison(StreamComparison.Result result) {
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, ai, fixes, result, simulation, accessibility, quality, loudness, subtitles, notes, excerpts);
+        findings, watch, ai, fixes, result, simulation, accessibility, quality, loudness, subtitles, players, notes, excerpts);
   }
 
   AnalysisReport withAccessibility(Accessibility found) {
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, ai, fixes, comparison, simulation, found, quality, loudness, subtitles, notes, excerpts);
+        findings, watch, ai, fixes, comparison, simulation, found, quality, loudness, subtitles, players, notes, excerpts);
   }
 
   AnalysisReport withQuality(PictureQuality measured) {
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, ai, fixes, comparison, simulation, accessibility, measured, loudness, subtitles, notes, excerpts);
+        findings, watch, ai, fixes, comparison, simulation, accessibility, measured, loudness, subtitles, players, notes, excerpts);
   }
 
   AnalysisReport withLoudness(Loudness measured) {
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, ai, fixes, comparison, simulation, accessibility, quality, measured, subtitles, notes, excerpts);
+        findings, watch, ai, fixes, comparison, simulation, accessibility, quality, measured, subtitles, players, notes, excerpts);
   }
 
   AnalysisReport withSubtitles(Subtitles read) {
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, ai, fixes, comparison, simulation, accessibility, quality, loudness, read, notes, excerpts);
+        findings, watch, ai, fixes, comparison, simulation, accessibility, quality, loudness, read, players, notes, excerpts);
+  }
+
+  AnalysisReport withPlayers(List<PlayerReport> judged) {
+    return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
+        findings, watch, ai, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, judged, notes, excerpts);
   }
 
   public AnalysisReport withSimulation(Simulation result) {
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, ai, fixes, comparison, result, accessibility, quality, loudness, subtitles, notes, excerpts);
+        findings, watch, ai, fixes, comparison, result, accessibility, quality, loudness, subtitles, players, notes, excerpts);
   }
 
   /**
@@ -165,7 +172,7 @@ public record AnalysisReport(
     n.addAll(extraNotes);
     Counts c = Counts.of(sorted);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
-        sorted, watchSummary == null ? watch : watchSummary, ai, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, List.copyOf(n), excerpts);
+        sorted, watchSummary == null ? watch : watchSummary, ai, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, players, List.copyOf(n), excerpts);
   }
 
   /** Keeps the first {@code max} findings, which are the most severe. The counts still say how many there are. */
@@ -176,7 +183,7 @@ public record AnalysisReport(
     List<String> n = new java.util.ArrayList<>(notes);
     n.add("Only the first " + max + " of " + findings.size() + " findings are listed.");
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings.subList(0, max), watch, ai, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, List.copyOf(n), excerpts);
+        findings.subList(0, max), watch, ai, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, players, List.copyOf(n), excerpts);
   }
 
   /** Drops the findings {@code rules} ignore, with a note that says how many, so nothing vanishes unseen. */
@@ -207,7 +214,7 @@ public record AnalysisReport(
     n.add(note);
     Counts c = Counts.of(kept);
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, statusOf(c), c, playlists,
-        List.copyOf(kept), watched, ai, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, List.copyOf(n), excerpts);
+        List.copyOf(kept), watched, ai, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, players, List.copyOf(n), excerpts);
   }
 
   /**
@@ -226,7 +233,8 @@ public record AnalysisReport(
         ai == null ? null : ai.redacted(), fixes == null ? null : fixes.stream().map(AnalysisReport::redacted).toList(),
         comparison == null ? null : comparison.redacted(), simulation,
         accessibility == null ? null : accessibility.redacted(), quality == null ? null : quality.redacted(),
-        loudness == null ? null : loudness.redacted(), subtitles == null ? null : subtitles.redacted(), notes.stream().map(Secrets::redact).toList(), cleanExcerpts);
+        loudness == null ? null : loudness.redacted(), subtitles == null ? null : subtitles.redacted(),
+        players == null ? null : players.stream().map(PlayerReport::redacted).toList(), notes.stream().map(Secrets::redact).toList(), cleanExcerpts);
   }
 
   private static Corrected redacted(Corrected c) {
@@ -269,6 +277,6 @@ public record AnalysisReport(
 
   public AnalysisReport withAi(AiSummary summary, List<String> newNotes) {
     return new AnalysisReport(tool, version, url, playlistType, startedAt, durationMs, status, counts, playlists,
-        findings, watch, summary, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, newNotes, excerpts);
+        findings, watch, summary, fixes, comparison, simulation, accessibility, quality, loudness, subtitles, players, newNotes, excerpts);
   }
 }

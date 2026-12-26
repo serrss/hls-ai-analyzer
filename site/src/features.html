@@ -3,8 +3,9 @@
 <head>
 {{head}}
 <title>More than the rules · HLS AI Analyzer</title>
-<meta name="description" content="Look at the picture and into the segments, find lost captions and wasted bitrate, simulate slow connections, compare two streams, replay a browser session and correct playlists, with real results of the analyzer.">
+<meta name="description" content="See where a stream plays, look at the picture and into the segments, find loud ads, swapped subtitles, lost captions and wasted bitrate, simulate slow connections, compare two streams and correct playlists, with real results of the analyzer.">
 <link rel="canonical" href="https://hls-ai-analyzer.com/features">
+<link rel="stylesheet" href="/players.css">
 <meta property="og:title" content="More than the rules">
 <meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
 </head>
@@ -16,6 +17,17 @@
   <h1>More than the rules</h1>
   <p class="lede">The specification says how a playlist is written. These options look at what viewers get. Everything shown here is real output.</p>
 </div>
+<section class="sec" id="players">
+  <div class="wrap">
+    <div class="title"><h2>No mistakes, and still a black TV</h2><p>No player knows all of HLS. With <code>--players</code>, the analyzer compares what a stream needs with the documentation of eight players, and for TVs with each model year.</p></div>
+    <figure>
+      <div class="window w-list"><section><ul>{{where}}
+      </ul></section></div>
+      <figcaption class="same">A film as fragmented MP4 with AES-128. Every line of its playlists is right. Nothing was played for this: it is a comparison with documentation. <a href="/players">Look up your own stream</a>.</figcaption>
+    </figure>
+  </div>
+</section>
+
 <section class="sec" id="picture">
   <div class="wrap">
     <div class="title"><h2>It looks at the picture, too</h2><p>A stream can follow every rule and still show a black screen. With <code>--content</code>, the analyzer decodes the segments, compares the pictures of all qualities, and measures how loud they are.</p></div>
@@ -72,6 +84,33 @@
       <p class="bar"><span class="name">master.m3u8</span><span>{{captionSummary}}</span></p>
       <dl class="offers">{{offers}}</dl>
       <ul class="found">{{captionFinding}}</ul>
+    </figure>
+  </div>
+</section>
+
+<section class="sec" id="subtitles">
+  <div class="wrap split">
+    <figure class="window session">
+      <p class="bar"><span class="name">master.m3u8</span><span>2 warnings</span></p>
+      <dl class="offers">
+        <div><dt>The playlist says</dt><dd>The text is</dd></div>{{trackRows}}
+      </dl>
+      <ul class="found">{{trackFinding}}</ul>
+    </figure>
+    <div class="title"><h2>You chose German. You get French.</h2><p>Two files in the wrong order, and nobody notices who doesn't read both languages. With <code>--subtitles</code>, the analyzer reads the text of every track. It recognizes the language by its words, without AI, and also finds missing parts, doubled lines and broken characters.</p>
+      <p><a href="/docs/subtitles">What it looks for</a></p></div>
+  </div>
+</section>
+
+<section class="sec" id="loudness">
+  <div class="wrap split">
+    <div class="title"><h2>The film whispers. The ad shouts.</h2><p>An ad can have exactly the loudness that was ordered and still be far too loud for your program. With <code>--loudness</code>, the analyzer measures the program and every ad in it the way broadcasters do, and compares them.</p>
+      <p><a href="/docs/loudness">What is measured, and what to do about it</a></p></div>
+    <figure class="window session">
+      <p class="bar"><span class="name">720p.m3u8</span><span>1 warning</span></p>
+      <div class="loud"><div role="img" aria-label="{{loudSay}}">{{loudPlot}}</div>
+        <ol>{{loudParts}}</ol></div>
+      <ul class="found">{{loudFinding}}</ul>
     </figure>
   </div>
 </section>

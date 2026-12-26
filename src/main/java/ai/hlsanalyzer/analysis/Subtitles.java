@@ -31,12 +31,19 @@ public record Subtitles(List<Track> tracks) {
   public Table table() {
     List<List<String>> rows = new ArrayList<>();
     for (Track t : tracks) {
-      rows.add(List.of(t.name() == null ? t.playlist().substring(t.playlist().lastIndexOf('/') + 1) : t.name(), t.language() == null ? "none" : t.language(),
-          t.foundLanguage() == null ? "not clear" : Languages.name(t.foundLanguage()), String.format(Locale.ROOT, "%,d texts", t.texts()),
+      rows.add(List.of(t.name() == null ? file(t.playlist()) : t.name(), t.language() == null ? "none" : t.language(),
+          t.foundLanguage() == null ? "not clear" : Languages.nameOfText(t.foundLanguage(), t.language()), String.format(Locale.ROOT, "%,d texts", t.texts()),
           t.lastText() == null ? "" : "until " + Loudness.clock(t.lastText()), t.charactersPerSecond() == null ? "" : String.format(Locale.ROOT, "%.0f characters/s", t.charactersPerSecond())));
     }
     return new Table("Subtitles", "The language is recognized by the words and letters of the text. The reading speed is the median.",
         List.of("Track", "LANGUAGE", "Text is in", "Texts", "Last text", "Reading speed"), rows);
+  }
+
+  /** The name of the file that an address leads to. */
+  static String file(String address) {
+    String path = address.split("[?#]", 2)[0];
+    String file = path.substring(path.lastIndexOf('/') + 1);
+    return file.isEmpty() ? address : file;
   }
 
   Subtitles redacted() {

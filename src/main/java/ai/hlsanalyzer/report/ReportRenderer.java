@@ -3,6 +3,7 @@ package ai.hlsanalyzer.report;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.Table;
+import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.validate.Severity;
 import java.nio.file.Path;
 import java.util.List;
@@ -37,11 +38,17 @@ public interface ReportRenderer {
     };
   }
 
+  String PLAYERS = "What the makers of the players write about them, compared with the stream. Nothing was played. \"Maybe\" depends on the device, or "
+      + "the documentation doesn't say it. For TVs, this is about their own player: an app can bring another one, such as hls.js. Players on a web page "
+      + "also need the permission of the servers (--origin).";
+
   enum Format { TEXT, JSON, MARKDOWN, HTML, SARIF, JUNIT }
 
   /** The parts of a report that are a table. */
   static List<Table> tables(AnalysisReport r) {
-    return Stream.of(r.loudness() == null ? null : r.loudness().table(), r.subtitles() == null ? null : r.subtitles().table()).filter(Objects::nonNull).toList();
+    return Stream.of(r.loudness() == null ? null : r.loudness().table(), r.subtitles() == null ? null : r.subtitles().table(),
+        r.players() == null ? null : new Table("Where it plays", PLAYERS, List.of("Player", "Plays", "What to know"), Players.rows(r.players())))
+        .filter(Objects::nonNull).toList();
   }
 
   /** Shows {@code source} relative to the directory of {@code base} when it is under it. */

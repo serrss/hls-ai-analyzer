@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+{{head}}
+<link rel="stylesheet" href="/player.css">
+<link rel="stylesheet" href="/check.css">
+<link rel="stylesheet" href="/players.css">
+<link rel="modulepreload" href="/hls-checker.js">
+<script src="/players.js" type="module"></script>
+<title>Where does an HLS stream play? · HLS AI Analyzer</title>
+<meta name="description" content="See whether an HLS stream plays in hls.js, Shaka Player, Video.js, on Apple devices, Android, Google Cast, and on TVs from LG and Samsung, by model year. Compares the stream with the documentation of each player, in your browser.">
+<link rel="canonical" href="https://hls-ai-analyzer.com/players">
+<meta property="og:title" content="Where does it play?">
+<meta property="og:image" content="https://hls-ai-analyzer.com/og.png">
+</head>
+<body class="page-check page-players">
+<a class="skip" href="#main">Skip to content</a>
+{{top}}
+<main id="main" class="wrap">
+  <div class="ck-head">
+    {{tools}}
+    <h1>Where does it play?</h1>
+    <p class="lede">No player knows all of HLS. This page compares what a stream needs, its containers, codecs and encryption, with what the makers of eight players write about them. For TVs, it does so for each model year.</p>
+  </div>
+
+  <form class="p-form" id="form">
+    <label class="search"><span class="sr">Address of the stream</span><input type="text" inputmode="url" id="url" placeholder="https://example.com/master.m3u8" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+    <button class="btn primary" type="submit" id="go">Look it up</button>
+  </form>
+  <div class="p-samples"><span>No stream at hand?</span>
+    <button type="button" data-url="/example/film/master.m3u8">A film without mistakes</button>
+    <button type="button" data-url="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8">A public test stream</button>
+  </div>
+
+  <p class="c-say" id="say" role="status"></p>
+
+  <div class="window c-paste" id="paste">
+    <label class="sr" for="text">Text of a playlist</label>
+    <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Or paste a playlist here&#10;&#10;#EXTM3U&#10;#EXT-X-VERSION:7"></textarea>
+    <p class="c-foot"><span>You can also drop files on this page. With all playlists of a stream, the answer is more exact than with one.</span><button class="btn" type="button" id="open">Open files</button><button class="btn" type="button" id="use-text">Use this text</button></p>
+    <input type="file" id="files" accept=".m3u8,.m3u,.txt,application/vnd.apple.mpegurl,application/x-mpegurl,audio/mpegurl" multiple hidden>
+  </div>
+
+  <section id="result" aria-labelledby="verdict" hidden>
+    <div class="c-head">
+      <div><h2 id="verdict" tabindex="-1"></h2><p id="scope"></p></div>
+      <p><button class="btn" type="button" id="link">Copy link</button></p>
+    </div>
+    <div class="window w-list" id="list"></div>
+    <ul class="c-notes" id="notes"></ul>
+  </section>
+
+  <section class="p-save" aria-labelledby="h-more">
+    <div>
+      <h2 id="h-more">Make it a condition</h2>
+      <p>The command line gives the same answers, and it also knows what is in the segments. Name the players that matter to you, with the oldest TV that has to play it. When one of them can't, the CI job fails before viewers notice.</p>
+      <p class="p-cta"><a class="btn" href="/install">Get the command line</a><a class="btn" href="/docs/players">Read the guide</a></p>
+    </div>
+    <div class="window code"><button class="copy" type="button">Copy</button><pre><code id="command">java -jar hls-analyzer.jar --no-ai --players hls.js,apple,tizen:2019 https://example.com/master.m3u8</code></pre></div>
+    <p class="p-note">Nothing is played here. It is a comparison with documentation, read in December 2026, and it can't replace a test on the device. It says where such a test is worth the time. For TVs, it is about their own player: an app can bring another one. Your browser loads the playlists directly from their server, which has to allow other websites to read them (CORS). Where it doesn't, paste the text or open the files.</p>
+  </section>
+</main>
+{{foot}}
+</body>
+</html>

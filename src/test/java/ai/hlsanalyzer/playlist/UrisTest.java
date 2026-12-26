@@ -135,6 +135,20 @@ class UrisTest {
     assertEquals(URI.create("http://example.com./a.ts"), Uris.resolve(URI.create("http://example.com./b.m3u8"), "a.ts"));
   }
 
+  /** Nobody can load it, and the class in the browser fails on it. */
+  @ParameterizedTest
+  @ValueSource(strings = {"http://.example.com/a.ts", "//.x", "http://user:pw@.x:80/a.ts", "x://..", "https://.", "http://..?a"})
+  void aHostCantStartWithADot(String uri) {
+    assertThrows(URISyntaxException.class, () -> Uris.parse(uri));
+    assertNull(Uris.resolve(RFC_BASE, uri));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"http://a/.x", "http://a/x@.y", "http://a?x@.y", "http://a#x@.y", "a//.x", "?u=http://.x", "#http://.x", "a/b://.x", "./.x", "file:///.x", "//a.b", "http:///.x", "urn:.x", ".x"})
+  void dotsElsewhereAreAllowed(String uri) throws Exception {
+    assertEquals(new URI(uri), Uris.parse(uri));
+  }
+
   @ParameterizedTest
   @CsvSource(delimiter = '|', value = {
       "http://h/a/b/c.m3u8 | c.m3u8",

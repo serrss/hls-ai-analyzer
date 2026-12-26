@@ -16,6 +16,7 @@ Then ask in your own words:
 
 - "Check https://example.com/live/master.m3u8, watch it for two minutes, and tell me why it stops."
 - "What is different between our staging stream and the one in production?"
+- "Does this stream play on Samsung TVs from 2019, and if not, what do I have to change?"
 - "What does `BANDWIDTH_EXCEEDED` mean, and what do I change in my FFmpeg command?"
 
 ## The tools
@@ -35,6 +36,10 @@ The assistant chooses the arguments of `analyze_stream` from what you ask for:
 | `compare_with` | Another playlist. The report then lists what is different, [more](compare-and-correct.md). |
 | `content` | Decodes the segments and looks for black, frozen, silent or broken parts, [more](segments.md#look-at-picture-and-sound). |
 | `quality` | Compares how the qualities look, [more](segments.md#compare-the-qualities). |
+| `players` | Says in which players the stream plays: `all`, or some of them such as `hls.js,tizen:2019`, [more](players.md). |
+| `origin` | Asks the servers whether a web page at this address may load the stream, [more](players.md#on-a-web-page). |
+| `subtitles` | Reads all subtitles and looks for the wrong language, missing parts and broken text, [more](subtitles.md). |
+| `loudness` | Measures how loud the ads are, compared with the program, [more](loudness.md). |
 | `simulate` | Simulates playback on connections such as `3g,wifi`, [more](playback.md). |
 | `stream` | For a [recording](recordings.md) with several streams: a part of the address of the one to check. |
 

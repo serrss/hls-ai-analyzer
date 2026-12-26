@@ -44,6 +44,8 @@ The tag and the list are correct. What is wrong with the ads only shows when som
 
 A schedule with the ad breaks of an evening is loaded and checked, too (`SCHEDULE_UNREACHABLE`, `SCHEDULE_INVALID`). Ad signals in `SCTE35-OUT`, `SCTE35-IN` and `SCTE35-CMD` are decoded and compared with their date range. [All checks for interstitials](CHECKS.md#interstitials-ads-and-other-content-that-is-inserted-with-ext-x-daterange) are in the list.
 
+Whether an ad is louder than the program is a question for [`--loudness`](loudness.md), and which players know interstitials at all is one for [`--players`](players.md).
+
 ## Content steering
 
 `EXT-X-CONTENT-STEERING` names a steering server. Its answer says which pathway a player should use, usually one for each CDN, and can move viewers while they watch:

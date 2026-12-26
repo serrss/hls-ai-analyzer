@@ -181,6 +181,18 @@
         "quality" : {
           "$ref" : "#/$defs/PictureQuality"
         },
+        "loudness" : {
+          "$ref" : "#/$defs/Loudness"
+        },
+        "subtitles" : {
+          "$ref" : "#/$defs/Subtitles"
+        },
+        "players" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/PlayerReport"
+          }
+        },
         "notes" : {
           "type" : "array",
           "items" : {
@@ -456,6 +468,75 @@
         }
       }
     },
+    "Loudness" : {
+      "type" : "object",
+      "required" : [ "measuredSeconds" ],
+      "properties" : {
+        "playlist" : {
+          "type" : "string"
+        },
+        "program" : {
+          "type" : "number"
+        },
+        "measuredSeconds" : {
+          "type" : "number"
+        },
+        "breaks" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/LoudnessBreak"
+          }
+        }
+      }
+    },
+    "LoudnessAd" : {
+      "type" : "object",
+      "required" : [ "seconds" ],
+      "properties" : {
+        "uri" : {
+          "type" : "string"
+        },
+        "seconds" : {
+          "type" : "number"
+        },
+        "loudness" : {
+          "type" : "number"
+        },
+        "louderBy" : {
+          "type" : "number"
+        }
+      }
+    },
+    "LoudnessBreak" : {
+      "type" : "object",
+      "required" : [ "seconds" ],
+      "properties" : {
+        "start" : {
+          "type" : "number"
+        },
+        "time" : {
+          "type" : "string"
+        },
+        "seconds" : {
+          "type" : "number"
+        },
+        "foundBy" : {
+          "type" : "string"
+        },
+        "loudness" : {
+          "type" : "number"
+        },
+        "louderBy" : {
+          "type" : "number"
+        },
+        "ads" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/LoudnessAd"
+          }
+        }
+      }
+    },
     "Overview" : {
       "type" : "object",
       "required" : [ "durationMs" ],
@@ -711,6 +792,59 @@
         }
       }
     },
+    "PlayerReport" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "id" : {
+          "type" : "string"
+        },
+        "name" : {
+          "type" : "string"
+        },
+        "version" : {
+          "type" : "string"
+        },
+        "modelYear" : {
+          "type" : "integer"
+        },
+        "plays" : {
+          "type" : "string",
+          "enum" : [ "YES", "PARTLY", "MAYBE", "NO" ]
+        },
+        "since" : {
+          "type" : "string"
+        },
+        "year" : {
+          "type" : "integer"
+        },
+        "points" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/PlayerReportPoint"
+          }
+        },
+        "sources" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        }
+      }
+    },
+    "PlayerReportPoint" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "kind" : {
+          "type" : [ "string", "null" ],
+          "enum" : [ "NOT_PLAYED", "NEWER", "DEPENDS", "APP", "IGNORED", "NOT_DOCUMENTED", null ]
+        },
+        "text" : {
+          "type" : [ "string", "null" ]
+        }
+      }
+    },
     "PlaylistReport" : {
       "type" : "object",
       "required" : [ ],
@@ -840,6 +974,15 @@
         },
         "sampleRate" : {
           "type" : "integer"
+        },
+        "picturesPerSecond" : {
+          "type" : "number"
+        },
+        "transfer" : {
+          "type" : "string"
+        },
+        "fieldOrder" : {
+          "type" : "string"
         }
       }
     },
@@ -1061,6 +1204,51 @@
           "items" : {
             "type" : "string"
           }
+        }
+      }
+    },
+    "Subtitles" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "tracks" : {
+          "type" : [ "array", "null" ],
+          "items" : {
+            "$ref" : "#/$defs/SubtitlesTrack"
+          }
+        }
+      }
+    },
+    "SubtitlesTrack" : {
+      "type" : "object",
+      "required" : [ "texts", "files", "allFiles" ],
+      "properties" : {
+        "playlist" : {
+          "type" : "string"
+        },
+        "name" : {
+          "type" : "string"
+        },
+        "language" : {
+          "type" : "string"
+        },
+        "foundLanguage" : {
+          "type" : "string"
+        },
+        "texts" : {
+          "type" : "integer"
+        },
+        "lastText" : {
+          "type" : "number"
+        },
+        "charactersPerSecond" : {
+          "type" : "number"
+        },
+        "files" : {
+          "type" : "integer"
+        },
+        "allFiles" : {
+          "type" : "integer"
         }
       }
     },

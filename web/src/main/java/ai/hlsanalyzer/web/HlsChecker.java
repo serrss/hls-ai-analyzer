@@ -16,6 +16,8 @@ import ai.hlsanalyzer.play.PlayRules;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.play.Player;
 import ai.hlsanalyzer.play.Simulation;
+import ai.hlsanalyzer.players.PlayerReport;
+import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Fixer;
@@ -26,6 +28,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSExport;
 import org.teavm.jso.JSFunctor;
@@ -204,6 +207,38 @@ public final class HlsChecker {
     json.close(']').put("first", s.first()).put("seconds", s.seconds()).name("unknown")
         .strings(ladder.unknown().stream().map(u -> u.resolvedUri().toString()).distinct().toList()).name("notes").strings(s.notes());
     return player(parse(json.close('}').toString()), network -> parse(play(ladder, network, all.get(0).uri().toString())));
+  }
+
+  /**
+   * {@code players([top, ...others], names)}: where a stream plays, by what the makers of the players write about them, in the format of
+   * {@code players} in the JSON report. The names are those for {@code --players}, or nothing for all. The result is null when there is
+   * nothing to play.
+   */
+  @JSExport
+  public static JSObject players(JSArrayReader<JSObject> playlists, JSObject names) {
+    List<PlayerReport> reports = TextAnalysis.players(documents(playlists, "players() needs a list"), List.of(),
+        Players.wanted(missing(names) ? Players.ALL : string(names)), Set.of());
+    if (reports == null) {
+      return null;
+    }
+    Json json = new Json().open('[');
+    for (PlayerReport p : reports) {
+      json.open('{').put("id", p.id()).put("name", p.name()).put("version", p.version()).put("modelYear", p.modelYear())
+          .put("plays", p.plays().name()).put("since", p.since()).put("year", p.year()).name("points").open('[');
+      p.points().forEach(x -> json.open('{').put("kind", x.kind().name()).put("text", x.text()).close('}'));
+      json.close(']').name("sources").strings(p.sources()).close('}');
+    }
+    return parse(json.close(']').toString());
+  }
+
+  /** {@code knownPlayers()}: the players of {@code players()}, and the model years of the TVs. */
+  @JSExport
+  public static JSObject knownPlayers() {
+    Json json = new Json().open('[');
+    for (Players.Known p : Players.known()) {
+      json.open('{').put("id", p.id()).put("name", p.name()).put("version", p.version()).put("oldest", p.oldest()).put("newest", p.newest()).close('}');
+    }
+    return parse(json.close(']').toString());
   }
 
   /** {@code connections()}: those that {@code --simulate} knows by name, or {@code connections("train,5mbps*30s+0*10s")}: what these are. */

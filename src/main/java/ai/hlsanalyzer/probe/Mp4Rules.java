@@ -75,6 +75,12 @@ final class Mp4Rules {
       out.add(new Finding(Severity.ERROR, "FMP4_INIT_INVALID", "The initialization section can't be used as it is: " + p
           + ". Browsers refuse it.", uri, null, HLS));
     }
+    // FFmpeg's commit 4b6f6af384a7 describes it. The fix is in 8.0, 7.1.6, 6.1.7, 5.1.11 and 4.4.9.
+    if (emptySdtp(init)) {
+      out.add(new Finding(Severity.ERROR, "FMP4_SDTP_EMPTY", "The initialization section has an 'sdtp' box without entries. Neither "
+          + "Safari nor an app on an Apple device opens the stream because of it. FFmpeg before version 8.0 writes it for HEVC from x265.",
+          uri, null, "AVPlayer, macOS 26.5"));
+    }
     if (init.brands == null || init.brands.stream().noneMatch(NEW_BRANDS::contains)) {
       out.add(new Finding(Severity.WARNING, "FMP4_BRAND_MISSING", init.brands == null
           ? "The initialization section has no 'ftyp' box, which must be its first one."
@@ -86,6 +92,10 @@ final class Mp4Rules {
           + "'tkhd'. It must be 0, because the segments aren't known there.", uri, null, HLS));
     }
     return out;
+  }
+
+  static boolean emptySdtp(Mp4File init) {
+    return init.tracks.stream().anyMatch(t -> t.emptySdtp);
   }
 
   private static Finding broken(Mp4File f, String what, String uri) {

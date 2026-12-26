@@ -101,7 +101,7 @@ record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sam
     if (!networks.isEmpty()) {
       report = new Simulator(fetcher, requests, progress).simulate(report, analyzer.documents(), networks);
     }
-    report = more.run(report, analyzer.documents(), fetcher, progress);
+    report = more.run(report, analyzer.documents(), fetcher, progress, t.recorded() != null);
     if (watchFor != null && t.recorded() == null) {
       if (listener != null) {
         listener.checked(report.without(ignored));

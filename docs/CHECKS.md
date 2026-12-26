@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-417 checks in total.
+430 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -234,6 +234,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `FMP4_NO_FRAGMENT` | ERROR | RFC 8216 §3.3 | A segment has no 'moof' box, or one without a track. Often it is a whole MP4 file. |
 | `FMP4_PARAMETER_SETS_MISSING` | ERROR | ISO/IEC 14496-15 | Neither the initialization section nor the first picture has the parameter sets of H.264 or HEVC, so a decoder can't start. |
 | `FMP4_SAMPLES_OUTSIDE` | ERROR | ISO/IEC 14496-12 §8.8.8 | 'trun' places samples outside the media data of the segment. |
+| `FMP4_SDTP_EMPTY` | ERROR | AVPlayer, macOS 26.5 | The initialization section has an 'sdtp' box without entries. Neither Safari nor an app on an Apple device opens the stream because of it, while Chrome plays the same files. FFmpeg writes it for HEVC from x265 and AV1 from SVT-AV1, before versions 8.0, 7.1.6, 6.1.7, 5.1.11 and 4.4.9. |
 | `FMP4_TIME_GAP` | WARNING | RFC 8216 §3 | A fragment or segment starts more than 2 ms before or after the one before it ends, by its 'tfdt' and the durations of the samples. Between segments only up to 0.5 s, because `TIMESTAMPS_JUMP` reports the rest, and only with `--segments 2` or more. |
 | `FMP4_TIME_MISSING` | ERROR | RFC 8216 §3.3 | A fragment has no 'tfdt' box, which says when it plays. |
 | `FMP4_TRACK_UNKNOWN` | ERROR | RFC 8216 §3.3 | A segment has samples for a track that the initialization section doesn't describe. |
@@ -276,6 +277,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `VIDEO_RANGE_MISMATCH` | ERROR / WARNING | RFC 8216bis, EXT-X-STREAM-INF | The video is HDR (PQ or HLG), but VIDEO-RANGE is missing or has another value. WARNING when HDR is declared and the video of a stream without discontinuities is SDR. |
 | `WEBVTT_CUE_INVALID` | ERROR | WebVTT §4.1 | A subtitle has times that players can't read, such as `00:00:01,000` with a comma, or ends before it starts. Players leave it out. |
 | `WEBVTT_INVALID` | ERROR | RFC 8216 §3.5 | Subtitle segment does not start with 'WEBVTT'. |
+| `WEBVTT_IN_MP4` | WARNING | RFC 8216 §3.5 | The subtitles are WebVTT inside of MP4 (`wvtt`), as in DASH. HLS has WebVTT only as text files, so players can show nothing. |
 | `WEBVTT_NOT_UTF8` | ERROR | WebVTT §4.1 | A subtitle segment isn't valid UTF-8, so players show wrong characters. |
 | `WEBVTT_NO_TIMESTAMP_MAP` | WARNING | RFC 8216 §3.5 | A WebVTT segment has no X-TIMESTAMP-MAP header, so cue times can't be aligned with the audio and video timestamps. |
 | `WEBVTT_TIMESTAMP_MAP_INVALID` | ERROR | RFC 8216 §3.5 | X-TIMESTAMP-MAP lacks LOCAL or MPEGTS, or comes after an empty line, where players don't look for it. |
@@ -357,6 +359,45 @@ A model of a player plays the stream on the given connections. Only a connection
 | `PLAYBACK_STALLS` | WARNING | RFC 8216 §4.3.4.2 | The connection is steady and faster than the lowest quality declares, but playback stops. Some segments are much larger than the declared `BANDWIDTH`, or much longer than the buffer allows. |
 | `CONNECTION_TOO_SLOW` | INFO |  | Playback stops because even the lowest quality needs more than the connection has. |
 | `STARTUP_SLOW` | INFO |  | The first picture takes more than 3 seconds, and another first variant would save at least 2 of them. Many players start with the first variant in the playlist. |
+
+## Players (`--players`)
+
+What the makers of eight players write about them, compared with the stream: [Where a stream plays](players.md). Only players that you name can have a finding, because nobody wants a stream for all of them. `--players all` shows the table without findings.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `PLAYER_CANNOT_PLAY` | ERROR | Documentation of the player | A player that you named can't play any quality of the stream. The message says why, such as a container, a codec, a kind of encryption or an HLS version that it doesn't know. |
+| `PLAYER_LEAVES_OUT` | WARNING | Documentation of the player | A player that you named plays the stream, but not all of its qualities, sound tracks or subtitles. |
+
+## Web pages (`--origin`)
+
+A player on a web page can only load what the servers allow (CORS). The analyzer asks for one file of each kind from each server, the way a browser does. Apps don't need this permission, and neither does Safari when it plays HLS itself.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `CORS_BLOCKED` | ERROR | Fetch standard, CORS check | Browsers don't let the page load a part of the stream. The server sends no `Access-Control-Allow-Origin`, sends it twice, allows another page, or refuses requests that come from a page. |
+| `CORS_VARY_MISSING` | INFO | Fetch standard, CORS protocol and HTTP caches | The server answers each page differently, but without `Vary: Origin`. A cache can then give a page the answer for another one, and browsers block the stream. |
+| `MIXED_CONTENT_BLOCKED` | ERROR | W3C Mixed Content | The page is encrypted (`https`), and a part of the stream is not (`http`). Browsers don't let players load it. |
+
+## Loudness of the ads (`--loudness`, measured with ffmpeg)
+
+The integrated loudness of the program and of each ad, by ITU-R BS.1770. It covers up to 10 minutes of the program, spread over the playlist, and up to 5 ad breaks. This is a measurement for your own tests, not a proof that a law is met.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `AD_LOUDER` | WARNING | ITU-R BS.1770, EBU R 128 | An ad break, or one of its ads, is more than 2 LU louder than the program that it interrupts. |
+
+## Subtitles (`--subtitles`)
+
+Reads the text of all subtitles, WebVTT and IMSC, up to 300 files of each playlist. The language is recognized without AI and without the network.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `SUBTITLES_DOUBLED` | WARNING |  | At least 3 texts are there again, with other times, before they have ended. Viewers see them twice. |
+| `SUBTITLES_INCOMPLETE` | WARNING |  | For at least 3 minutes, this language has no text, and the other languages have 20 or more. |
+| `SUBTITLES_LANGUAGE_DIFFERS` | WARNING |  | The text is in another language than `LANGUAGE` says. When two of them were swapped, the message says so. |
+| `SUBTITLES_TEXT_BROKEN` | WARNING |  | Texts have characters or codes that viewers shouldn't see, such as `Ã©` instead of `é`, `&amp;` instead of `&`, or `{\an8}`. |
+| `SUBTITLES_TOO_FAST` | INFO |  | More than a tenth of the texts are gone before most people have read them: more than 25 characters a second. |
 
 ## Live streams (`--watch`)
 

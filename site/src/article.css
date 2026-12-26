@@ -31,7 +31,7 @@
 .a-text code.w { white-space: nowrap; }
 .a-text .window { margin: 26px 0 30px; }
 .a-text .code pre { padding: 18px 22px 20px; font-size: 13px; line-height: 1.8; }
-.a-text .code:has(.copy)::after { content: ""; position: absolute; top: 0; right: 0; width: 112px; height: 50px; background: linear-gradient(90deg, transparent, var(--panel) 36%); pointer-events: none; }
+.a-text .code:has(.copy)::after { content: ""; position: absolute; top: 0; right: 0; width: 112px; height: 41px; background: linear-gradient(90deg, transparent, var(--panel) 36%); pointer-events: none; }
 .a-text .copy { z-index: 1; right: 9px; top: 9px; height: 32px; min-height: 0; padding: 0 11px; font-size: 13px; }
 .a-text .copy + pre { padding-right: 88px; }
 .a-text .code i { color: var(--faint); font-style: normal; }

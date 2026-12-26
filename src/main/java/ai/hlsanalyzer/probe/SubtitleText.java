@@ -1,7 +1,10 @@
 package ai.hlsanalyzer.probe;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -10,8 +13,9 @@ import java.util.regex.Pattern;
  *
  * @param zero where a time of 0 in the file is on that timeline, or null when a WebVTT file doesn't say
  * @param cues in the order of the file
+ * @param problem why there can be more than these, as the second half of a sentence, or null
  */
-public record SubtitleText(Double zero, List<Cue> cues) {
+public record SubtitleText(Double zero, List<Cue> cues, String problem) {
 
   /** @param text what viewers read, in lines, without formatting */
   public record Cue(double start, double end, String text) {
@@ -22,14 +26,46 @@ public record SubtitleText(Double zero, List<Cue> cues) {
   }
 
   private static final Pattern TAG = Pattern.compile("</?[a-zA-Z0-9][^<>]*>|</?>");
+  private static final Pattern REFERENCE = Pattern.compile("&(?:#(\\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]{2,8}[1-4]{0,2}));");
+
+  /** The names that HTML has for the characters from 160 to 255. */
+  private static final String LATIN = "nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil "
+      + "sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH "
+      + "Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil "
+      + "egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml";
+  /** Others that are in subtitles. HTML has 2,000 more, for formulas and other alphabets. */
+  private static final Map<String, String> NAMES = new HashMap<>(Map.ofEntries(Map.entry("lt", "<"), Map.entry("gt", ">"), Map.entry("amp", "&"), Map.entry("quot", "\""),
+      Map.entry("apos", "'"), Map.entry("OElig", "Œ"), Map.entry("oelig", "œ"), Map.entry("Scaron", "Š"), Map.entry("scaron", "š"), Map.entry("Yuml", "Ÿ"),
+      Map.entry("ensp", " "), Map.entry("emsp", " "), Map.entry("thinsp", " "), Map.entry("zwnj", "\u200C"), Map.entry("zwj", "\u200D"), Map.entry("ndash", "–"),
+      Map.entry("mdash", "—"), Map.entry("lsquo", "‘"), Map.entry("rsquo", "’"), Map.entry("sbquo", "‚"), Map.entry("ldquo", "“"), Map.entry("rdquo", "”"),
+      Map.entry("bdquo", "„"), Map.entry("lsaquo", "‹"), Map.entry("rsaquo", "›"), Map.entry("bull", "•"), Map.entry("hellip", "…"), Map.entry("euro", "€"),
+      Map.entry("trade", "™"), Map.entry("sung", "♪"), Map.entry("hearts", "♥")));
+  /** What browsers show for 128 to 159: those of Windows-1252. */
+  private static final String WINDOWS = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ";
+
+  static {
+    String[] names = LATIN.split(" ");
+    for (int i = 0; i < names.length; i++) {
+      NAMES.put(names[i], Character.toString(160 + i));
+    }
+    NAMES.put("nbsp", " ");
+    // These have no width: they are about the direction of the text, and about where a word can be divided.
+    List.of("lrm", "rlm", "shy").forEach(n -> NAMES.put(n, ""));
+  }
+
+  /** The {@code problem} of a file that isn't about text at all. */
+  public static final String SOMETHING_ELSE = "they are neither WebVTT nor IMSC";
 
   /** @param init what comes before the segment, which may be empty */
   public static SubtitleText of(byte[] segment, byte[] init) {
     if (Imsc.track(init) != null) {
-      return new SubtitleText(0.0, Imsc.cues(init, segment));
+      return Imsc.text(init, segment);
     }
     WebVtt v = WebVtt.parse(segment, init.length > 0 && !WebVtt.startsWithHeader(segment) ? init : null);
-    return v.hasHeader() ? new SubtitleText(v.hasMap() && v.mapProblem() == null ? v.offset() : null, webVtt(segment, v.offset())) : new SubtitleText(null, List.of());
+    if (v.hasHeader()) {
+      return new SubtitleText(v.hasMap() && v.mapProblem() == null ? v.offset() : null, webVtt(segment, v.offset()), null);
+    }
+    return new SubtitleText(null, List.of(), segment.length == 0 ? null : Mp4Samples.formats(init).contains("wvtt") ? "they are WebVTT inside of MP4" : SOMETHING_ELSE);
   }
 
   private static List<Cue> webVtt(byte[] segment, double offset) {
@@ -52,9 +88,13 @@ public record SubtitleText(Double zero, List<Cue> cues) {
     return cues;
   }
 
-  /** The tags of WebVTT aren't shown, and neither are tags that a player doesn't know. */
+  /** The tags of WebVTT aren't shown, and neither are tags that a player doesn't know. Characters can be written as in HTML. */
   private static String plain(String line) {
-    return TAG.matcher(line).replaceAll("").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&lrm;", "").replace("&rlm;", "")
-        .replace("&amp;", "&").strip();
+    return REFERENCE.matcher(TAG.matcher(line).replaceAll("")).replaceAll(m -> Matcher.quoteReplacement(m.group(3) != null ? NAMES.getOrDefault(m.group(3), m.group())
+        : character(m.group(1) != null ? Integer.parseInt(m.group(1)) : Integer.parseInt(m.group(2), 16)))).strip();
+  }
+
+  private static String character(int code) {
+    return code >= 128 && code < 160 ? WINDOWS.substring(code - 128, code - 127) : code >= ' ' && Character.isValidCodePoint(code) ? Character.toString(code) : "";
   }
 }

@@ -2,8 +2,22 @@
 
 ## Unreleased
 
+The analyzer says what viewers get on their own device: whether it plays there at all, how loud the ads are, and what the subtitles say.
+
+### New
+- **`--players`** says where a stream plays: hls.js, Shaka Player, Video.js, Apple devices, Android, Google Cast, and the TVs of LG and Samsung with their model years. It compares the containers, codecs, encryption and tags of the stream with what the makers write about their players. A player that you name, such as `tizen:2019`, has to play it, or the check fails (`PLAYER_CANNOT_PLAY`, `PLAYER_LEAVES_OUT`). [The guide](docs/players.md) lists the sources. It also runs [in the browser](https://hls-ai-analyzer.com/players). (#77)
+- **`--origin`** asks the servers the way a browser does for your web page, and finds the one that keeps it out: missing or wrong CORS headers, plain `http` on an encrypted page, and answers that a cache can give to the wrong page (`CORS_BLOCKED`, `MIXED_CONTENT_BLOCKED`, `CORS_VARY_MISSING`). (#78)
+- **`--loudness`** measures the program and each ad by ITU-R BS.1770, and finds ads that are more than 2 LU louder (`AD_LOUDER`). It knows ads by cue tags, SCTE-35 date ranges, interstitials, and files from another folder. [The guide](docs/loudness.md) says how to correct them. (#80)
+- **`--subtitles`** reads WebVTT and IMSC subtitles and finds what viewers would see: the wrong language, a long part without text, broken characters, texts that are there twice, and texts that are gone too fast (`SUBTITLES_*`). It recognizes the language without AI. [More](docs/subtitles.md). (#81)
+- **Declared and real** (#79): the checked segments are also compared with `VIDEO-RANGE`, `FRAME-RATE` and `CHANNELS`: `VIDEO_RANGE_MISMATCH` finds HDR that is declared as SDR and the other way around, `FRAME_RATE_MISMATCH` and `FRAME_RATE_MISSING` a video with another frame rate, `CHANNELS_MISMATCH` stereo that is declared as surround. `VIDEO_RANGE_INVALID` and `CHANNELS_INVALID` find values that players don't know.
+- `FMP4_SDTP_EMPTY` finds an empty box that keeps a stream from opening in Safari and on Apple devices. FFmpeg before 8.0 writes it for HEVC from x265. [What to do](docs/troubleshooting.md#it-plays-everywhere-but-not-on-apple-devices).
+- `WEBVTT_IN_MP4` finds subtitles as WebVTT inside of MP4, which HLS doesn't have.
+- Assistants can ask for all of it with `players`, `origin`, `loudness` and `subtitles`, and the JavaScript module has `players()`.
+
 ### Fixed
 - **Recordings with ads**: when the player had loaded more of an ad than of the program, the ad was checked instead, and the report said that everything was fine. Ads that a playlist schedules now belong to its stream, and the report no longer lists them as other streams. (#75)
+- A live playlist with `EXT-X-PLAYLIST-TYPE` but without a value stopped the program with an error. The missing value is a finding now, `PLAYLIST_TYPE_INVALID`.
+- An address whose host name starts with a dot stopped the website and the JavaScript module. It is `INVALID_URI` now, also on the command line.
 
 ## 1.5.0 (2026-12-24)
 

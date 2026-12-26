@@ -18,7 +18,7 @@ The checks are deterministic, cite the RFC section they enforce, and work withou
 
 ## What it checks
 
-Every check has a page with what it means, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET). 198 of them have [an example](docs/EXAMPLES.md): a playlist with the mistake, and the same playlist without it. `--explain` prints it:
+Every check has a page with what it means, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET). 200 of them have [an example](docs/EXAMPLES.md): a playlist with the mistake, and the same playlist without it. `--explain` prints it:
 
 ```
 $ java -jar hls-analyzer.jar --explain MEDIA_DEFAULT_WITHOUT_AUTOSELECT
@@ -39,15 +39,18 @@ https://hls-ai-analyzer.com/checks/MEDIA_DEFAULT_WITHOUT_AUTOSELECT
 |---|---|
 | **Playlists** | Tags and attributes that break the rules, segments longer than the target duration, wrong versions, encryption keys, byte ranges, dates |
 | **Master playlists** | Missing or wrong `BANDWIDTH`, `CODECS` and `RESOLUTION`, groups that don't exist, qualities that don't fit together or can't be loaded |
-| **Segments** | Durations, codecs, sizes and bitrates that aren't what the playlist says, timestamps that jump, and broken fragmented MP4, CMAF, MPEG-TS or packed audio |
-| **Captions and subtitles** | Closed captions (CEA-608, CEA-708) that are promised and missing, or there and not mentioned; WebVTT and IMSC with wrong times |
+| **Segments** | Durations, codecs, sizes, frame rates, HDR, channels and bitrates that aren't what the playlist says, timestamps that jump, and broken fragmented MP4, CMAF, MPEG-TS or packed audio |
+| **Captions and subtitles** | Closed captions (CEA-608, CEA-708) that are promised and missing, or there and not mentioned; WebVTT and IMSC with wrong times. With `--subtitles`, also text in the wrong language, with a missing part or with broken characters |
 | **Live streams** | Stalls, a quality that falls behind the others, published segments that change, playlists that caches keep too long |
 | **Low latency, steering, ads** | Partial segments, blocking reloads and delta updates; content steering; interstitials and SCTE-35 (from the draft of the next version of the RFC) |
 | **Encryption and DRM** | Wrong keys for AES-128; FairPlay, Widevine and PlayReady that ask for different keys, without a license |
 | **Security** | Keys anyone can download, expired tokens that still work, plain `http`, secrets and internal hosts in playlists. It only looks at what the analysis loads anyway |
+| **Players**, with `--players` | Which of eight players can't play the stream or leave a part out, by their documentation: hls.js, Shaka Player, Video.js, Apple, Android, Google Cast, LG and Samsung TVs |
+| **Web pages**, with `--origin` | Servers that don't let a page load the stream (CORS), which is why it plays in an app and not in the browser |
+| **Ads**, with `--loudness` | Ads that are louder than the program |
 | **Apple devices**, with `--profile apple` | More than 50 rules of Apple's [HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html) |
 
-Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the section of the specification. [docs/CHECKS.md](docs/CHECKS.md) lists all 411.
+Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the section of the specification. [docs/CHECKS.md](docs/CHECKS.md) lists all 429.
 
 ## Installation
 
@@ -103,7 +106,11 @@ Local files work too, including their segments: `hls-analyzer ./out/master.m3u8`
 | find qualities that need more bandwidth and look no better | `--quality` | [Compare the qualities](docs/segments.md#compare-the-qualities) |
 | get corrected copies of playlists | `--fix corrected` | [Correct what is obvious](docs/compare-and-correct.md#correct-what-is-obvious) |
 | compare staging with production | `--compare <other url>` | [Compare two streams](docs/compare-and-correct.md) |
+| know on which players and TVs it plays | `--players all` | [Where a stream plays](docs/players.md) |
+| find out why it doesn't play on a web page | `--origin https://www.example.com` | [On a web page](docs/players.md#on-a-web-page) |
 | know how it plays on 3G or in a train | `--simulate 3g,4g,train` | [Slow connections](docs/playback.md) |
+| find ads that are louder than the program | `--loudness` | [Ads louder than the program](docs/loudness.md) |
+| find subtitles in the wrong language or with a missing part | `--subtitles` | [Subtitles](docs/subtitles.md) |
 | find out what a viewer's player really got | a `.har` file in place of the URL | [Recordings of a player](docs/recordings.md) |
 | watch a live stream, with metrics and alerts | `--watch 5m` | [Live streams](docs/live.md) |
 | check a whole list of channels | `--streams channels.txt` | [Many streams](docs/many-streams.md) |

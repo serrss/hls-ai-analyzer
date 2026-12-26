@@ -19,6 +19,27 @@ Players forgive a lot, and each one forgives something else. What hls.js skips c
 
 If you decide to live with it, `--ignore CODE` leaves it out.
 
+## It plays in an app or in VLC, but not on my web page
+
+Then the servers probably don't let the page load it. Browsers ask for that permission (CORS), and nothing else does. `--origin https://www.example.com`, with the address of your page, says [which server is missing it](players.md#on-a-web-page). [An article](articles/plays-in-vlc-not-on-your-page.md) shows what players say about it, and how to look for it with curl.
+
+If the servers are fine, it can be the format. `--players hls.js,shaka,video.js` says whether the player on the page [knows what the stream needs](players.md).
+
+## It plays everywhere, but not on Apple devices
+
+`--players apple` compares the stream with [what Apple's player knows](players.md). HEVC in fragmented MP4 is supported, but two habits of FFmpeg get in its way:
+
+- **The codec is called `hev1`**, and some Apple devices show no picture. `-tag:v hvc1` gives it the name that they know.
+- **The initialization section has an empty `sdtp` box** (`FMP4_SDTP_EMPTY`), and neither Safari nor an app opens the stream. FFmpeg wrote it for HEVC from x265 and for AV1 from SVT-AV1, with their default settings. [The fix](https://github.com/FFmpeg/FFmpeg/commit/4b6f6af384a76b8ca1cbb4fdde734ffaf111a934) is in 8.0, 7.1.6, 6.1.7, 5.1.11 and 4.4.9, so an update is enough for new streams.
+
+For the streams that you have, nothing has to be encoded again. Players skip a box with the name `free`, which has the same length:
+
+```sh
+perl -pi -e 's/sdtp/free/g' init.mp4
+```
+
+That changes four bytes, and only the initialization sections have to be uploaded again. [An article](articles/twelve-bytes-that-keep-hevc-off-apple-devices.md) shows what the players say, which encoders are affected, and how to repair a whole folder.
+
 ## I think a finding is wrong
 
 That can happen, and it is a bug. Please [report it](https://github.com/serrss/hls-ai-analyzer/issues/new/choose) with the smallest playlist that shows it, `example.com` in place of your addresses, and what you expected. Wrong findings are fixed first, because they cost the most trust.
@@ -36,7 +57,7 @@ Most of the time goes into downloads. These options make a run shorter:
 
 - `--variants first` checks one quality, `--segments 0` only the playlists.
 - `--jobs 8` checks more playlists at the same time. The default is 4.
-- `--content` and `--quality` decode video, which takes seconds to minutes. Leave them out when you don't need them.
+- `--content` and `--quality` decode video, which takes seconds to minutes. `--loudness` loads up to ten minutes of sound, and `--subtitles` up to 300 files of each language. Leave them out when you don't need them.
 
 ## The AI review is missing
 

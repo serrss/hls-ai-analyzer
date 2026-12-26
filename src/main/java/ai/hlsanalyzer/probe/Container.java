@@ -21,9 +21,15 @@ import java.util.Map;
  * @param cmaf      the brand with which the stream says that it is CMAF, {@code cmfc} or {@code cmf2}, or null
  * @param fragments how many fragments ({@code moof}) the segment has, or null when it isn't fMP4
  * @param times     when the audio and video tracks begin and end, by their number
+ * @param emptySdtp whether the initialization section has the box that keeps Apple's player from opening the stream
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record Container(String format, List<String> brands, String cmaf, Integer fragments, @JsonIgnore Map<Long, Times> times) {
+public record Container(String format, List<String> brands, String cmaf, Integer fragments, @JsonIgnore Map<Long, Times> times,
+                        @JsonIgnore boolean emptySdtp) {
+
+  public Container(String format, List<String> brands, String cmaf, Integer fragments, Map<Long, Times> times) {
+    this(format, brands, cmaf, fragments, times, false);
+  }
 
   /**
    * @param type  {@code video} or {@code audio}
@@ -53,7 +59,8 @@ public record Container(String format, List<String> brands, String cmaf, Integer
       times.put(p.trackId, new Times(t.video() ? "video" : "audio", codec(Mp4Rules.entry(t, p)), before == null ? p.time : before.start(),
           duration == null ? null : (Long) (p.time + duration), t.timescale));
     }
-    return new Container("fmp4", init == null ? null : init.brands, CmafRules.brand(init), segment.fragments.size(), times);
+    return new Container("fmp4", init == null ? null : init.brands, CmafRules.brand(init), segment.fragments.size(), times,
+        init != null && Mp4Rules.emptySdtp(init));
   }
 
   private static String codec(Mp4File.Entry e) {

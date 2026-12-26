@@ -1,6 +1,6 @@
 # Examples
 
-A playlist with the mistake and how it is right, for 198 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
+A playlist with the mistake and how it is right, for 200 of the [checks](CHECKS.md). Lines with `-` are wrong, lines with `+` replace them. `--explain CODE` prints the same on the command line, and each has a page on the website, such as [EXTINF_EXCEEDS_TARGET](https://hls-ai-analyzer.com/checks/EXTINF_EXCEEDS_TARGET).
 
 The tests run every example through the analyzer: the check finds the mistake, and the corrected playlist has none. For the other checks, a playlist alone isn't enough, for example because they look into the segments.
 
@@ -175,6 +175,16 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXT-X-BYTERANGE:400000@0
 +second.ts
  #EXT-X-ENDLIST
+```
+
+### `CHANNELS_INVALID`
+
+```diff
+ #EXTM3U
+-#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="surround",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,CHANNELS="5.1",URI="surround.m3u8"
++#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="surround",NAME="English",LANGUAGE="en",DEFAULT=YES,AUTOSELECT=YES,CHANNELS="6",URI="surround.m3u8"
+ #EXT-X-STREAM-INF:BANDWIDTH=2800000,RESOLUTION=1280x720,CODECS="avc1.64001f,ec-3",AUDIO="surround"
+ 720p.m3u8
 ```
 
 ### `CHARACTERISTIC_UNKNOWN`
@@ -2246,6 +2256,15 @@ The tests run every example through the analyzer: the check finds the mistake, a
  #EXTINF:5.5,
  1.ts
  #EXT-X-ENDLIST
+```
+
+### `VIDEO_RANGE_INVALID`
+
+```diff
+ #EXTM3U
+-#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=3840x2160,FRAME-RATE=24.000,CODECS="hvc1.2.4.L150.B0,mp4a.40.2",VIDEO-RANGE=HDR10
++#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=3840x2160,FRAME-RATE=24.000,CODECS="hvc1.2.4.L150.B0,mp4a.40.2",VIDEO-RANGE=PQ
+ 2160p.m3u8
 ```
 
 ### `VOD_WITHOUT_ENDLIST`

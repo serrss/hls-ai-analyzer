@@ -20,7 +20,7 @@ Segments encrypted with AES-128 are decrypted with the key from the playlist and
 
 The analyzer reads the structure of each segment itself, so this works without FFmpeg:
 
-- **Fragmented MP4**: boxes that are cut off, segments without `moof` or `tfdt`, tracks that the initialization section doesn't describe, samples that point outside the file, missing parameter sets of H.264 and HEVC, gaps of a few milliseconds between segments, and encrypted samples without their initialization vectors.
+- **Fragmented MP4**: boxes that are cut off, segments without `moof` or `tfdt`, tracks that the initialization section doesn't describe, samples that point outside the file, missing parameter sets of H.264 and HEVC, gaps of a few milliseconds between segments, encrypted samples without their initialization vectors, and an empty box that [keeps Apple devices from opening the stream](troubleshooting.md#it-plays-everywhere-but-not-on-apple-devices).
 - **CMAF**, when the initialization section has the brand `cmfc` or `cmf2`: one track in each file, the order of the boxes, edit lists, key frames at the start, encryption schemes, and segments that start at the same time in every quality.
 - **MPEG-TS**: packets that are lost, damaged or scrambled, tables with a wrong checksum, several programs, timestamps that go back, and streams that are announced and missing, or there and not announced.
 - **Packed audio** (AAC, MP3, AC-3): the timestamp that each segment must begin with, and broken AAC frames.

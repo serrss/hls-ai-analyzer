@@ -80,7 +80,8 @@ public final class Uris {
 
   /**
    * {@code new URI(s)}, with the same result in Java and when it is compiled to JavaScript. The class there accepts
-   * non-breaking and other special spaces, and fails on a host name that ends with a dot.
+   * non-breaking and other special spaces, and fails on a host name that starts or ends with a dot. None can start with one, so such an
+   * address isn't valid here.
    */
   public static URI parse(String s) throws URISyntaxException {
     for (int i = 0; i < s.length(); i++) {
@@ -88,11 +89,35 @@ public final class Uris {
         throw new URISyntaxException(s, "Illegal character", i);
       }
     }
+    int host = host(s);
+    if (host >= 0 && s.startsWith(".", host)) {
+      throw new URISyntaxException(s, "The host name starts with a dot", host);
+    }
     try {
       return new URI(s);
     } catch (IndexOutOfBoundsException e) {
       return new URI(s.replaceFirst("^((?:[^:/?#]+:)?//[^/?#]*?)\\.(?=:|[/?#]|$)", "$1"));
     }
+  }
+
+  /** Where the host name begins, or -1 when there is none. */
+  private static int host(String s) {
+    int slashes = s.indexOf("//");
+    if (slashes < 0 || slashes > 0 && s.indexOf(':') != slashes - 1) {
+      return -1;
+    }
+    for (int i = 0; i < slashes; i++) {
+      if (s.charAt(i) == '?' || s.charAt(i) == '#' || s.charAt(i) == '/') {
+        return -1;
+      }
+    }
+    int host = slashes + 2;
+    for (int i = host; i < s.length() && "/?#".indexOf(s.charAt(i)) < 0; i++) {
+      if (s.charAt(i) == '@') {
+        host = i + 1;
+      }
+    }
+    return host;
   }
 
   /** Whether {@link #parse} accepts it. */

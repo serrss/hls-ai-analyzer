@@ -63,6 +63,9 @@ hls-analyzer --no-ai --json report.json --html report.html --junit report.xml ht
 | `watch` | With [`--watch`](live.md): reloads, new segments, and what happened when. |
 | `simulation` | With [`--simulate`](playback.md): start, stops and qualities on each connection. |
 | `comparison` | With [`--compare`](compare-and-correct.md): what is different. |
+| `players` | With [`--players`](players.md): for each player whether it plays the stream, and what to know. |
+| `loudness` | With [`--loudness`](loudness.md): the loudness of the program and of each ad. |
+| `subtitles` | With [`--subtitles`](subtitles.md): the language, the number of texts and the reading speed of each track. |
 | `quality` | With [`--quality`](segments.md#compare-the-qualities): how good each quality looks. |
 | `fixes` | With [`--fix`](compare-and-correct.md#correct-what-is-obvious): each change, before and after. |
 | `ai` | The [AI review](ai-review.md), when there is one. |

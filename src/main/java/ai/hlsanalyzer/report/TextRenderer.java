@@ -354,15 +354,19 @@ public final class TextRenderer implements ReportRenderer {
     List<Integer> widths = new ArrayList<>();
     for (int i = 0; i < t.header().size(); i++) {
       int column = i;
-      widths.add(t.rows().stream().mapToInt(r -> width(Sanitize.text(r.get(column)))).max().orElse(0));
+      widths.add(t.rows().stream().flatMap(r -> r.get(column).lines()).mapToInt(l -> width(Sanitize.text(l))).max().orElse(0));
     }
     for (List<String> row : t.rows()) {
-      StringBuilder line = new StringBuilder("  ");
-      for (int i = 0; i < row.size(); i++) {
-        String cell = Sanitize.text(row.get(i));
-        line.append(cell).append(" ".repeat(widths.get(i) - width(cell) + 3));
+      List<List<String>> cells = row.stream().map(c -> c.lines().map(Sanitize::text).toList()).toList();
+      int height = cells.stream().mapToInt(List::size).max().orElse(1);
+      for (int n = 0; n < height; n++) {
+        StringBuilder line = new StringBuilder("  ");
+        for (int i = 0; i < row.size(); i++) {
+          String cell = n < cells.get(i).size() ? cells.get(i).get(n) : "";
+          line.append(cell).append(" ".repeat(widths.get(i) - width(cell) + 3));
+        }
+        out.append(line.toString().stripTrailing()).append(nl);
       }
-      out.append(line.toString().stripTrailing()).append(nl);
     }
     out.append(dimmed(t.explained(), "  ")).append(nl);
   }

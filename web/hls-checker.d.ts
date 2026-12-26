@@ -73,6 +73,39 @@ export type Comparison = {
  */
 export function compare(reference: Playlist[], stream: Playlist[], options?: { profile?: "none" | "apple"; now?: number }): Comparison;
 
+export type PlayerReport = {
+  /** As in {@code --players}, such as "tizen". */
+  id: string;
+  name: string;
+  /** Which release the documentation is about, such as "1.7", or for a TV from which to which. Missing for Apple and Google Cast. */
+  version?: string;
+  /** The oldest model year that was asked for. */
+  modelYear?: number;
+  plays: "YES" | "PARTLY" | "MAYBE" | "NO";
+  /** The first release of the TV's system that plays it, and its year. Missing when all do, or when it isn't a TV. */
+  since?: string;
+  year?: number;
+  /** The most important one first. */
+  points: {
+    /** NOT_PLAYED: a part of the stream. NEWER: needs a newer TV. DEPENDS: on the browser or device. APP: the app has to do something. */
+    kind: "NOT_PLAYED" | "NEWER" | "DEPENDS" | "APP" | "IGNORED" | "NOT_DOCUMENTED";
+    text: string;
+  }[];
+  /** The addresses of the documentation. */
+  sources: string[];
+};
+
+/**
+ * Says where a stream plays, by what the makers of the players write about them. The first playlist is the one to play, the others are
+ * those it lists.
+ * @param names such as "hls.js,apple,tizen:2019". Without it, all players
+ * @returns null when there is nothing to play. Throws an error when a player isn't known.
+ */
+export function players(playlists: Playlist[], names?: string | null): PlayerReport[] | null;
+
+/** The players that {@link players} knows. A TV has the first and the last model year that its documentation is about. */
+export function knownPlayers(): { id: string; name: string; version?: string; oldest?: number; newest?: number }[];
+
 /** What one answer of a live playlist brought. */
 export type Step = {
   /** False when the playlist couldn't be loaded, or when the answer is something else. */

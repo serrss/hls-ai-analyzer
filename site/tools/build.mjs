@@ -401,6 +401,41 @@ const runs = RUNS.map(({ title, p }) => `
           <div class="graph" aria-hidden="true"><ul>${runRows.map((q) => `<li>${esc(q.split("x")[1])}p</li>`).join("")}</ul><svg>${p.stalls.map((s) => `<rect class="stall" x="${runShare(s.at)}" y="0" width="${runShare(s.seconds)}" height="80"/>`).join("")}${
   runRows.map((_, i) => `<rect class="line" x="0" y="${i * 20 + 19}" width="100%" height="1"/>`).join("")}${
   p.loads.map((l) => `<rect class="${l.abandoned ? "gone" : "load"}" x="${runShare(l.from)}" y="${runRows.indexOf(l.quality) * 20 + 5}" width="${runShare(Math.max(0.4, l.to - l.from - 0.35))}" height="9"/>`).join("")}</svg></div></div>`).join("");
+
+// ---- loud ads and swapped subtitles: what the guides show, which is what the analyzer printed
+const printed = (guide) => read(repo, "docs", guide).match(/```text\n(Findings\n[^]*?)\n```/)?.[1] ?? fail(`docs/${guide} doesn't show a report`);
+const table = (text, title) => { const rows = text.split("\n"), at = rows.indexOf(title); return rows.slice(at + 1).map((r) => r.trim().split(/ {2,}/)); };
+const foundIn = (text) => [...text.matchAll(/^ {2}(ERROR|WARNING|INFO) +(\w+) +(\S+)\n +(.+?)(?: \([^()]*\))?$/gm)].map(([, severity, code, at, message]) => ({ severity, code, at, message }));
+const shownFinding = (f) => `
+        <li class="${level(f.severity)}"><p class="f-top"><b><a data-check="${f.code}" href="/checks/${f.code}">${f.code}</a></b>${/:(\d+)$/.test(f.at) ? `<em>line ${f.at.match(/\d+$/)[0]}</em>` : ""}</p><p class="f-msg">${esc(f.message)}</p></li>`;
+
+const loudText = printed("loudness.md"), [LOUD] = foundIn(loudText), [loudProgram, loudBreak, ...loudAds] = table(loudText, "Loudness").slice(0, 4);
+if (LOUD?.code !== "AD_LOUDER" || loudProgram[0] !== "Program" || loudProgram[1] !== "1:00 measured" || !loudBreak[0].startsWith("Break at 0:30") || loudAds.map((a) => a[1]).join() !== "0:15,0:15") fail("docs/loudness.md shows another stream than /features draws");
+const lufs = (text) => parseFloat(text) || fail(`${text} is no loudness`), programLoud = lufs(loudProgram[2]);
+const high = (value) => (lufs(String(value)) + 38) * 8; // from -38 LUFS up, 8 pixels for 1 LU
+const loudBlock = (x, width, from, to, kind) => `<rect class="${kind}" x="${x}%" y="${(160 - to).toFixed(1)}" width="${width}%" height="${(to - from).toFixed(1)}"/>`;
+const minus = (text) => text.replace(/^-/, "\u2212");
+const loudPlot = `<svg>${loudBlock(0, 33, 0, high(programLoud), "calm")}${loudAds.map((a, i) => loudBlock(33.4 + i * 16.7, 16.3, 0, high(programLoud), "calm") + loudBlock(33.4 + i * 16.7, 16.3, high(programLoud), high(a[2]), "over")).join("")}${loudBlock(66.8, 33.2, 0, high(programLoud), "calm")}</svg>`;
+const loudSay = `The program has ${programLoud} LUFS. After 30 seconds, ${loudAds.map((a) => `an ad with ${lufs(a[2])} LUFS`).join(" and ")} follow.`;
+const loudParts = `<li>Program<b>${minus(loudProgram[2])}</b></li>${loudAds.map((a) => `<li class="over">${a[0]}<b>${a[3]}</b></li>`).join("")}<li>Program</li>`;
+
+const swapped = printed("subtitles.md"), swappedFound = foundIn(swapped), tracks = table(swapped, "Subtitles").slice(0, 3);
+if (swappedFound.map((f) => f.code).join() !== "SUBTITLES_LANGUAGE_DIFFERS,SUBTITLES_LANGUAGE_DIFFERS" || tracks.some((t) => t.length !== 6)) fail("docs/subtitles.md shows another stream than /features");
+const trackRows = tracks.map(([name, code, found]) => `
+        <div><dt>${esc(name)}</dt><dd${swappedFound.some((f) => f.at.startsWith(`${code}/`)) ? ' class="wrong"' : ""}>${esc(found)}</dd></div>`).join("");
+
+// ---- where the film of docs/players.md plays, asked for each model year of a TV like on /players
+const { SAYS, later, verdict, years } = await import(pathToFileURL(join(site, "src", "players-words.js")));
+const filmOf = (url) => ({ url, text: read(site, "samples", "film", url.slice(url.lastIndexOf("/") + 1)) }), filmTop = filmOf("https://example.com/master.m3u8");
+const filmDocs = [filmTop, ...checker.links(filmTop).map(({ url }) => filmOf(url))], askFilm = (names) => checker.players(filmDocs, names);
+const knownPlayers = new Map(checker.knownPlayers().map((p) => [p.id, p])), filmAnswers = ["hls.js", "apple", "webos", "tizen"].map((id) => askFilm(id)[0]);
+if (checker.check(filmDocs).findings.length) fail("samples/film should have no mistakes");
+if (filmAnswers.map((r) => r.plays).join() !== "YES,YES,YES,NO" || filmAnswers[2].year !== 2020) fail("samples/film doesn't show what /features and the guide say about it");
+const yearsOf = (r, p) => p.oldest ? `<div class="w-years" role="img" aria-label="${years(p, askFilm).map((y) => `${y.year}: ${SAYS[y.plays]}`).join(", ")}">${"<i></i>".repeat(later(p, knownPlayers))}${
+  years(p, askFilm).map((y) => `<i class="${y.plays.toLowerCase()}"><b>${String(y.year).slice(0, 2)}</b>${String(y.year).slice(2)}</i>`).join("")}</div>` : "";
+const where = filmAnswers.map((r) => `
+        <li class="${r.plays.toLowerCase()}"><h3 class="w-name">${esc(r.name)}</h3><p class="w-says">${verdict(r, knownPlayers.get(r.id))}</p><div class="w-text">${yearsOf(r, knownPlayers.get(r.id))}<p>${
+  r.points.map((p) => esc(p.text)).join(" ") || "It knows everything that the stream needs."}</p></div></li>`).join("");
 const compareSame = `It also compares the findings: <a data-check="${only.code}" href="/checks/${only.code}">${only.code}</a> is new in this one.`;
 
 // ---- the player: exactly the files of the npm package hls.js, checked again on each build
@@ -424,6 +459,9 @@ const SPECS = [
   [/^Apple /, () => "https://developer.apple.com/documentation/http-live-streaming/hls-authoring-specification-for-apple-devices"],
   [/^ISO\/IEC 13818-1 /, () => "https://www.itu.int/rec/T-REC-H.222.0"],
   [/^WebVTT /, () => "https://www.w3.org/TR/webvtt1/"],
+  [/^Fetch standard/, () => "https://fetch.spec.whatwg.org/#http-cors-protocol"],
+  [/^W3C Mixed Content/, () => "https://www.w3.org/TR/mixed-content/"],
+  [/^ITU-R BS\.1770/, () => "https://www.itu.int/rec/R-REC-BS.1770/en"],
 ];
 const specLink = (ref) => {
   const [pattern, url] = SPECS.find(([p]) => p.test(ref)) ?? [];
@@ -435,6 +473,9 @@ const NEEDS = {
   CMAF: ["--profile cmaf", "Checks fragmented MP4 against CMAF, even when it doesn't have the brand."],
   "Picture and sound": ["--content", "Decodes segments with ffmpeg, to look at the picture and listen to the sound."],
   "Quality ladder": ["--quality", "Compares the picture of each quality with the best one, with ffmpeg."],
+  Players: ["--players hls.js,apple,tizen:2019", "Compares the stream with the documentation of the players that you name."],
+  "Web pages": ["--origin https://www.example.com", "Asks the servers like a browser does for a page at this address."],
+  "Loudness of the ads": ["--loudness", "Measures the program and the ads in it, with ffmpeg."], Subtitles: ["--subtitles", "Reads the subtitles of all languages, and recognizes the languages."],
   Playback: ["--simulate 3g,4g,train", "Plays the stream on these connections, without downloading it."], "Live streams": ["--watch 5m", "Follows the live stream for five minutes."],
   Recordings: ["session.har", "Reads a recording of the browser's network tab instead of an address."], "Apple devices": ["--profile apple", "Adds Apple's rules to those of the RFC."],
 };
@@ -443,7 +484,8 @@ const READ = {
   "Playlist rules": ["/articles/how-to-read-a-playlist"], "Across playlists": ["/articles/how-to-read-a-playlist"],
   Segments: ["/docs/segments#inside-the-segments"], CMAF: ["/articles/what-cmaf-asks-of-your-segments", "/docs/segments#check-against-cmaf"],
   "Picture and sound": ["/docs/segments#look-at-picture-and-sound"], "Quality ladder": ["/articles/is-the-top-quality-worth-it", "/docs/segments#compare-the-qualities"],
-  "DRM and sample encryption": ["/docs/drm"], Playback: ["/docs/playback"], "Live streams": ["/articles/when-a-live-stream-stops", "/docs/live"],
+  "DRM and sample encryption": ["/docs/drm"], Playback: ["/docs/playback"], Players: ["/docs/players"], "Web pages": ["/docs/players#on-a-web-page"],
+  "Loudness of the ads": ["/docs/loudness"], Subtitles: ["/docs/subtitles"], "Live streams": ["/articles/when-a-live-stream-stops", "/docs/live"],
   Recordings: ["/articles/what-one-viewer-got", "/docs/recordings"], "Apple devices": ["/docs/apple"], Security: ["/docs/security"],
   Interstitials: ["/docs/ads-and-steering#ads-as-interstitials"], "Content steering": ["/docs/ads-and-steering#content-steering"],
   MISSING_EXTM3U: ["/docs/troubleshooting#the-stream-cant-be-loaded"], PLAYLIST_CONTENT_TYPE: ["/docs/troubleshooting#the-stream-cant-be-loaded"],
@@ -582,7 +624,7 @@ const values = {
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
   sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, offers, captionFinding, captionSummary: summary(HEARD.counts), sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
-  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame, sheet, runs,
+  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame, sheet, runs, where, loudPlot, loudSay, loudParts, loudFinding: shownFinding(LOUD), trackRows, trackFinding: shownFinding(swappedFound[0]),
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
 
@@ -599,7 +641,7 @@ for (const f of readdirSync(join(site, "samples", "drm"))) cpSync(join(site, "sa
 mkdirSync(join(dist, "sheet"));
 for (const f of readdirSync(join(site, "samples", "content"))) if (f.endsWith(".jpg")) cpSync(join(site, "samples", "content", f), join(dist, "sheet", f));
 cpSync(join(site, "samples", "content", "report.html"), join(dist, "example", "report.html"));
-cpSync(join(site, "samples", "compare"), join(dist, "example", "compare"), { recursive: true });
+for (const s of ["compare", "film"]) cpSync(join(site, "samples", s), join(dist, "example", s), { recursive: true });
 const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_top.html"), foot: read(site, "src", "_foot.html"), tools: read(site, "src", "_tools.html").trimEnd() };
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
@@ -677,5 +719,12 @@ for (const f of readdirSync(dist, { recursive: true })) {
     if (!page) fail(`${f} links to ${to}, which the site doesn't have`);
     if (hash && /^\/(docs|articles|checks|$)/.test(path || own) && !page.ids.has(hash)) fail(`${f} links to ${to}, and that page has no such heading`);
   }
+}
+
+// ---- a page that loads playlists from anywhere needs the permission for it, or it works nowhere but in a test without headers
+const permissions = read(site, "src", "_headers");
+for (const f of readdirSync(dist).filter((f) => f.endsWith(".html"))) {
+  const page = `/${f.slice(0, -5)}`, scripts = [...readFileSync(join(dist, f), "utf8").matchAll(/<script src="\/([\w-]+\.js)"/g)].map(([, s]) => readFileSync(join(dist, s), "utf8"));
+  if (scripts.some((s) => /import {[^}]*\bload\b[^}]*} from "\/playlists\.js"/.test(s)) && !permissions.includes(`\n${page}\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https:;`)) fail(`${page} loads playlists, and _headers doesn't allow it`);
 }
 console.log(`site: built version ${version} with ${total} checks, ${SINGLE.length + 1} samples and ${ROUNDS.length} rounds, ${docs.length} guides and ${articles.length} articles`);

@@ -18,6 +18,7 @@ import ai.hlsanalyzer.fetch.RequestHeaders;
 import ai.hlsanalyzer.mcp.AnalyzerTools;
 import ai.hlsanalyzer.mcp.McpServer;
 import ai.hlsanalyzer.play.Network;
+import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
@@ -258,6 +259,11 @@ public final class Main implements Callable<Integer> {
       + "the page with the player, such as https://www.example.com. Browsers block a stream whose servers don't allow it (CORS).")
   String origin;
 
+  @Option(names = "--players", paramLabel = "NAMES", description = "Also say in which players the stream plays, by their documentation: all, or "
+      + "some of hls.js, shaka, video.js, apple, android, cast, webos and tizen, separated by commas. A TV can have its oldest model year, such as "
+      + "tizen:2019. It is an error when a player named here can't play the stream.")
+  String players;
+
   @Option(names = "--ffmpeg", defaultValue = "ffmpeg", paramLabel = "PATH",
       description = "ffmpeg executable for --content, --quality and --loudness (default: ${DEFAULT-VALUE}).")
   String ffmpegPath;
@@ -465,12 +471,21 @@ public final class Main implements Callable<Integer> {
         return EXIT_USAGE;
       }
     }
+    List<Players.Wanted> wanted = null;
+    if (players != null) {
+      try {
+        wanted = Players.wanted(players);
+      } catch (IllegalArgumentException e) {
+        err.println("hls-analyzer: --players: " + Sanitize.text(e.getMessage()));
+        return EXIT_USAGE;
+      }
+    }
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
     // In a list, the streams are what runs in parallel.
     int parallel = streams == null ? jobs : Math.min(jobs, 2);
     StreamCheck check = new StreamCheck(timeout, new AnalysisOptions(variants, segments, parallel, interstitials, profile), sample,
         probe ? ffprobe : null, decoder, meter, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4,
-        new MoreChecks(page, ear, subtitles, interstitials, parallel), ignored, workingDir);
+        new MoreChecks(page, ear, subtitles, interstitials, wanted, parallel), ignored, workingDir);
     if (monitored != null) {
       String option = null;
       try {

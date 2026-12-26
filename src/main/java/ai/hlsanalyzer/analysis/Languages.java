@@ -1,7 +1,9 @@
 package ai.hlsanalyzer.analysis;
 
 import java.lang.Character.UnicodeScript;
+import java.text.Normalizer;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -11,8 +13,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Tells which language a text is in: by its letters, and where many languages share them, by the words that everybody uses all the time.
@@ -27,6 +31,13 @@ final class Languages {
   private static final double MIN_SHARE = 0.2;
   /** How much better the best language must fit than the next one. */
   private static final double LEAD = 1.6;
+  /** Of the different words, so many have letters that only one language has. A few can be names. */
+  private static final double WITH_OWN = 0.03;
+  /** The same for letters that the language doesn't have. */
+  private static final double FOREIGN = 0.05;
+  private static final int MORE_THAN_NAMES = 3;
+  /** Of the words, so many are frequent ones of another language and not of this one, because the text is in both. */
+  private static final double SECOND = 0.1;
   private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{M}]+(?:['’][\\p{L}]+)?");
 
   /** Texts in these are too much alike, or it's a matter of names. The first one stands for all. */
@@ -45,12 +56,16 @@ final class Languages {
 
   private static final Set<UnicodeScript> DENSE = EnumSet.of(UnicodeScript.HAN, UnicodeScript.HIRAGANA, UnicodeScript.KATAKANA, UnicodeScript.HANGUL);
 
-  /** Latin letters that hardly any other language has, and how often they are there at least. */
-  private record Letters(String language, String letters, double share) {}
-
-  private static final List<Letters> LETTERS = List.of(new Letters("vi", "ơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ", 0.05), new Letters("tr", "ığş", 0.03),
-      new Letters("hu", "őű", 0.003), new Letters("pl", "łżśźń", 0.01), new Letters("cs", "řěůľĺŕ", 0.005), new Letters("lt", "ėųį", 0.012),
-      new Letters("lv", "āēīķļņģ", 0.03), new Letters("ro", "ășțţ", 0.015), new Letters("is", "ðþ", 0.01));
+  /** Latin letters that hardly any other language has. */
+  private static final Map<String, String> OWN = Map.of("vi", "ơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ", "tr", "ığş", "hu", "őű", "pl", "łżśźńąę", "cs", "řěůľĺŕťďň", "lt", "ėųįąę",
+      "lv", "āēīķļņģ", "ro", "ășțţ", "is", "ðþ");
+  /** The letters besides a to z that a language has. All others are in names and borrowed words only. */
+  private static final Map<String, String> ALPHABETS = Map.ofEntries(Map.entry("en", ""), Map.entry("es", "áéíóúüñ"), Map.entry("pt", "áâãàçéêíóôõúü"),
+      Map.entry("fr", "àâæçéèêëîïôœùûüÿ"), Map.entry("it", "àèéìíîòóùú"), Map.entry("de", "äöüß"), Map.entry("nl", "éèëêïóíáàç"), Map.entry("sv", "åäöé"),
+      Map.entry("no", "æøåéèêóòôäö"), Map.entry("fi", "äöå"), Map.entry("pl", "ąćęłńóśźż"), Map.entry("cs", "áčďéěíňóřšťúůýžäľĺŕô"), Map.entry("hu", "áéíóöőúüű"),
+      Map.entry("ro", "ăâîșşțţ"), Map.entry("tr", "çğıöşüâîû"), Map.entry("hr", "čćđšž"), Map.entry("sl", "čšž"), Map.entry("et", "äõöüšž"),
+      Map.entry("lv", "āčēģīķļņšūž"), Map.entry("lt", "ąčęėįšųūž"), Map.entry("id", "é"), Map.entry("vi", "àáâãèéêìíòóôõùúýăđĩũơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ"),
+      Map.entry("tl", "ñ"), Map.entry("ca", "àçèéíïòóúü"), Map.entry("is", "áðéíóúýþæö"), Map.entry("sq", "çë"));
 
   /** Frequent words of the languages with Latin letters, from everyday dialog. */
   private static final Map<String, Set<String>> WORDS = new TreeMap<>();
@@ -106,6 +121,13 @@ final class Languages {
     words("sq", "të dhe një për është nuk që në me e i unë ti po ne kjo ky jam çfarë mund ka do si jo këtu shumë mirë kam");
   }
 
+  /** How many languages have a word. */
+  private static final Map<String, Double> SHARED = new HashMap<>();
+
+  static {
+    WORDS.values().forEach(l -> l.forEach(w -> SHARED.merge(w, 1.0, Double::sum)));
+  }
+
   private Languages() {}
 
   private static void words(String language, String list) {
@@ -115,96 +137,146 @@ final class Languages {
   // ---------------------------------------------------------------- what is it?
 
   /** The code of the language, such as "en", or null when the text is too short or it isn't clear. */
-  static String of(String text) {
+  static String of(String all) {
+    String text = clean(all);
     Map<UnicodeScript, Integer> letters = new EnumMap<>(UnicodeScript.class);
     text.codePoints().filter(Character::isAlphabetic).forEach(c -> letters.merge(UnicodeScript.of(c), 1, Integer::sum));
-    int all = letters.values().stream().mapToInt(Integer::intValue).sum();
+    int sum = letters.values().stream().mapToInt(Integer::intValue).sum();
     int kana = letters.getOrDefault(UnicodeScript.HIRAGANA, 0) + letters.getOrDefault(UnicodeScript.KATAKANA, 0);
     int han = letters.getOrDefault(UnicodeScript.HAN, 0);
-    if (all < MIN_LETTERS && kana + han < MIN_LETTERS / 4) {
+    if (sum < MIN_LETTERS && kana + han < MIN_LETTERS / 4) {
       return null; // one Chinese character says as much as a few letters
     }
-    if (kana + han > all * 0.6) {
-      return kana > (kana + han) * 0.1 ? "ja" : "zh";
+    if (kana + han > sum * 0.6) {
+      // Japanese has none of these characters, which are everywhere in Chinese.
+      boolean chinese = share(text, "你们們这這吗嗎么麼很吧呢她哪", kana + han) > 0.01;
+      double share = kana / (double) (kana + han);
+      return share < 0.05 ? "zh" : share > 0.35 && !chinese ? "ja" : null;
     }
     UnicodeScript most = letters.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(UnicodeScript.UNKNOWN);
-    if (letters.getOrDefault(most, 0) < all * 0.8) {
+    if (letters.getOrDefault(most, 0) < sum * 0.8) {
       return null;
     }
     return switch (most) {
-      case LATIN -> latin(text, letters.get(most));
+      case LATIN -> latin(text);
       case CYRILLIC -> cyrillic(text, letters.get(most));
       case ARABIC -> arabic(text, letters.get(most));
       default -> SCRIPTS.get(most);
     };
   }
 
-  private static String latin(String text, int letters) {
-    Map<String, Integer> counts = new HashMap<>();
+  /** In small letters, each with its accent in one character. A line that is sung again and again counts twice at most. */
+  private static String clean(String text) {
+    Map<String, Integer> seen = new HashMap<>();
+    return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT).replace("i\u0307", "i").replace('’', '\'').lines()
+        .filter(l -> seen.merge(l.strip(), 1, Integer::sum) <= 2).collect(Collectors.joining("\n"));
+  }
+
+  private static String latin(String text) {
+    Map<String, Integer> words = new HashMap<>();
     int all = 0;
-    Matcher m = WORD.matcher(text.toLowerCase(Locale.ROOT).replace('’', '\''));
+    String before = "";
+    Matcher m = WORD.matcher(text);
     while (m.find()) {
-      counts.merge(m.group(), 1, Integer::sum);
-      all++;
+      if (!m.group().equals(before)) { // "la la la" is no language
+        words.merge(m.group(), 1, Integer::sum);
+        all++;
+      }
+      before = m.group();
     }
-    if (all < MIN_WORDS || share(text, "ə", letters) > 0.01) { // the letter of Azerbaijani, which is a lot like Turkish
+    if (all < MIN_WORDS) {
       return null;
     }
-    List<String> own = LETTERS.stream().filter(l -> share(text, l.letters(), letters) > l.share()).map(Letters::language).toList();
-    if (!own.isEmpty()) {
-      return own.size() == 1 ? own.get(0) : null;
+    // Some languages have letters that say it all.
+    String own = OWN.keySet().stream().filter(l -> share(OWN.get(l), words) >= WITH_OWN).max(Comparator.comparingDouble(l -> share(OWN.get(l), words))).orElse(null);
+    if (own != null && alone(own, words, all)) {
+      return own;
     }
     String best = null;
     double first = 0;
     double second = 0;
-    for (Map.Entry<String, Set<String>> language : WORDS.entrySet()) {
-      double score = 0;
-      int known = 0;
-      for (Map.Entry<String, Integer> word : counts.entrySet()) {
-        if (language.getValue().contains(word.getKey())) {
-          known += word.getValue();
-          score += word.getValue() / (double) WORDS.values().stream().filter(w -> w.contains(word.getKey())).count();
-        }
-      }
+    for (String language : WORDS.keySet()) {
+      double score = score(language, words);
       if (score > first) {
         second = first;
         first = score;
-        best = known >= all * MIN_SHARE ? language.getKey() : null;
+        best = language;
       } else {
         second = Math.max(second, score);
       }
     }
-    return first >= second * LEAD ? best : null;
+    return best != null && first >= second * LEAD && known(words, WORDS.get(best)::contains) >= all * MIN_SHARE && alone(best, words, all) ? best : null;
   }
 
+  /** Whether nothing in the text looks like a second language. */
+  private static boolean alone(String language, Map<String, Integer> words, int all) {
+    Set<String> frequent = WORDS.get(language);
+    return share(others(ALPHABETS.get(language), words), words) < FOREIGN
+        && WORDS.values().stream().noneMatch(o -> known(words, w -> o.contains(w) && !frequent.contains(w)) > all * SECOND);
+  }
+
+  /** Words that many languages have count less. */
+  private static double score(String language, Map<String, Integer> words) {
+    double score = 0;
+    for (String word : WORDS.get(language)) {
+      score += words.getOrDefault(word, 0) / SHARED.get(word);
+    }
+    return score;
+  }
+
+  private static int known(Map<String, Integer> words, Predicate<String> which) {
+    return words.entrySet().stream().filter(w -> which.test(w.getKey())).mapToInt(Map.Entry::getValue).sum();
+  }
+
+  /** How many of the different words have one of these letters. When they are only a few, they can be names. */
+  private static double share(String letters, Map<String, Integer> words) {
+    long n = letters.isEmpty() ? 0 : words.keySet().stream().filter(w -> w.chars().anyMatch(c -> letters.indexOf(c) >= 0)).count();
+    return n < MORE_THAN_NAMES ? 0 : n / (double) words.size();
+  }
+
+  /** The letters of the text that an alphabet doesn't have. */
+  private static String others(String alphabet, Map<String, Integer> words) {
+    return words.keySet().stream().flatMapToInt(String::chars).filter(c -> c > 127 && Character.isLetter(c) && alphabet.indexOf(c) < 0).distinct()
+        .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
+  }
+
+  /** Each of these languages has letters that the others don't have, and a text in two of them has the letters of both. */
   private static String cyrillic(String text, int letters) {
-    if (share(text, "ғқңұһәөү", letters) > 0.005) {
-      return null; // Kazakh, Mongolian and others
+    if (share(text, "абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґўђћљњџјѓќѕѐѝ", letters) < 0.995) {
+      return null; // Kazakh, Mongolian and many more
     }
-    if (share(text, "ђћљњџј", letters) > 0.01) {
-      return share(text, "ђћ", letters) > 0.002 ? "hr" : "bg"; // Serbian or Macedonian
+    boolean south = share(text, "љњџјђћѓќѕ", letters) > 0.003;
+    boolean serbian = share(text, "ђћ", letters) > 0.002;
+    boolean macedonian = share(text, "ѓќѕ", letters) > 0.002;
+    boolean belarusian = share(text, "ў", letters) > 0.003;
+    boolean ukrainian = share(text, "їєґ", letters) > 0.003;
+    boolean bulgarian = share(text, "ъ", letters) > 0.004;
+    boolean east = share(text, "ыэё", letters) > 0.003; // Russian and Belarusian
+    boolean russian = share(text, "ищ", letters) > 0.01; // not Belarusian
+    if (south) {
+      return east || ukrainian || bulgarian || serbian == macedonian ? null : serbian ? "sr" : "mk";
     }
-    if (share(text, "ў", letters) > 0.005) {
-      return "be";
+    if (belarusian || ukrainian) {
+      return bulgarian || belarusian && (russian || ukrainian) || ukrainian && east ? null : belarusian ? "be" : "uk";
     }
-    if (share(text, "іїєґ", letters) > 0.02) {
-      return "uk";
+    if (east) {
+      return russian && !bulgarian ? "ru" : null;
     }
-    if (share(text, "ыэё", letters) > 0.01) {
-      return "ru"; // Belarusian has these as well, and ў
-    }
-    return share(text, "ъ", letters) > 0.01 && share(text, "ыэё", letters) == 0 ? "bg" : null;
+    return bulgarian ? "bg" : null;
   }
 
+  /** Persian and Urdu have some letters of their own, and write others in their own way. */
   private static String arabic(String text, int letters) {
+    boolean arab = share(text, "ةيكى", letters) > 0.01;
     if (share(text, "ٹڈڑےں", letters) > 0.01) {
-      return "ur";
+      return arab || share(text, "ه", letters) > 0.01 ? null : "ur";
     }
-    return share(text, "ێۆەڕ", letters) > 0.01 ? null : share(text, "پچژگ", letters) > 0.01 ? "fa" : "ar";
+    boolean persian = share(text, "پچژگ", letters) > 0.01;
+    return share(text, "ێۆەڕ", letters) > 0.01 || arab == persian ? null : persian ? "fa" : "ar";
   }
 
   private static double share(String text, String some, int all) {
-    return text.toLowerCase(Locale.ROOT).chars().filter(c -> some.indexOf(c) >= 0).count() / (double) all;
+    return text.chars().filter(c -> some.indexOf(c) >= 0).count() / (double) all;
   }
 
   /** Whether a few characters say a lot, as in Chinese, Japanese and Korean. */
@@ -245,6 +317,24 @@ final class Languages {
     THREE.putAll(Map.ofEntries(Map.entry("ger", "de"), Map.entry("fre", "fr"), Map.entry("dut", "nl"), Map.entry("cze", "cs"), Map.entry("slo", "sk"), Map.entry("rum", "ro"),
         Map.entry("gre", "el"), Map.entry("per", "fa"), Map.entry("chi", "zh"), Map.entry("may", "ms"), Map.entry("ice", "is"), Map.entry("alb", "sq"), Map.entry("arm", "hy"),
         Map.entry("bur", "my"), Map.entry("geo", "ka"), Map.entry("mac", "mk"), Map.entry("heb", "he"), Map.entry("ind", "id"), Map.entry("yid", "yi")));
+  }
+
+  /**
+   * How to name the language that {@link #of} has found.
+   *
+   * @param declared what the playlist says, or null. When it can be right, it is the better name.
+   */
+  static String nameOfText(String found, String declared) {
+    if (declared != null && first(primary(declared)).equals(first(found))) {
+      return name(primary(declared));
+    }
+    return switch (found) {
+      case "no" -> "Danish or Norwegian";
+      case "id" -> "Indonesian or Malay";
+      case "hr" -> "Croatian or Serbian";
+      case "cs" -> "Czech or Slovak";
+      default -> name(found);
+    };
   }
 
   /** Such as "German". */

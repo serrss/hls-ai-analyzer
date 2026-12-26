@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * One self-contained HTML page to open, attach or archive. It has no scripts and loads nothing, and
@@ -160,7 +161,8 @@ public final class HtmlRenderer implements ReportRenderer {
       h.append("</tr>\n");
       for (List<String> row : t.rows()) {
         h.append("<tr>");
-        row.forEach(c -> h.append("<td>").append(c.startsWith("  ") ? "&emsp;" : "").append(esc(c.strip())).append("</td>"));
+        row.forEach(c -> h.append("<td>").append(c.startsWith("  ") ? "&emsp;" : "").append(c.strip().lines().map(HtmlRenderer::esc).collect(Collectors.joining("<br>")))
+            .append("</td>"));
         h.append("</tr>\n");
       }
       h.append("</table></div>\n");

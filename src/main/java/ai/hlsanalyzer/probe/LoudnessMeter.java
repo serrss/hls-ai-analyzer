@@ -42,34 +42,31 @@ public final class LoudnessMeter {
   /** Whether ffmpeg is there and can measure. */
   public boolean available() {
     try {
-      Process p = new ProcessBuilder(executable, "-hide_banner", "-filters").redirectError(ProcessBuilder.Redirect.DISCARD).start();
-      String filters = new String(p.getInputStream().readAllBytes(), StandardCharsets.ISO_8859_1);
-      return p.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS) && filters.contains(" ebur128 ");
-    } catch (IOException e) {
-      return false;
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
+      return run(List.of(executable, "-hide_banner", "-filters"), true).contains(" ebur128 ");
+    } catch (Ffprobe.ProbeException e) {
       return false;
     }
   }
 
   /** How loud each block of the first sound track of {@code file} is, in LUFS. */
   public double[] blocks(Path file) throws Ffprobe.ProbeException {
-    String log = run(file, false);
+    String log = run(command(file, false), false);
     // Dolby Digital says how loud it is, and receivers turn it down by that. Without it, the numbers aren't what viewers hear.
-    return parse(DOLBY.matcher(log).find() ? run(file, true) : log);
+    return parse(DOLBY.matcher(log).find() ? run(command(file, true), false) : log);
   }
 
   static double[] parse(String log) {
     return BLOCK.matcher(log).results().mapToDouble(m -> Double.parseDouble(m.group(1))).toArray();
   }
 
-  private String run(Path file, boolean dolby) throws Ffprobe.ProbeException {
+  /** @param output whether to return what it prints as its result, and not its messages */
+  private String run(List<String> command, boolean output) throws Ffprobe.ProbeException {
     Path log = null;
     Process p = null;
     try {
       log = Files.createTempFile("hls-analyzer-loudness", ".log");
-      p = new ProcessBuilder(command(file, dolby)).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(log.toFile()).start();
+      ProcessBuilder.Redirect file = ProcessBuilder.Redirect.to(log.toFile());
+      p = new ProcessBuilder(command).redirectOutput(output ? file : ProcessBuilder.Redirect.DISCARD).redirectError(output ? ProcessBuilder.Redirect.DISCARD : file).start();
       if (!p.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
         throw new Ffprobe.ProbeException("ffmpeg timed out after " + timeout.toSeconds() + "s", null);
       }

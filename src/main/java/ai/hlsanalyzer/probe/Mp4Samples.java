@@ -3,8 +3,10 @@ package ai.hlsanalyzer.probe;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Where the samples of a track are in a fragmented MP4 segment, and when they play. Broken files give fewer of them. */
 final class Mp4Samples {
@@ -54,6 +56,15 @@ final class Mp4Samples {
   private final Map<Long, long[]> usual = new HashMap<>();
   /** Bytes in the samples of the track that is read. Samples that lie on top of each other could be more than the file. */
   private long total;
+
+  /** The formats of all tracks in an initialization section, such as "stpp" for IMSC and "wvtt" for WebVTT, which HLS doesn't have in MP4. */
+  static Set<String> formats(byte[] init) {
+    Set<String> formats = new HashSet<>();
+    if (init != null) {
+      new Mp4Samples(init, new byte[0]).tracks().forEach(t -> formats.add(t.format()));
+    }
+    return formats;
+  }
 
   Mp4Samples(byte[] init, byte[] data) {
     this.init = init;

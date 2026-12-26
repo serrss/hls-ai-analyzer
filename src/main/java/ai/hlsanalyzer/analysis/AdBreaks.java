@@ -10,6 +10,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -23,10 +24,13 @@ final class AdBreaks {
   static final String CUES = "EXT-X-CUE-OUT";
   static final String SCTE = "SCTE35-OUT";
   static final String FOLDER = "files from another folder";
-  /** A longer part from another folder is another program. */
+  /** A longer part from another folder is another program, and when a longer break has no end, the tag that ends it is missing. */
   private static final double MAX_PART = 600;
   /** What an EXT-X-CUE-OUT says about its length: "30", "DURATION=30.0" or nothing. */
-  private static final Pattern SECONDS = Pattern.compile("(?i)(?:^|DURATION=)\"?(\\d{1,6}(?:\\.\\d{1,6})?)\"?(?=,|$)");
+  private static final Pattern SECONDS = Pattern.compile("(?i)(?:^|DURATION=)\"?(\\d{1,6}(?:\\.\\d+)?)\"?(?=,|$)");
+  /** How far a break is in an EXT-X-CUE-OUT-CONT: "10/30" or "ElapsedTime=10.0,Duration=30.0". */
+  private static final Pattern ELAPSED = Pattern.compile("(?i)(?:^|ELAPSEDTIME=)\"?(\\d{1,6}(?:\\.\\d+)?)\"?(?=[/,]|$)");
+  private static final Pattern WHOLE = Pattern.compile("(?i)(?:^[\\d.]+/|DURATION=)\"?(\\d{1,6}(?:\\.\\d+)?)\"?(?=,|$)");
 
   /** @param start seconds from the beginning of the playlist */
   record Range(double start, double end, String foundBy) {}
@@ -49,41 +53,62 @@ final class AdBreaks {
     double t = 0;
     Double start = null;
     Double planned = null;
+    boolean first = true;
     for (MediaSegment s : p.segments()) {
       for (; next < tags.size() && tags.get(next).line() < s.line(); next++) {
         Tag tag = tags.get(next);
-        if (tag.name().equals("EXT-X-CUE-OUT") || tag.name().equals("EXT-X-CUE-OUT-CONT") && t == 0 && start == null) {
-          if (start != null) {
-            add(start, planned == null ? t : Math.min(t, start + planned), CUES, found);
-          }
+        if (tag.name().equals("EXT-X-CUE-OUT")) {
+          open(start, planned, t, found);
           start = t;
-          planned = tag.name().equals("EXT-X-CUE-OUT") ? length(tag.value()) : null;
-        } else if (tag.name().equals("EXT-X-CUE-IN") && start != null) {
-          add(start, t, CUES, found);
+          planned = length(SECONDS, tag.value());
+        } else if (tag.name().equals("EXT-X-CUE-OUT-CONT") && first) {
+          // The beginning of the break is no longer in this playlist.
+          Double elapsed = number(ELAPSED, tag.value());
+          start = elapsed != null ? Double.valueOf(t - elapsed) : t <= MAX_PART ? Double.valueOf(0) : Double.valueOf(t);
+          planned = elapsed == null ? null : length(WHOLE, tag.value());
+        } else if (tag.name().equals("EXT-X-CUE-IN")) {
+          if (start != null || first && t <= MAX_PART) {
+            add(start == null ? 0 : start, t, CUES, found);
+          }
           start = null;
+        } else {
+          continue;
         }
+        first = false;
       }
       t += seconds(s);
     }
-    if (start != null) {
-      add(start, planned == null ? t : Math.min(t, start + planned), CUES, found);
-    }
+    open(start, planned, t, found);
     return found;
   }
 
-  private static Double length(String value) {
-    Matcher m = SECONDS.matcher(value == null ? "" : value.strip());
-    return m.find() && Double.parseDouble(m.group(1)) > 0 ? Double.valueOf(m.group(1)) : null;
+  /** A break without a tag at its end. It is as long as planned, or goes on until {@code t}. */
+  private static void open(Double start, Double planned, double t, List<Range> found) {
+    if (start != null && (planned != null || t - start <= MAX_PART)) {
+      add(start, planned == null ? t : Math.min(t, start + planned), CUES, found);
+    }
+  }
+
+  private static Double number(Pattern pattern, String value) {
+    Matcher m = pattern.matcher(value == null ? "" : value.strip());
+    return m.find() ? Double.valueOf(m.group(1)) : null;
+  }
+
+  /** Packagers write 0 when they don't know it. */
+  private static Double length(Pattern pattern, String value) {
+    Double seconds = number(pattern, value);
+    return seconds == null || seconds == 0 ? null : seconds;
   }
 
   private static List<Range> dateRanges(Playlist p) {
     List<Range> found = new ArrayList<>();
     double total = p.segments().stream().mapToDouble(AdBreaks::seconds).sum();
+    Clock clock = new Clock(p);
     for (DateRange r : DateRange.of(p)) {
       Double length = r.isInterstitial() || !r.has(SCTE) ? null : length(r);
-      Double start = length == null || length <= 0 ? null : position(p, r.get("START-DATE"));
+      Double start = length == null || length <= 0 ? null : clock.position(r.get("START-DATE"));
       if (start != null && start < total && start + length > 0) {
-        add(Math.max(0, start), Math.min(total, start + length), SCTE, found);
+        add(start, Math.min(total, start + length), SCTE, found);
       }
     }
     // Often one date range is for the break, and others are for the ads in it.
@@ -154,8 +179,9 @@ final class AdBreaks {
   }
 
   private static void add(double start, double end, String foundBy, List<Range> found) {
-    if (end - start >= 1) {
-      found.add(new Range(start, end, foundBy));
+    double from = Math.max(0, start);
+    if (end - from >= 1) {
+      found.add(new Range(from, end, foundBy));
     }
   }
 
@@ -181,38 +207,72 @@ final class AdBreaks {
 
   /** Where a moment is in the playlist, in seconds from its beginning. Outside of the playlist, it counts on. Null without dates. */
   static Double position(Playlist p, String date) {
-    OffsetDateTime when = PlaylistValidator.parseDateTime(date);
-    if (when == null) {
-      return null;
-    }
-    double wanted = epoch(when);
-    double t = 0;
-    Double offset = null; // from the time in the playlist to that on the clock
-    for (MediaSegment s : p.segments()) {
-      OffsetDateTime own = PlaylistValidator.parseDateTime(s.programDateTime());
-      if (own != null && (offset == null || epoch(own) <= wanted + 0.001)) {
-        offset = epoch(own) - t;
-      }
-      t += seconds(s);
-    }
-    return offset == null ? null : wanted - offset;
+    return new Clock(p).position(date);
   }
 
   /** The time on the clock at a place in the playlist, or null without dates. */
   static Instant date(Playlist p, double position) {
-    double t = 0;
-    Double offset = null;
-    for (MediaSegment s : p.segments()) {
-      OffsetDateTime own = PlaylistValidator.parseDateTime(s.programDateTime());
-      if (own != null && (offset == null || t <= position + 0.001)) {
-        offset = epoch(own) - t;
-      }
-      t += seconds(s);
-    }
-    return offset == null ? null : Instant.ofEpochMilli(Math.round((offset + position) * 1000));
+    return new Clock(p).date(position);
   }
 
-  private static double epoch(OffsetDateTime t) {
-    return t.toEpochSecond() + t.getNano() / 1e9;
+  /** The dates of a playlist, ready for many questions. */
+  private static final class Clock {
+
+    /** Where the segments with a date begin, in seconds from the beginning of the playlist. */
+    private final double[] places;
+    /** From those places to the time on the clock. */
+    private final double[] offsets;
+    /** The earliest date from each of them to the end, because dates can also jump back. */
+    private final double[] earliest;
+
+    Clock(Playlist p) {
+      double[] at = new double[p.segments().size()];
+      double[] dates = new double[at.length];
+      int n = 0;
+      double t = 0;
+      for (MediaSegment s : p.segments()) {
+        OffsetDateTime own = PlaylistValidator.parseDateTime(s.programDateTime());
+        if (own != null) {
+          at[n] = t;
+          dates[n++] = epoch(own);
+        }
+        t += seconds(s);
+      }
+      places = Arrays.copyOf(at, n);
+      earliest = Arrays.copyOf(dates, n);
+      offsets = new double[n];
+      for (int i = n - 1; i >= 0; i--) {
+        offsets[i] = dates[i] - at[i];
+        earliest[i] = i == n - 1 ? dates[i] : Math.min(dates[i], earliest[i + 1]);
+      }
+    }
+
+    Double position(String date) {
+      OffsetDateTime when = PlaylistValidator.parseDateTime(date);
+      return when == null || offsets.length == 0 ? null : Double.valueOf(epoch(when) - offsets[last(earliest, epoch(when))]);
+    }
+
+    Instant date(double position) {
+      return offsets.length == 0 ? null : Instant.ofEpochMilli(Math.round((offsets[last(places, position)] + position) * 1000));
+    }
+
+    /** The last one that isn't later than {@code limit}, or the first one when all are. */
+    private static int last(double[] ascending, double limit) {
+      int from = 0;
+      int to = ascending.length;
+      while (to - from > 1) {
+        int middle = (from + to) >>> 1;
+        if (ascending[middle] <= limit + 0.001) {
+          from = middle;
+        } else {
+          to = middle;
+        }
+      }
+      return from;
+    }
+
+    private static double epoch(OffsetDateTime t) {
+      return t.toEpochSecond() + t.getNano() / 1e9;
+    }
   }
 }

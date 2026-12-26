@@ -13,6 +13,8 @@ Nothing is requested from the network. The report covers the playlists and segme
 
 No page at hand? The [player on the website](https://hls-ai-analyzer.com/player) plays any stream that allows it (hls.js), shows each request and saves the session as a HAR file. Nothing is uploaded.
 
+`--players` works with a recording, too, and so does `--subtitles`, as far as the player has loaded them. `--origin` and `--loudness` need the network.
+
 When a page plays several streams, the one with the most requests is checked. `--stream TEXT` chooses the one with `TEXT` in its URL. Ads that a playlist schedules [belong to its stream](ads-and-steering.md#ads-as-interstitials) and are checked with it, no matter how much of them the player loaded.
 
 > A HAR file can contain cookies and tokens of the person who recorded it. Handle it like a password. `--redact` keeps the ones it recognizes out of the report.

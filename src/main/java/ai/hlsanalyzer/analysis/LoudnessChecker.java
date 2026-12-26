@@ -45,6 +45,10 @@ public final class LoudnessChecker {
   static final int MAX_BREAKS = 5;
   /** What is measured of one ad. */
   private static final double MAX_AD = 180;
+  /** Of one part, in case that the playlist gives them no duration. */
+  private static final int MAX_FILES = 400;
+  /** In seconds. Loudness is measured in blocks of 0.4 seconds, so the last few frames of a file have none. */
+  private static final double SHORTEST = 0.5;
   private static final int MAX_ADS = 20;
   /** What is measured of the program, spread from the first segment to the last. */
   static final double PROGRAM_SECONDS = 600;
@@ -218,9 +222,13 @@ public final class LoudnessChecker {
   private static Part program(Playlist p, List<AdBreaks.Range> breaks) {
     List<MediaSegment> all = new ArrayList<>();
     double t = 0;
+    int next = 0;
     for (MediaSegment s : p.segments()) {
       double middle = t + AdBreaks.seconds(s) / 2;
-      if (!s.gap() && breaks.stream().noneMatch(b -> middle >= b.start() && middle < b.end())) {
+      while (next < breaks.size() && breaks.get(next).end() <= middle) {
+        next++;
+      }
+      if (!s.gap() && (next == breaks.size() || middle < breaks.get(next).start())) {
         all.add(s);
       }
       t += AdBreaks.seconds(s);
@@ -301,39 +309,51 @@ public final class LoudnessChecker {
 
   // ---------------------------------------------------------------- measuring
 
+  /** What can't be loaded is left out: a live stream may no longer have its first segments. */
   private Measured measure(Part part) {
-    Path file = null;
-    try {
-      List<double[]> all = new ArrayList<>();
-      List<MediaSegment> left = part.segments();
-      double seconds = 0;
-      while (!left.isEmpty() && seconds < MAX_AD) {
-        // Everything with the same initialization section can be decoded in one go.
-        String section = MediaLoader.sectionOf(left.get(0));
-        int n = 0;
+    List<double[]> all = new ArrayList<>();
+    List<MediaSegment> left = part.segments().subList(0, Math.min(MAX_FILES, part.segments().size()));
+    double seconds = 0;
+    String problem = null;
+    while (!left.isEmpty() && seconds < MAX_AD) {
+      // Everything with the same initialization section can be decoded in one go, and nothing without it.
+      String section = MediaLoader.sectionOf(left.get(0));
+      int same = 1;
+      while (same < left.size() && MediaLoader.sectionOf(left.get(same)).equals(section)) {
+        same++;
+      }
+      int loaded = 0;
+      Path file = null;
+      try {
         file = Files.createTempFile("hls-analyzer-sound", null);
         try (OutputStream out = Files.newOutputStream(file)) {
           out.write(loader.section(left.get(0)));
-          for (; n < left.size() && MediaLoader.sectionOf(left.get(n)).equals(section) && seconds < MAX_AD; n++) {
-            out.write(loader.segment(part.playlist(), left.get(n)));
-            seconds += AdBreaks.seconds(left.get(n));
+          for (int i = 0; i < same && seconds < MAX_AD; i++) {
+            try {
+              out.write(loader.segment(part.playlist(), left.get(i)));
+              seconds += AdBreaks.seconds(left.get(i));
+              loaded++;
+            } catch (MediaLoader.NotReadable e) {
+              problem = problem == null ? e.getMessage() : problem;
+            }
           }
+        } catch (MediaLoader.NotReadable e) {
+          problem = problem == null ? e.getMessage() : problem;
         }
-        all.add(meter.blocks(file));
-        Files.deleteIfExists(file);
-        left = left.subList(n, left.size());
+        if (loaded > 0) {
+          all.add(meter.blocks(file));
+        }
+      } catch (Ffprobe.ProbeException | IOException e) {
+        return new Measured(all.stream().flatMapToDouble(Arrays::stream).toArray(), e.getMessage());
+      } finally {
+        if (file != null) {
+          file.toFile().delete();
+        }
       }
-      double[] blocks = all.stream().flatMapToDouble(Arrays::stream).toArray();
-      return new Measured(blocks, blocks.length == 0 ? "there is no sound that ffmpeg can decode" : null);
-    } catch (MediaLoader.NotReadable e) {
-      return new Measured(new double[0], e.getMessage());
-    } catch (Ffprobe.ProbeException | IOException e) {
-      return new Measured(new double[0], e.getMessage());
-    } finally {
-      if (file != null) {
-        file.toFile().delete();
-      }
+      left = left.subList(same, left.size());
     }
+    double[] blocks = all.stream().flatMapToDouble(Arrays::stream).toArray();
+    return new Measured(blocks, problem != null ? problem : blocks.length == 0 && seconds >= SHORTEST ? "there is no sound that ffmpeg can decode" : null);
   }
 
   // ---------------------------------------------------------------- comparing

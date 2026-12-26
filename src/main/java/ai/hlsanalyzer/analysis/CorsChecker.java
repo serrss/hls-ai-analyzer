@@ -48,6 +48,7 @@ public final class CorsChecker {
   private final Fetcher fetcher;
   private final int jobs;
   private final Consumer<String> progress;
+  private final Set<String> refused = new LinkedHashSet<>();
 
   public CorsChecker(Fetcher fetcher, int jobs, Consumer<String> progress) {
     this.fetcher = fetcher;
@@ -78,6 +79,11 @@ public final class CorsChecker {
         + (failed > 0 ? " " + failed + " of them can't be loaded at all, so nothing is known about their servers." : "")), null);
   }
 
+  /** The kinds of files that {@link #check} has found to be blocked, such as {@code segments}. */
+  Set<String> refused() {
+    return refused;
+  }
+
   /** @return null when the file can't be loaded, whoever asks. Other checks are about that. */
   private Answer ask(File f, String origin) {
     String range = f.kind().endsWith("segments") || f.kind().endsWith("sections") ? "bytes=0-0" : null;
@@ -95,10 +101,11 @@ public final class CorsChecker {
     }
   }
 
-  private static void blocked(List<Answer> answers, String origin, List<Finding> findings) {
+  private void blocked(List<Answer> answers, String origin, List<Finding> findings) {
     Map<String, List<Answer>> reasons = new LinkedHashMap<>();
     for (Answer a : answers) {
       if (!a.page().allows() || !a.page().ok()) {
+        refused.add(a.file().kind());
         reasons.computeIfAbsent(CrossOrigin.originOf(a.page().uri()) + " " + reason(a, origin), k -> new ArrayList<>()).add(a);
       }
     }
@@ -202,10 +209,11 @@ public final class CorsChecker {
     List<MediaSegment> segments = p.segments().stream().filter(s -> !s.gap() && s.resolvedUri() != null).toList();
     // The first ones of a live stream may be gone when this runs, and the parts of an ad come from other servers.
     Map<String, MediaSegment> hosts = new LinkedHashMap<>();
+    boolean live = p.isLive();
     for (MediaSegment s : segments) {
       if (CrossOrigin.isHttp(s.resolvedUri())) {
         String host = CrossOrigin.originOf(s.resolvedUri());
-        if (p.isLive() || !hosts.containsKey(host)) {
+        if (live || !hosts.containsKey(host)) {
           hosts.put(host, s);
         }
       }

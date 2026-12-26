@@ -404,8 +404,8 @@ public final class PlaylistValidator {
       add(Severity.ERROR, "PLAYLIST_TYPE_DUPLICATE", "EXT-X-PLAYLIST-TYPE appears more than once.",
           types.get(1).line(), "§4.3.3.5");
     }
-    if (type != null && !type.equals("VOD") && !type.equals("EVENT")) {
-      add(Severity.ERROR, "PLAYLIST_TYPE_INVALID", "EXT-X-PLAYLIST-TYPE must be EVENT or VOD, got '" + type + "'.",
+    if (!types.isEmpty() && !"VOD".equals(type) && !"EVENT".equals(type)) {
+      add(Severity.ERROR, "PLAYLIST_TYPE_INVALID", "EXT-X-PLAYLIST-TYPE must be EVENT or VOD, " + (type == null ? "and has no value." : "got '" + type + "'."),
           types.get(0).line(), "§4.3.3.5");
     }
     if ("VOD".equals(type) && !p.hasEndList()) {
@@ -900,7 +900,7 @@ public final class PlaylistValidator {
   }
 
   private boolean isEvent() {
-    return p.tags("EXT-X-PLAYLIST-TYPE").stream().anyMatch(t -> t.value().trim().equals("EVENT"));
+    return p.tags("EXT-X-PLAYLIST-TYPE").stream().anyMatch(t -> t.hasValue() && t.value().trim().equals("EVENT"));
   }
 
   private boolean targetTooLong(Long target) {
