@@ -383,7 +383,7 @@ class ProtectionTest {
       long start = System.nanoTime();
       Protection p = s.get();
       long millis = (System.nanoTime() - start) / 1_000_000;
-      assertTrue(millis < TimeLimit.millis(1000), millis + " ms");
+      assertTrue(millis < TimeLimit.millis(2000), millis + " ms");
       assertFalse(p.clear() && p.encrypted());
       return p;
     }

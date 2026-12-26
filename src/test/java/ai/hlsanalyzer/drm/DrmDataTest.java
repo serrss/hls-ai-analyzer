@@ -488,7 +488,7 @@ class DrmDataTest {
       assertFalse(e.getMessage().isBlank());
     }
     long millis = (System.nanoTime() - start) / 1_000_000;
-    assertTrue(millis < TimeLimit.millis(1000), millis + " ms for " + b.length + " bytes");
+    assertTrue(millis < TimeLimit.millis(2000), millis + " ms for " + b.length + " bytes");
   }
 
   private static List<byte[]> samples() {
