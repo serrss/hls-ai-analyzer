@@ -78,7 +78,7 @@ final class Mp4Rules {
     // FFmpeg's commit 4b6f6af384a7 describes it. The fix is in 8.0, 7.1.6, 6.1.7, 5.1.11 and 4.4.9.
     if (emptySdtp(init)) {
       out.add(new Finding(Severity.ERROR, "FMP4_SDTP_EMPTY", "The initialization section has an 'sdtp' box without entries. Neither "
-          + "Safari nor an app on an Apple device opens the stream because of it. FFmpeg before version 8.0 writes it for HEVC from x265.",
+          + "Safari nor an app on an Apple device opens the stream because of it. FFmpeg writes it for HEVC from x265; versions 8.0 and 7.1.6 have the fix.",
           uri, null, "AVPlayer, macOS 26.5"));
     }
     if (init.brands == null || init.brands.stream().noneMatch(NEW_BRANDS::contains)) {

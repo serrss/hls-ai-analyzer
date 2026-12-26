@@ -87,7 +87,7 @@ hls-analyzer --no-ai hevc.m3u8
 ```text
 Findings
   ERROR    FMP4_SDTP_EMPTY  init.mp4
-           The initialization section has an 'sdtp' box without entries. Neither Safari nor an app on an Apple device opens the stream because of it. FFmpeg before version 8.0 writes it for HEVC from x265. (AVPlayer, macOS 26.5)
+           The initialization section has an 'sdtp' box without entries. Neither Safari nor an app on an Apple device opens the stream because of it. FFmpeg writes it for HEVC from x265; versions 8.0 and 7.1.6 have the fix. (AVPlayer, macOS 26.5)
 ```
 
 [`--players`](../players.md) says the same about each player, and [in a CI job](../ci.md) it stops the release. That catches the next one as well: a server with an old FFmpeg is enough to bring the box back.
