@@ -11,7 +11,6 @@ import ai.hlsanalyzer.playlist.MediaSegment;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.Uris;
 import java.net.URI;
-import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -131,10 +130,10 @@ public final class MediaLoader {
         keys.put(uri, k);
       }
     }
-    try {
-      return SegmentChecker.decrypt(data, k, SegmentChecker.iv(key, s.sequence()));
-    } catch (GeneralSecurityException | IllegalArgumentException e) {
+    byte[] clear = SegmentChecker.decrypt(s, data, k);
+    if (clear == null) {
       throw new NotReadable("it can't be decrypted with its key");
     }
+    return clear;
   }
 }
