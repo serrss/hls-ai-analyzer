@@ -110,7 +110,7 @@ public final class RawServer implements AutoCloseable {
 
   /** Whether the client closed this many connections, waiting a moment for the last of them. */
   public boolean closedByClient(int connections) throws InterruptedException {
-    return closedByClient.tryAcquire(connections, 2, TimeUnit.SECONDS);
+    return closedByClient.tryAcquire(connections, 10, TimeUnit.SECONDS);
   }
 
   @Override

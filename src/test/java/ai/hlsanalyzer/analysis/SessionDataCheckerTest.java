@@ -8,12 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.playlist.PlaylistParser;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -174,7 +174,7 @@ class SessionDataCheckerTest {
 
   @Test
   void hostileFiles() {
-    assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(20), () -> {
       for (String id : List.of(NAMES, SETTINGS)) {
         assertEquals(List.of("SESSION_DATA_NOT_JSON"), Fixtures.codes(check(id, "[".repeat(500_000))));
         assertEquals(1, check(id, "[" + "{},".repeat(200_000) + "{}]").size());

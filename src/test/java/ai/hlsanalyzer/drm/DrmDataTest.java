@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.playlist.AttributeList;
 import ai.hlsanalyzer.playlist.Key;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -487,7 +488,7 @@ class DrmDataTest {
       assertFalse(e.getMessage().isBlank());
     }
     long millis = (System.nanoTime() - start) / 1_000_000;
-    assertTrue(millis < 1000, millis + " ms for " + b.length + " bytes");
+    assertTrue(millis < TimeLimit.millis(1000), millis + " ms for " + b.length + " bytes");
   }
 
   private static List<byte[]> samples() {

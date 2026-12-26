@@ -13,6 +13,7 @@ import ai.hlsanalyzer.play.Ladder.Quality;
 import ai.hlsanalyzer.play.Playback.Load;
 import ai.hlsanalyzer.play.Playback.Stall;
 import ai.hlsanalyzer.testutil.Ladders;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.util.List;
 import java.util.Random;
 import java.util.stream.DoubleStream;
@@ -195,7 +196,7 @@ class PlayerTest {
       Player.play(l, steady(0, 10));
     }
     long millis = (System.nanoTime() - start) / 1_000_000;
-    assertTrue(millis < 2000, "20 plays took " + millis + " ms");
+    assertTrue(millis < TimeLimit.millis(2000), "20 plays took " + millis + " ms");
   }
 
   // ---------------------------------------------------------------- by hand

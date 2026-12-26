@@ -12,6 +12,7 @@ import static ai.hlsanalyzer.testutil.AppleStream.ranges;
 import static ai.hlsanalyzer.testutil.AppleStream.vod;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.analysis.AnalysisOptions.Profile;
@@ -20,12 +21,12 @@ import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.testutil.AppleStream;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Finding;
 import java.net.URI;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -316,7 +317,6 @@ class AppleCheckerTest {
   // ---------------------------------------------------------------- size
 
   @Test
-  @Timeout(60)
   void thousandsOfVariantsAndRenditions() throws Exception {
     StringBuilder s = new StringBuilder("#EXTM3U\n");
     for (int i = 0; i < 20_000; i++) {
@@ -329,18 +329,15 @@ class AppleCheckerTest {
     for (int i = 0; i < 500; i++) {
       stream.file("v" + i + ".m3u8", vod(100_000));
     }
-    long start = System.nanoTime();
-    List<Finding> f = stream.analyze(options(0)).findings();
+    List<Finding> f = assertTimeoutPreemptively(TimeLimit.seconds(30), () -> stream.analyze(options(0)).findings());
     assertTrue(problems(f).contains("ERROR APPLE_LANGUAGE_MISSING"));
-    assertTrue(System.nanoTime() - start < 30_000_000_000L, "took " + (System.nanoTime() - start) / 1_000_000 + " ms");
     f.forEach(x -> assertTrue(x.message().length() < 2_500, x.code()));
   }
 
   @Test
-  @Timeout(30)
   void aCodecsAttributeOfAMegabyte() throws Exception {
     stream.change("master.m3u8", "avc1.64001f,mp4a.40.2", "avc1.64001f,".repeat(90_000) + "mp4a.40.2");
-    assertProblems();
+    assertTimeoutPreemptively(TimeLimit.seconds(30), () -> assertProblems());
   }
 
   @Test

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -145,7 +146,7 @@ class FfmpegLogTest {
   @Test
   void aHugeLog() {
     String one = "[h264 @ 0x7fc93c90adc0] [error] error while decoding MB 9 5\n";
-    Content c = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> sound(one.repeat(150_000) + summary(-20)));
+    Content c = assertTimeoutPreemptively(TimeLimit.seconds(10), () -> sound(one.repeat(150_000) + summary(-20)));
     assertEquals(150_000, c.damage());
     assertEquals(-20.0, c.loudness());
   }
@@ -154,7 +155,7 @@ class FfmpegLogTest {
   @Test
   void hugeNames() {
     for (String part : new String[] {"[a @ ", " @ ", "I: ", "1", "I: 1", "[", "]", " ", "\0", "Peak: -", "\r"}) {
-      Content c = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> sound(INPUT.formatted(part.repeat(100_000)) + summary(-20)),
+      Content c = assertTimeoutPreemptively(TimeLimit.seconds(10), () -> sound(INPUT.formatted(part.repeat(100_000)) + summary(-20)),
           part);
       assertEquals(-20.0, c.loudness(), part);
       assertFalse(c.silent(), part);
@@ -165,7 +166,7 @@ class FfmpegLogTest {
   @Test
   void hugeLinesOfTheirOwn() {
     for (String part : new String[] {"[a @ ", "[a @ b] ", "[ @ @ ] ", "[", "[a @ b] [c", "@", "[]"}) {
-      Content c = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sound(part.repeat(200_000) + "\n" + summary(-20)), part);
+      Content c = assertTimeoutPreemptively(TimeLimit.seconds(5), () -> sound(part.repeat(200_000) + "\n" + summary(-20)), part);
       assertEquals(-20.0, c.loudness(), part);
       assertEquals(0, c.damage(), part);
     }

@@ -15,6 +15,7 @@ import ai.hlsanalyzer.testutil.Detour;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.testutil.Reports;
 import ai.hlsanalyzer.testutil.TestServer;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.net.URI;
@@ -170,7 +171,7 @@ class SimulatorTest {
     long start = System.nanoTime();
     AnalysisReport r = simulate(http(NetworkPolicy.permissive(), Duration.ofMillis(400)), 8, server.base(), 90);
     long millis = (System.nanoTime() - start) / 1_000_000;
-    assertTrue(millis < 5000, millis + " ms");
+    assertTrue(millis < TimeLimit.millis(5000), millis + " ms");
     assertNotNull(r.simulation());
     givesUp(8);
   }

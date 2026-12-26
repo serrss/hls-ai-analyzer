@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.Har;
 import ai.hlsanalyzer.testutil.TestServer;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
 import java.net.URI;
@@ -125,7 +126,7 @@ class FetcherSizeTest {
     }));
     long start = System.nanoTime();
     assertNull(size("/s.ts"));
-    assertTrue(System.nanoTime() - start < 4_000_000_000L);
+    assertTrue(System.nanoTime() - start < TimeLimit.seconds(4).toNanos());
   }
 
   @Test

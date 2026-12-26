@@ -1,15 +1,16 @@
 package ai.hlsanalyzer.validate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import ai.hlsanalyzer.playlist.PlaylistParser;
 import ai.hlsanalyzer.testutil.AppleStream;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.net.URI;
 import java.util.Collections;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -79,8 +80,7 @@ class BitratesTest {
   }
 
   @Test
-  @Timeout(10)
   void manyShortSegments() {
-    assertEquals(1_000_000, of(Collections.nCopies(100_000, "0.001x125")).average(), 1);
+    assertTimeout(TimeLimit.seconds(10), () -> assertEquals(1_000_000, of(Collections.nCopies(100_000, "0.001x125")).average(), 1));
   }
 }

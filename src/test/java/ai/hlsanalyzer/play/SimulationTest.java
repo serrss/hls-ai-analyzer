@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.analysis.TextAnalysis;
 import ai.hlsanalyzer.analysis.TextAnalysis.Document;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
@@ -42,7 +43,7 @@ class SimulationTest {
     long start = System.nanoTime();
     Simulation s = Simulation.of(TextAnalysis.ladder(all, u -> null), NETWORKS, BASE);
     long millis = (System.nanoTime() - start) / 1_000_000;
-    assertTrue(millis < 3000, what + " took " + millis + " ms");
+    assertTrue(millis < TimeLimit.millis(3000), what + " took " + millis + " ms");
     String text = JSON.writeValueAsString(s) + s.findings() + s.notes();
     assertFalse(text.contains("NaN") || text.contains("Infinity"), what + ": " + text);
     noNegatives(JSON.readTree(JSON.writeValueAsString(s)), what);

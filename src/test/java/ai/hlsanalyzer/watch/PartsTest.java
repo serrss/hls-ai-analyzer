@@ -10,9 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Finding;
 import java.net.URI;
-import java.time.Duration;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Nested;
@@ -375,7 +375,7 @@ class PartsTest {
       }
       Playlist a = PlaylistParser.parse(parts.toString(), URL);
       Playlist b = PlaylistParser.parse(parts + Style.IMPLICIT_RANGES.part(2000, 40000, false), URL);
-      assertTimeout(Duration.ofSeconds(5), () -> {
+      assertTimeout(TimeLimit.seconds(5), () -> {
         new Parts(a).changed(new Parts(b), "x");
         new Parts(a).outcome(new Parts(b));
       });

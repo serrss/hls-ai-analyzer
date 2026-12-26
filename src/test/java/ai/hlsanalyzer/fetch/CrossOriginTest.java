@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.Detour;
 import ai.hlsanalyzer.testutil.TestServer;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -336,7 +337,7 @@ class CrossOriginTest {
           }
         }
       });
-      assertTrue(assertTimeoutPreemptively(Duration.ofSeconds(4), () -> fetcher.crossOrigin(cdn.uri("/endless"), null, PAGE)).allows());
+      assertTrue(assertTimeoutPreemptively(TimeLimit.seconds(4), () -> fetcher.crossOrigin(cdn.uri("/endless"), null, PAGE)).allows());
     }
 
     @Test

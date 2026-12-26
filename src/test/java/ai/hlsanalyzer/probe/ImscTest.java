@@ -18,6 +18,7 @@ import ai.hlsanalyzer.testutil.FakeProgram;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.testutil.TestServer;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
@@ -252,13 +253,13 @@ class ImscTest {
     for (int i = 1; i < 12; i++) {
       type.append("<!ENTITY a").append(i).append(" \"").append(("&a" + (i - 1) + ";").repeat(10)).append("\">");
     }
-    assertTimeoutPreemptively(Duration.ofSeconds(10), () -> check(ttml("", "<p>&a11;</p>").replace("?>\n", "?>\n" + type + "]>")));
+    assertTimeoutPreemptively(TimeLimit.seconds(10), () -> check(ttml("", "<p>&a11;</p>").replace("?>\n", "?>\n" + type + "]>")));
     assertEquals(List.of("IMSC_INVALID"), Fixtures.codes(findings));
   }
 
   @Test
   void deepAndLongDocuments() {
-    assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(20), () -> {
       check(ttml("", "<p>" + "<span>".repeat(100_000) + "x" + "</span>".repeat(100_000) + "</p>"));
       check(ttml("", "<p style=\"" + "s9 ".repeat(200_000) + "\">x</p>"));
       check(ttml("", p("101s", "102s").repeat(20_000)));
@@ -270,7 +271,7 @@ class ImscTest {
     byte[] document = ttml("ttp:frameRate=\"25\"", p("101s", "102s") + "<p>\u00e9\u4e2d</p>").getBytes(StandardCharsets.UTF_8);
     byte[] segment = imsc(100, 6, document);
     Random r = new Random(3);
-    assertTimeoutPreemptively(Duration.ofSeconds(60), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(60), () -> {
       for (int n = 0; n < document.length; n++) {
         check(imsc(100, 6, Arrays.copyOf(document, n)));
       }

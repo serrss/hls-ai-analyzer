@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.FakeProgram;
 import ai.hlsanalyzer.testutil.FfmpegSupport;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -165,7 +166,7 @@ class LoudnessMeterTest {
     void aProgramThatHangs() throws Exception {
       LoudnessMeter hanging = meter(FakeProgram.hanging(dir, "ffmpeg"), 1);
       Path file = Files.writeString(dir.resolve("a.ts"), "x");
-      Ffprobe.ProbeException e = assertThrows(Ffprobe.ProbeException.class, () -> assertTimeoutPreemptively(Duration.ofSeconds(5), () -> hanging.blocks(file)));
+      Ffprobe.ProbeException e = assertThrows(Ffprobe.ProbeException.class, () -> assertTimeoutPreemptively(TimeLimit.seconds(5), () -> hanging.blocks(file)));
       assertEquals("ffmpeg timed out after 1s", e.getMessage());
     }
 
@@ -213,7 +214,7 @@ class LoudnessMeterTest {
     @Test
     void aProgramThatHangsIsNotAvailable() throws Exception {
       LoudnessMeter hanging = meter(FakeProgram.hanging(dir, "ffmpeg"), 1);
-      assertFalse(assertTimeoutPreemptively(Duration.ofSeconds(5), hanging::available));
+      assertFalse(assertTimeoutPreemptively(TimeLimit.seconds(5), hanging::available));
     }
 
     /** The first track, and one channel as loud as it is from two speakers. */

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.probe.QualityMeter.Metric;
 import ai.hlsanalyzer.testutil.FakeProgram;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -91,7 +92,7 @@ class QualityMeterTest {
     Path hangs = FakeProgram.hanging(dir, "hangs");
     long start = System.nanoTime();
     assertNull(QualityMeter.of(hangs.toString(), Duration.ofMillis(300)));
-    assertTrue(System.nanoTime() - start < 10_000_000_000L, "it waited for it");
+    assertTrue(System.nanoTime() - start < TimeLimit.seconds(10).toNanos(), "it waited for it");
   }
 
   // ---------------------------------------------------------------- the command

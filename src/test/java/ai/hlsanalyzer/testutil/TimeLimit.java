@@ -16,4 +16,9 @@ public final class TimeLimit {
   public static Duration seconds(int s) {
     return Duration.ofSeconds((long) s * SLOWER);
   }
+
+  /** For a time that the test measures itself. */
+  public static long millis(int ms) {
+    return (long) ms * SLOWER;
+  }
 }
