@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.Fixtures;
-import java.time.Duration;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -486,6 +486,84 @@ class UnusualValuesTest {
         clean(playlist);
       }
     }
+
+    private static final String HEVC = "#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=1920x1080,CODECS=\"hvc1.2.4.L123.B0\"";
+    private static final String I_FRAMES = "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=200000,RESOLUTION=1920x1080,CODECS=\"hvc1.2.4.L123.B0\",URI=\"i.m3u8\"";
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SDR", "HLG", "PQ"})
+    void videoRange(String range) {
+      clean(master(HEVC + ",VIDEO-RANGE=" + range, "v.m3u8", I_FRAMES + ",VIDEO-RANGE=" + range));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"HDR", "HDR10", "pq", "Sdr", ""})
+    void videoRangeThatDoesNotExist(String range) {
+      Finding f = one(master(HEVC + ",VIDEO-RANGE=" + range, "v.m3u8"), "VIDEO_RANGE_INVALID", Severity.ERROR, 2);
+      assertTrue(f.message().contains("must be SDR, HLG or PQ, got '" + range + "'."), f.message());
+      assertEquals("RFC 8216bis, EXT-X-STREAM-INF", f.reference());
+      f = one(master(HEVC, "v.m3u8", I_FRAMES + ",VIDEO-RANGE=" + range), "VIDEO_RANGE_INVALID", Severity.ERROR, 4);
+      assertTrue(f.message().contains("must be SDR, HLG or PQ, got '" + range + "'."), f.message());
+      assertEquals("RFC 8216bis, EXT-X-I-FRAME-STREAM-INF", f.reference());
+    }
+
+    /** The value is right, so only the quotes are wrong. */
+    @Test
+    void videoRangeInQuotes() {
+      only(master(HEVC + ",VIDEO-RANGE=\"PQ\"", "v.m3u8"), "ATTRIBUTE_QUOTED");
+    }
+  }
+
+  @Nested
+  class Channels {
+
+    private String sound(String channels) {
+      return master("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"E\",URI=\"e.m3u8\",CHANNELS=\"" + channels + "\"", AUDIO_ONLY + ",AUDIO=\"a\"", "a.m3u8");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1", "2", "6", "8", "16/JOC", "12/JOC", "16/3OA", "6/-", "6/-/BINAURAL", "2/-/DOWNMIX,BED-2"})
+    void allowed(String channels) {
+      clean(sound(channels));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stereo", "0", "-2", "2.0", " 6", "6 channels", "6/joc", "6/-/Binaural", "JOC/16", "5.1.4"})
+    void notACount(String channels) {
+      Finding f = one(sound(channels), "CHANNELS_INVALID", Severity.ERROR, 2);
+      assertTrue(f.message().startsWith("CHANNELS must begin with the number of channels, such as \"2\" or \"6\", "), f.message());
+      assertTrue(f.message().endsWith(" Got \"" + channels + "\"."), f.message());
+      assertEquals("RFC 8216bis, EXT-X-MEDIA", f.reference());
+    }
+
+    /** The name of a layout has the subwoofers behind the dot. */
+    @ParameterizedTest
+    @CsvSource({"5.1, 5.1, 6", "7.1, 7.1, 8", "2.1, 2.1, 3", "7.2, 7.2, 9", "5.1/JOC, 5.1, 6"})
+    void theNameOfALayout(String channels, String layout, int count) {
+      Finding f = one(sound(channels), "CHANNELS_INVALID", Severity.ERROR, 2);
+      assertTrue(f.message().contains(" " + layout + " sound has " + count + " of them. Got \"" + channels + "\"."), f.message());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"6//BINAURAL", "2//DOWNMIX,IMMERSIVE"})
+    void aThirdPartNeedsASecond(String channels) {
+      Finding f = one(sound(channels), "CHANNELS_INVALID", Severity.ERROR, 2);
+      assertTrue(f.message().startsWith("The second part of CHANNELS must not be empty "), f.message());
+    }
+
+    @Test
+    void empty() {
+      one(sound(""), "ATTRIBUTE_EMPTY", Severity.WARNING, 2);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SUBTITLES, 2", "SUBTITLES, stereo", "VIDEO, 6"})
+    void onlySoundHasThem(String type, String channels) {
+      String media = "#EXT-X-MEDIA:TYPE=" + type + ",GROUP-ID=\"a\",NAME=\"E\",URI=\"e.m3u8\"";
+      clean(master(media, AUDIO_ONLY + "," + type + "=\"a\"", "a.m3u8"));
+      Finding f = one(master(media + ",CHANNELS=\"" + channels + "\"", AUDIO_ONLY + "," + type + "=\"a\"", "a.m3u8"), "CHANNELS_INVALID", Severity.ERROR, 2);
+      assertEquals("CHANNELS is only allowed when TYPE is AUDIO.", f.message());
+    }
   }
 
   @Nested
@@ -584,7 +662,7 @@ class UnusualValuesTest {
     void manyUnknownAttributesAreCountedInOneFinding() {
       String variants = IntStream.range(0, 30_000).mapToObj(i -> "#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS=\"mp4a.40.2\",Q" + i
           + "=1\n" + i + ".m3u8").collect(Collectors.joining("\n"));
-      List<Finding> found = assertTimeout(Duration.ofSeconds(5), () -> check(master(variants)))
+      List<Finding> found = assertTimeout(TimeLimit.seconds(5), () -> check(master(variants)))
           .stream().filter(f -> f.code().equals("ATTRIBUTE_UNKNOWN")).toList();
       assertEquals(21, found.size());
       assertTrue(found.get(20).message().startsWith("29980 more"), found.get(20).message());

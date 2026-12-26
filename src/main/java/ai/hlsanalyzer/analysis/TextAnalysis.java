@@ -4,8 +4,11 @@ import ai.hlsanalyzer.analysis.StreamRules.Target;
 import ai.hlsanalyzer.drm.DrmRules;
 import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.play.Ladder;
+import ai.hlsanalyzer.players.PlayerReport;
+import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.playlist.PlaylistParser;
+import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.security.SecurityValidator;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.PlaylistValidator;
@@ -18,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -57,6 +61,35 @@ public final class TextAnalysis {
       }
     }
     return Ladder.of(first, media::get, sizes);
+  }
+
+  /**
+   * Where a stream plays, by what the makers of the players write about them.
+   *
+   * @param all     the playlist that a player opens first, then those it lists
+   * @param checked what is known about their segments
+   * @param refused what a web page can't load, see {@link CorsChecker#refused()}
+   * @return null when there is nothing to play
+   */
+  public static List<PlayerReport> players(List<Document> all, List<PlaylistReport> checked, List<Players.Wanted> wanted, Players.Refused refused) {
+    Document top = all.get(0);
+    Playlist first = PlaylistParser.parse(top.text() == null ? "" : top.text(), top.uri());
+    if (!first.startsWithExtM3u() || first.segments().isEmpty() && first.variants().isEmpty()) {
+      return null;
+    }
+    Map<URI, Playlist> media = new HashMap<>();
+    for (Document d : all.subList(1, all.size())) {
+      if (d.text() != null && d.requested() != null) {
+        media.putIfAbsent(d.requested(), PlaylistParser.parse(d.text(), d.uri(), first.variables()));
+      }
+    }
+    Map<String, List<SegmentReport>> segments = new HashMap<>();
+    for (PlaylistReport p : checked) {
+      if (p.uri() != null && p.segments() != null) {
+        segments.put(p.uri(), p.segments());
+      }
+    }
+    return Players.check(first, media::get, u -> segments.get(String.valueOf(media.containsKey(u) ? media.get(u).uri() : u)), wanted, refused);
   }
 
   /** A playlist that a master playlist lists. */

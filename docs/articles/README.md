@@ -2,6 +2,9 @@
 
 How HLS streams break, how to see it for yourself with free tools, and what to do about it. The numbers and outputs in them come from real runs. They are also on [hls-ai-analyzer.com/articles](https://hls-ai-analyzer.com/articles).
 
+- [Twelve bytes that keep HEVC off Apple devices](twelve-bytes-that-keep-hevc-off-apple-devices.md): HEVC streams from many versions of FFmpeg play in Chrome and don't open in Safari. The reason is one empty box. How to see it, and how to repair the files without encoding again.
+- [It plays in VLC, but not on your web page](plays-in-vlc-not-on-your-page.md): A stream plays in VLC, in an app and in Safari, and stays black on your own web page. Eight mistakes in the headers of a server, what hls.js and Chrome say about each, and how to find them with curl.
+- [Is the ad louder than the film?](is-the-ad-louder-than-the-film.md): Two sounds with the same peak can be ten decibels apart for your ears. How to measure loudness with FFmpeg, what to compare an ad with, the trap in mono files, and how to do it for an ad inside of an HLS stream.
 - [What it costs to rewind a live stream](what-rewinding-costs.md): Viewers can go back in a live stream as far as its playlist reaches, and players load that playlist again every few seconds. What four hours cost a real player on a slow connection, and how to pay almost nothing.
 - [What a language model sees in a playlist](what-a-model-sees-in-a-playlist.md): Three language models looked for the mistake in 117 short HLS playlists, and at the same playlists without it. What they found, what they missed, where they were better than the rules, and how much depends on asking twice.
 - [How to read an HLS playlist](how-to-read-a-playlist.md): An HLS stream is a few text files and many small pieces of video. What each line of a master and a media playlist says, what changes when a stream is live, and how to read one with curl.

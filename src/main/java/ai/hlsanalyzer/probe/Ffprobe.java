@@ -8,12 +8,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 /** Runs ffprobe on a local file and parses its JSON output. */
 public final class Ffprobe {
@@ -181,19 +183,23 @@ public final class Ffprobe {
     try {
       JsonNode root = JSON.readTree(json);
       JsonNode format = root.path("format");
-      List<ProbeResult.StreamInfo> streams = new ArrayList<>();
       Map<Integer, String> typeByIndex = new HashMap<>();
       for (JsonNode s : root.path("streams")) {
-        streams.add(new ProbeResult.StreamInfo(
-            text(s, "codec_type"), text(s, "codec_name"), text(s, "profile"),
-            integer(s, "width"), integer(s, "height"), text(s, "avg_frame_rate"),
-            integer(s, "channels"), integer(s, "sample_rate")));
         Integer index = integer(s, "index");
         if (index != null && text(s, "codec_type") != null) {
           typeByIndex.put(index, text(s, "codec_type"));
         }
       }
       Map<Integer, Span> spans = spans(root.path("packets"), typeByIndex);
+      List<ProbeResult.StreamInfo> streams = new ArrayList<>();
+      for (JsonNode s : root.path("streams")) {
+        Span span = spans.get(integer(s, "index"));
+        streams.add(new ProbeResult.StreamInfo(
+            text(s, "codec_type"), text(s, "codec_name"), text(s, "profile"),
+            integer(s, "width"), integer(s, "height"), text(s, "avg_frame_rate"),
+            integer(s, "channels"), integer(s, "sample_rate"),
+            span == null || !span.type.equals("video") ? null : span.rate(), known(s, "color_transfer"), known(s, "field_order")));
+      }
       boolean truncated = root.path("packets").size() >= maxPackets;
       // A span of zero (one packet without a duration) says nothing about the length.
       Double mediaDuration = truncated ? null : spans.values().stream().map(Span::length).filter(l -> l > 0)
@@ -220,6 +226,7 @@ public final class Ffprobe {
     boolean keyAtStart;
     double lastKey = Double.NaN;
     double keyGap;
+    final List<Double> times = new ArrayList<>();
 
     Span(String type) {
       this.type = type;
@@ -242,12 +249,28 @@ public final class Ffprobe {
         keyAtStart |= count == 0;
       }
       count++;
+      times.add(t);
     }
 
     double length() {
       return end - first;
     }
+
+    /** Pictures per second, by the usual distance between two of them. A part that is missing doesn't change it. */
+    Double rate() {
+      if (count < MIN_PICTURES) {
+        return null;
+      }
+      double[] times = this.times.stream().mapToDouble(Double::doubleValue).sorted().toArray();
+      double[] distances = IntStream.range(1, times.length).mapToDouble(i -> times[i] - times[i - 1]).toArray();
+      double usual = Arrays.stream(distances).sorted().toArray()[distances.length / 2];
+      // Many files round their times, for example to 33 and 34 milliseconds.
+      double average = Arrays.stream(distances).filter(d -> d > usual / 2 && d < usual * 1.5).average().orElse(0);
+      return average <= 0 ? null : Math.round(1000 / average) / 1000.0;
+    }
   }
+
+  private static final int MIN_PICTURES = 10;
 
   /** Audio and video packets grouped by stream; DTS when present (it is monotonic), else PTS. */
   private static Map<Integer, Span> spans(JsonNode packets, Map<Integer, String> typeByIndex) {
@@ -309,6 +332,12 @@ public final class Ffprobe {
   private static String text(JsonNode n, String field) {
     JsonNode v = n.get(field);
     return v == null || v.isNull() ? null : v.asText();
+  }
+
+  /** Null also when ffprobe says that it doesn't know. */
+  private static String known(JsonNode n, String field) {
+    String v = text(n, field);
+    return v == null || v.equals("unknown") || v.equals("reserved") || v.equals("unspecified") ? null : v;
   }
 
   private static Integer integer(JsonNode n, String field) {

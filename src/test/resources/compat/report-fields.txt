@@ -24,13 +24,16 @@ AnalysisReport.counts AnalysisReportCounts
 AnalysisReport.durationMs integer
 AnalysisReport.findings array of Finding
 AnalysisReport.fixes array of AnalysisReportCorrected
+AnalysisReport.loudness Loudness
 AnalysisReport.notes array of string
+AnalysisReport.players array of PlayerReport
 AnalysisReport.playlistType string
 AnalysisReport.playlists array of PlaylistReport
 AnalysisReport.quality PictureQuality
 AnalysisReport.simulation Simulation
 AnalysisReport.startedAt string
 AnalysisReport.status string
+AnalysisReport.subtitles Subtitles
 AnalysisReport.tool string
 AnalysisReport.url string
 AnalysisReport.version string
@@ -95,6 +98,21 @@ FixerChange.before string
 FixerChange.codes array of string
 FixerChange.line integer
 FixerChange.newLine integer
+Loudness.breaks array of LoudnessBreak
+Loudness.measuredSeconds number
+Loudness.playlist string
+Loudness.program number
+LoudnessAd.louderBy number
+LoudnessAd.loudness number
+LoudnessAd.seconds number
+LoudnessAd.uri string
+LoudnessBreak.ads array of LoudnessAd
+LoudnessBreak.foundBy string
+LoudnessBreak.louderBy number
+LoudnessBreak.loudness number
+LoudnessBreak.seconds number
+LoudnessBreak.start number
+LoudnessBreak.time string
 Overview.checks array of OverviewCheck
 Overview.counts AnalysisReportCounts
 Overview.durationMs integer
@@ -151,6 +169,17 @@ PlaybackStall.at number
 PlaybackStall.seconds number
 PlaybackWatched.quality string?
 PlaybackWatched.seconds number
+PlayerReport.id string
+PlayerReport.modelYear integer
+PlayerReport.name string
+PlayerReport.plays string
+PlayerReport.points array of PlayerReportPoint
+PlayerReport.since string
+PlayerReport.sources array of string
+PlayerReport.version string
+PlayerReport.year integer
+PlayerReportPoint.kind string?
+PlayerReportPoint.text string?
 PlaylistReport.drm array of string
 PlaylistReport.error string
 PlaylistReport.label string
@@ -178,10 +207,13 @@ ProbeResultKeyFrames.atStart boolean
 ProbeResultKeyFrames.longestGap number
 ProbeResultStreamInfo.channels integer
 ProbeResultStreamInfo.codec string
+ProbeResultStreamInfo.fieldOrder string
 ProbeResultStreamInfo.frameRate string
 ProbeResultStreamInfo.height integer
+ProbeResultStreamInfo.picturesPerSecond number
 ProbeResultStreamInfo.profile string
 ProbeResultStreamInfo.sampleRate integer
+ProbeResultStreamInfo.transfer string
 ProbeResultStreamInfo.type string
 ProbeResultStreamInfo.width integer
 Protection.drm array of DrmData
@@ -233,6 +265,16 @@ StreamComparisonResult.mistakes array? of StreamComparisonMistake
 StreamComparisonResult.notes array? of string
 StreamComparisonResult.playlists integer
 StreamComparisonResult.reference string?
+Subtitles.tracks array? of SubtitlesTrack
+SubtitlesTrack.allFiles integer
+SubtitlesTrack.charactersPerSecond number
+SubtitlesTrack.files integer
+SubtitlesTrack.foundLanguage string
+SubtitlesTrack.language string
+SubtitlesTrack.lastText number
+SubtitlesTrack.name string
+SubtitlesTrack.playlist string
+SubtitlesTrack.texts integer
 WebVttCues.count integer
 WebVttCues.end number
 WebVttCues.format string

@@ -19,6 +19,8 @@ import java.util.Locale;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FfprobeTest {
 
@@ -57,6 +59,26 @@ class FfprobeTest {
       assertNull(s.codec());
       assertNull(s.width());
       assertNull(s.height());
+    }
+
+    @Test
+    void transferAndFieldOrder() throws Exception {
+      ProbeResult.StreamInfo v = Ffprobe.parse("""
+          {"streams":[{"index":0,"codec_type":"video","codec_name":"hevc","color_transfer":"smpte2084",
+            "field_order":"progressive"}]}""").streams().get(0);
+      assertEquals("smpte2084", v.transfer());
+      assertEquals("progressive", v.fieldOrder());
+      assertNull(v.picturesPerSecond(), "there are no packets");
+    }
+
+    /** ffprobe has a word for each way of not knowing it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown", "reserved", "unspecified"})
+    void whatFfprobeDoesNotKnowIsNull(String word) throws Exception {
+      ProbeResult.StreamInfo v = Ffprobe.parse("{\"streams\":[{\"codec_type\":\"video\",\"color_transfer\":\"" + word
+          + "\",\"field_order\":\"" + word + "\"}]}").streams().get(0);
+      assertNull(v.transfer());
+      assertNull(v.fieldOrder());
     }
 
     @Test
@@ -330,6 +352,71 @@ class FfprobeTest {
       assertEquals(1.0, underCap.mediaDuration(), 1e-6);
     }
 
+    /** How many pictures per second a video stream with these packets has. */
+    private Double pictures(List<String> packets) throws Exception {
+      return probe(VIDEO0, "", packets).streams().get(0).picturesPerSecond();
+    }
+
+    @Test
+    void picturesPerSecondWithReordering() throws Exception {
+      List<String> packets = new ArrayList<>();
+      for (int i = 0; i < 60; i++) { // decoded as I P B B P B B, and shown as I B B P B B P
+        int shown = i == 0 ? 0 : i % 3 == 1 ? i + 2 : i - 1;
+        packets.add(pkt(0, t(1.4 + i / 30.0), t(1.4 + (shown + 1) / 30.0), t(1 / 30.0)));
+      }
+      assertEquals(30.0, pictures(packets), 0.001);
+    }
+
+    @Test
+    void picturesPerSecondOfOtherRates() throws Exception {
+      assertEquals(29.97, pictures(run(0, 10.0, 1001 / 30000.0, 60)), 0.001);
+      assertEquals(50.0, pictures(run(0, 10.0, 0.02, 100)), 0.001);
+    }
+
+    /** They can be the end of a program, and one that is late would change everything. */
+    @Test
+    void aFewPacketsHaveNoRate() throws Exception {
+      assertNull(pictures(List.of()));
+      assertNull(pictures(run(0, 10.0, 0.04, 9)));
+      assertEquals(25.0, pictures(run(0, 10.0, 0.04, 10)), 0.001);
+    }
+
+    @Test
+    void packetsOfOneMomentHaveNoRate() throws Exception {
+      assertNull(pictures(run(0, 10.0, 0.0, 20)));
+    }
+
+    @Test
+    void onlyVideoHasPictures() throws Exception {
+      List<String> sound = run(1, 10.0, 0.021333, 94);
+      assertNull(probe(AUDIO1, "", sound).streams().get(0).picturesPerSecond());
+      ProbeResult both = probe(VIDEO0 + "," + AUDIO1, "", all(run(0, 10.0, 0.04, 50), sound));
+      assertEquals(25.0, both.ofType("video").get(0).picturesPerSecond(), 0.001);
+      assertNull(both.ofType("audio").get(0).picturesPerSecond());
+    }
+
+    @Test
+    void eachVideoStreamHasItsOwnRate() throws Exception {
+      ProbeResult r = probe("{\"index\":1,\"codec_type\":\"video\"},{\"index\":0,\"codec_type\":\"video\"},{\"codec_type\":\"video\"}", "",
+          all(run(0, 10.0, 0.04, 50), run(1, 10.0, 0.02, 100)));
+      assertEquals(50.0, r.streams().get(0).picturesPerSecond(), 0.001);
+      assertEquals(25.0, r.streams().get(1).picturesPerSecond(), 0.001);
+      assertNull(r.streams().get(2).picturesPerSecond(), "packets of a stream without an index can't be found");
+    }
+
+    @Test
+    void picturesPerSecondAcrossTheWrap() throws Exception {
+      assertEquals(25.0, pictures(all(run(0, WRAP - 1.0, 0.04, 25), run(0, 0.0, 0.04, 25))), 0.001);
+    }
+
+    /** The packets that were read tell it, too. */
+    @Test
+    void picturesPerSecondOfPacketsStoppedByTheCap() throws Exception {
+      ProbeResult capped = Ffprobe.parse("{\"streams\":[" + VIDEO0 + "],\"packets\":[" + String.join(",", run(0, 10.0, 0.04, 20)) + "]}", 20);
+      assertNull(capped.mediaDuration());
+      assertEquals(25.0, capped.streams().get(0).picturesPerSecond(), 0.001);
+    }
+
     @Test
     void reorderedPtsFromBeforeTheWrapIsNotShiftedTwice() throws Exception {
       // PTS-only video: after the wrap, a reordered frame from just before it arrives.
@@ -536,6 +623,17 @@ class FfprobeTest {
       assertEquals(160, v.width());
       assertEquals(90, v.height());
       assertEquals("aac", r.ofType("audio").get(0).codec());
+    }
+
+    @Test
+    void picturesOfTheTsFixture() throws Exception {
+      assumeFfprobe();
+      ProbeResult r = FfprobeSupport.ffprobe().probe(Fixtures.path("media/seg0.ts"));
+      ProbeResult.StreamInfo v = r.ofType("video").get(0);
+      assertEquals(25.0, v.picturesPerSecond(), 0.01);
+      assertEquals("progressive", v.fieldOrder());
+      assertNull(v.transfer(), "the fixture doesn't say it");
+      assertNull(r.ofType("audio").get(0).picturesPerSecond());
     }
 
     @Test

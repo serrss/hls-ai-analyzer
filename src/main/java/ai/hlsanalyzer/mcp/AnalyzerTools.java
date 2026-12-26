@@ -4,17 +4,21 @@ import ai.hlsanalyzer.Version;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Analyzer;
+import ai.hlsanalyzer.analysis.MoreChecks;
 import ai.hlsanalyzer.analysis.Simulator;
 import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.fetch.CrossOrigin;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.mcp.McpServer.ToolException;
 import ai.hlsanalyzer.play.Network;
+import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
+import ai.hlsanalyzer.probe.LoudnessMeter;
 import ai.hlsanalyzer.probe.MediaFiles;
 import ai.hlsanalyzer.probe.QualityMeter;
 import ai.hlsanalyzer.probe.SegmentChecker;
@@ -104,6 +108,14 @@ public final class AnalyzerTools implements McpServer.Tools {
         + "bandwidth and look no better. Slower. Use it with 3 or more segments.");
     property(p, "simulate", "string", "Also simulate how it plays on these connections, separated by commas: 3g, 4g, wifi, train, elevator, "
         + "or a speed such as 5mbps or 5mbps*30s+0*10s.");
+    property(p, "players", "string", "Also say in which players the stream plays, by their documentation: all, or some of "
+        + String.join(", ", Players.names()) + ", separated by commas. A TV can have its oldest model year, such as tizen:2019.");
+    property(p, "origin", "string", "Also check whether a player on a web page may load the stream (CORS): the address of the page, such as "
+        + "https://www.example.com.");
+    property(p, "subtitles", "boolean", "Also read the text of all subtitles, to find the wrong language, missing parts, garbled text and lines "
+        + "that are too fast to read. Slower: loads up to 300 files of each language.");
+    property(p, "loudness", "boolean", "Also measure how loud the ads are, compared with the program. Slower: loads up to 10 minutes of sound "
+        + "and up to 5 ad breaks.");
     property(p, "stream", "string", "Only for a .har recording with several streams: a part of the URL of the one to check.");
     property(tool(out, "explain_check", "Explain a check", "Describes one check by its code: what it means, how severe it is "
         + "and which section of the specification it comes from.", false, "code"), "code", "string",
@@ -163,6 +175,10 @@ public final class AnalyzerTools implements McpServer.Tools {
       throw new ToolException("\"" + (content ? "content" : "quality") + "\" needs at least 1 segment.");
     }
     List<Network> networks = networks(text(arguments, "simulate", false));
+    List<Players.Wanted> players = players(text(arguments, "players", false));
+    String page = page(text(arguments, "origin", false));
+    boolean loudness = flag(arguments, "loudness");
+    boolean subtitles = flag(arguments, "subtitles");
     URI uri = address("url", input);
     String compareWith = text(arguments, "compare_with", false);
     URI reference = compareWith == null ? null : address("compare_with", compareWith);
@@ -173,6 +189,9 @@ public final class AnalyzerTools implements McpServer.Tools {
     if (har ? watch > 0 : stream != null) {
       throw new ToolException(har ? "\"watch_seconds\" doesn't go with a recording. Its reloads are always checked."
           : "\"stream\" only goes with a .har recording.");
+    }
+    if (har && (page != null || loudness)) {
+      throw new ToolException("\"" + (page != null ? "origin" : "loudness") + "\" doesn't go with a recording: nothing is requested from the network.");
     }
     Consumer<String> redacted = s -> progress.accept(Sanitize.text(Secrets.redact(s)));
     try {
@@ -190,6 +209,10 @@ public final class AnalyzerTools implements McpServer.Tools {
       QualityMeter meter = quality && probe.available() ? QualityMeter.of(ffmpeg, Duration.ofSeconds(Math.max(120, timeout.toSeconds()))) : null;
       if (quality && meter == null) {
         throw new ToolException("\"quality\" needs " + (probe.available() ? "ffmpeg with the filter libvmaf or ssim" : "ffprobe") + ", which is not installed here.");
+      }
+      LoudnessMeter ear = loudness ? new LoudnessMeter(ffmpeg, Duration.ofSeconds(Math.max(120, timeout.toSeconds()))) : null;
+      if (ear != null && !ear.available()) {
+        throw new ToolException("\"loudness\" needs ffmpeg with the filter ebur128, which is not installed here.");
       }
       Analyzer analyzer = new Analyzer(fetcher, checker(fetcher, segments > 0 && probe.available() ? probe : null, decoder, meter), options,
           redacted, meter);
@@ -214,6 +237,8 @@ public final class AnalyzerTools implements McpServer.Tools {
       if (!networks.isEmpty()) {
         report = new Simulator(fetcher, 8, redacted).simulate(report, analyzer.documents(), networks);
       }
+      report = new MoreChecks(page, ear, subtitles, AnalysisOptions.DEFAULT_INTERSTITIALS, players, AnalysisOptions.DEFAULT_JOBS)
+          .run(report, analyzer.documents(), fetcher, redacted, har);
       AnalysisReport full = har ? recorded.check(report) : watch > 0
           ? new LiveWatcher(fetcher, redacted).watch(report, Duration.ofSeconds(watch)) : report;
       return ReportRenderer.of(ReportRenderer.Format.MARKDOWN, false, workingDir, Severity.ERROR)
@@ -239,6 +264,22 @@ public final class AnalyzerTools implements McpServer.Tools {
       throw new ToolException("\"simulate\" takes at most " + MAX_CONNECTIONS + " connections.");
     }
     return all;
+  }
+
+  private static List<Players.Wanted> players(String names) throws ToolException {
+    try {
+      return names == null ? null : Players.wanted(names);
+    } catch (IllegalArgumentException e) {
+      throw new ToolException("\"players\": " + Sanitize.text(e.getMessage()) + ".");
+    }
+  }
+
+  private static String page(String address) throws ToolException {
+    try {
+      return address == null ? null : CrossOrigin.ofPage(address);
+    } catch (IllegalArgumentException e) {
+      throw new ToolException("\"origin\" must be the address of a web page, such as https://www.example.com.");
+    }
   }
 
   /** What the analysis of {@code compare_with} says, with problems that name it. */

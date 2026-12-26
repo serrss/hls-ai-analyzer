@@ -9,6 +9,7 @@ import ai.hlsanalyzer.fetch.Response;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.Splices;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Finding;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -27,7 +28,7 @@ class HostileInputTest {
 
   private static final URI INPUT = URI.create("https://example.com/live/master.m3u8");
   private static final int SIZE = 1_000_000;
-  private static final Duration LIMIT = Duration.ofSeconds(10);
+  private static final Duration LIMIT = TimeLimit.seconds(10);
 
   private final AtomicInteger requests = new AtomicInteger();
 
@@ -64,6 +65,25 @@ class HostileInputTest {
         + "\n#EXTINF:6,\na.ts\n#EXT-X-ENDLIST\n");
     long problems = r.findings().stream().map(Finding::code).filter("ATTRIBUTE_LIST_MALFORMED"::equals).count();
     assertTrue(problems <= 21, problems + " findings about one line");
+  }
+
+  /** The analysis ended with a StackOverflowError. */
+  @ParameterizedTest
+  @ValueSource(strings = {"/", "/A", "/A/AA"})
+  void aLongListOfChannels(String part) {
+    analyze("#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"A\",URI=\"a.m3u8\",CHANNELS=\"2" + part.repeat(SIZE / part.length())
+        + "\"\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO=\"a\"\nv.m3u8\n");
+  }
+
+  /** All variants have the same media, and all renditions are in it. */
+  @Test
+  void manyVariantsWithManyRenditions() {
+    StringBuilder b = new StringBuilder("#EXTM3U\n");
+    for (int i = 0; i < 16_000; i++) {
+      b.append("#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"").append(i).append("\",CHANNELS=\"2\"\n")
+          .append("#EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO=\"a\"\nv.m3u8\n");
+    }
+    analyze(b.toString());
   }
 
   private static final String RANGE = "\",START-DATE=\"2026-01-01T00:00:00Z\"";

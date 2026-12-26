@@ -9,26 +9,27 @@ const el = (name, text, className) => {
   return e;
 };
 const form = $("form"), field = form.elements;
-const CHECKS = ["apple", "content", "quality", "slow", "live", "compare", "login", "fix"];
+const CHECKS = ["players", "origin", "apple", "content", "quality", "subtitles", "loudness", "slow", "live", "compare", "login", "fix"];
 const TARGET_NAMES = { one: "Its address", list: "The file with their addresses", files: "The main playlist", har: "The file" };
 
 const wanted = () => ({
-  ...Object.fromEntries(["where", "what", "fail", "ai", "target", "other"].map((n) => [n, field[n].value])),
+  ...Object.fromEntries(["where", "what", "fail", "ai", "target", "other", "page"].map((n) => [n, field[n].value])),
   ...Object.fromEntries(CHECKS.map((n) => [n, field[n].checked])),
   live: field.live.checked ? field.minutes.value : "",
+  players: field.players.checked ? field.which.value : "",
 });
 
 /** The choices are in the address of the page, so it can be linked. What somebody typed isn't. */
 function remember(c) {
   const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(c)) if (k !== "target" && k !== "other" && v !== DEFAULTS[k]) p.set(k, v === true ? "1" : v);
+  for (const [k, v] of Object.entries(c)) if (k !== "target" && k !== "other" && k !== "page" && v !== DEFAULTS[k]) p.set(k, v === true ? "1" : v);
   history.replaceState(null, "", p.size ? `#${p}` : location.pathname);
 }
 function recall() {
   const p = new URLSearchParams(location.hash.slice(1));
   for (const n of ["where", "what", "fail"]) for (const r of field[n]) if (r.value === p.get(n)) r.checked = true;
   for (const n of CHECKS) field[n].checked = p.has(n);
-  for (const [n, v] of [["ai", p.get("ai")], ["minutes", p.get("live")]]) if ([...field[n].options].some((o) => o.value === v)) field[n].value = v;
+  for (const [n, v] of [["ai", p.get("ai")], ["minutes", p.get("live")], ["which", p.get("players")]]) if ([...field[n].options].some((o) => o.value === v)) field[n].value = v;
 }
 
 function block({ name, text }, i) {

@@ -3,6 +3,7 @@ package ai.hlsanalyzer.cli;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.hlsanalyzer.testutil.FfprobeSupport;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -153,6 +154,9 @@ class CompatibilityTest {
       "src/test/resources/playlists/media-broken.m3u8 --fix target/compat-fix",
       "--streams src/test/resources/compat/streams.txt"})
   void whatTheProgramWritesFitsTheSchema(String args) throws IOException {
+    if (args.contains("--content")) {
+      FfprobeSupport.assumeFfprobe();
+    }
     Path out = Files.createTempFile("report", ".json");
     try {
       List<String> all = new ArrayList<>(List.of(args.split(" ")));

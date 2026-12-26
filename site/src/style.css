@@ -259,6 +259,15 @@ table { width: 100%; border-collapse: collapse; }
 .offers div + div { border-top: 1px solid var(--line); }
 .offers dt { color: var(--muted); }
 .offers dd { margin: 0; text-align: right; }
+.offers .wrong { color: var(--amber); }
+
+/* how loud the program and its ads are, one after the other */
+.loud { padding: 24px 20px 18px; }
+.loud svg { display: block; width: 100%; height: 160px; }
+.loud .calm { fill: #3a3a42; } .loud .over { fill: var(--amber); }
+.loud ol { display: grid; grid-template-columns: 2fr 1fr 1fr 2fr; margin-top: 10px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.loud b { display: block; color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; } .loud li.over b { color: var(--amber); }
+@media (max-width: 460px) { .loud b { font-size: 12.5px; letter-spacing: -.01em; } }
 .falls { padding: 12px 20px 14px; }
 .falls p { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; color: var(--faint); }
 .falls span { font: 400 12px/1.5 var(--mono); font-stretch: 87.5%; }

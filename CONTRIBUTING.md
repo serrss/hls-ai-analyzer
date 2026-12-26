@@ -18,6 +18,8 @@ mvn -q install -DskipTests && mvn -q -f web package     # compiles the checks to
 node --test web/test/*.test.mjs site/tools/*.test.mjs   # compares them with Java, and tests the site
 ```
 
+Some tests have a strict time limit, to notice work that is done again and again. On a slow machine, `HLS_TEST_SLOWER=3` gives them three times as long.
+
 A new check needs:
 
 1. a row in [docs/CHECKS.md](docs/CHECKS.md) with its code, severity, section and description. `--list-checks`, the reports and the website read this table;

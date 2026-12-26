@@ -32,6 +32,7 @@ import ai.hlsanalyzer.testutil.Fmp4.Sample;
 import ai.hlsanalyzer.testutil.Fmp4.Traf;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -133,6 +134,28 @@ class Mp4RulesTest {
           "FMP4_DURATION_NOT_ZERO", "It must be 0");
       only(header(init(Fmp4.track(1, "vide", 90_000, 6000, Fmp4.avc("avc1", true)))), Severity.INFO, "FMP4_DURATION_NOT_ZERO", "'tkhd'");
       clean(header(init(Fmp4.track(1, "vide", 90_000, 0xFFFFFFFFL, Fmp4.avc("avc1", true))))); // unknown
+    }
+
+    /** With an entry, Apple's player opens the stream. */
+    @Test
+    void sampleDependenciesWithoutEntries() {
+      byte[] empty = box("sdtp", u32(0));
+      only(header(inTheTable(VIDEO, empty)), Severity.ERROR, "FMP4_SDTP_EMPTY", "Neither Safari nor an app on an Apple device opens the stream");
+      only(header(inTheTable(init(Fmp4.audio(1)), empty)), Severity.ERROR, "FMP4_SDTP_EMPTY", "'sdtp' box without entries");
+      only(header(inTheTable(VIDEO, box("sdtp", new byte[0]))), Severity.ERROR, "FMP4_SDTP_EMPTY", "'sdtp' box without entries");
+      clean(header(inTheTable(VIDEO, box("sdtp", u32(0), new byte[] {0x20}))));
+      clean(header(inTheTable(VIDEO, box("free", u32(0)))));
+    }
+
+    /** The first track with one more box in its sample table. */
+    private static byte[] inTheTable(byte[] init, byte[] box) {
+      byte[] out = init;
+      for (String path : List.of("moov", "moov/trak", "moov/trak/mdia", "moov/trak/mdia/minf", "moov/trak/mdia/minf/stbl")) {
+        int at = Fmp4.at(init, path);
+        out = Fmp4.put(out, at, u32(ByteBuffer.wrap(init).getInt(at) + box.length));
+      }
+      int stts = Fmp4.at(init, "moov/trak/mdia/minf/stbl/stts");
+      return Fmp4.replace(out, stts, stts, box);
     }
 
     @Test

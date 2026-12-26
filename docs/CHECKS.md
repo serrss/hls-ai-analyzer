@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-411 checks in total.
+430 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -24,6 +24,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `BYTERANGE_MISSING_OFFSET` | ERROR | RFC 8216 §4.3.2.2 | EXT-X-BYTERANGE has no offset, but the previous segment is not a sub-range of the same resource. |
 | `BYTERANGE_OVERLAP` | WARNING | RFC 8216 §4.3.2.2 | A byte range starts before the end of the one before it in the same file, so some media plays twice or a length is wrong. |
 | `BYTERANGE_WITHOUT_URI` | WARNING | RFC 8216 §4.3.2.2 | No segment follows the last EXT-X-BYTERANGE, so it applies to nothing. It belongs before the URI of its segment. |
+| `CHANNELS_INVALID` | ERROR | RFC 8216bis, EXT-X-MEDIA | CHANNELS must begin with the number of channels: "6" for 5.1 sound, not "5.1". Only sound can have it. |
 | `CHARACTERISTIC_UNKNOWN` | WARNING | RFC 8216bis, EXT-X-MEDIA | CHARACTERISTICS has a name for accessibility that players don't know, usually a typing mistake. The people who need the rendition don't get it. |
 | `CLOSED_CAPTIONS_NONE_INCONSISTENT` | ERROR | RFC 8216 §4.3.4.2 | CLOSED-CAPTIONS=NONE is used on some variants but not all. |
 | `CODECS_MISSING` | WARNING | RFC 8216 §4.3.4.2 | EXT-X-STREAM-INF should include CODECS so players can skip variants they cannot decode. |
@@ -174,6 +175,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `VERSION_INVALID` | ERROR | RFC 8216 §4.3.1.2 | EXT-X-VERSION must be a decimal integer. |
 | `VERSION_TOO_LOW` | ERROR | RFC 8216 §7 | The playlist uses features that need a higher EXT-X-VERSION than it declares. |
 | `VERSION_UNKNOWN` | WARNING | RFC 8216bis §8 | EXT-X-VERSION is higher than the newest version in the specification, 13. Players must not play a version that they don't know. |
+| `VIDEO_RANGE_INVALID` | ERROR | RFC 8216bis, EXT-X-STREAM-INF | VIDEO-RANGE must be SDR, HLG or PQ. Players leave out a variant whose value they don't know, such as HDR. |
 | `VOD_WITHOUT_ENDLIST` | WARNING | RFC 8216 §4.3.3.4, §4.3.3.5 | EXT-X-PLAYLIST-TYPE is VOD but there is no EXT-X-ENDLIST, so players keep reloading it like a live playlist. |
 | `WHITESPACE` | WARNING | RFC 8216 §4.1 | A line has leading or trailing spaces; whitespace is only allowed where a tag explicitly permits it. |
 
@@ -218,6 +220,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `AV_START_OFFSET` | WARNING |  | Audio and video start more than 1 s apart in a segment; players may stall at the gap or play out of sync. |
 | `BANDWIDTH_EXCEEDED` | WARNING | RFC 8216 §4.3.4.2 | A segment's bitrate is more than 10% above the variant's BANDWIDTH, which must be at least the peak segment bitrate. |
 | `BYTERANGE_IGNORED` | WARNING | RFC 8216 §4.3.2.2 | The server ignored the Range request and returned the whole resource; byte-range playlists need servers that honour Range. |
+| `CHANNELS_MISMATCH` | WARNING | RFC 8216bis, EXT-X-MEDIA | The sound has more channels than CHANNELS declares, or fewer in all checked segments of a stream without discontinuities. |
 | `CODECS_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | A segment contains a codec that the variant's CODECS attribute doesn't list. |
 | `DECRYPTION_FAILED` | ERROR | RFC 8216 §5.2 | A segment could not be decrypted with its AES-128 key and IV (wrong key, wrong IV or bad padding). |
 | `FMP4_ADDRESSING_INVALID` | ERROR | RFC 8216 §3.3 | The positions of the samples aren't relative to their fragment: 'tfhd' has a base-data-offset, or a fragment with several tracks lacks default-base-is-moof. Browsers refuse such segments. |
@@ -231,10 +234,13 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `FMP4_NO_FRAGMENT` | ERROR | RFC 8216 §3.3 | A segment has no 'moof' box, or one without a track. Often it is a whole MP4 file. |
 | `FMP4_PARAMETER_SETS_MISSING` | ERROR | ISO/IEC 14496-15 | Neither the initialization section nor the first picture has the parameter sets of H.264 or HEVC, so a decoder can't start. |
 | `FMP4_SAMPLES_OUTSIDE` | ERROR | ISO/IEC 14496-12 §8.8.8 | 'trun' places samples outside the media data of the segment. |
+| `FMP4_SDTP_EMPTY` | ERROR | AVPlayer, macOS 26.5 | The initialization section has an 'sdtp' box without entries. Neither Safari nor an app on an Apple device opens the stream because of it, while Chrome plays the same files. FFmpeg writes it for HEVC from x265 and AV1 from SVT-AV1, before versions 8.0, 7.1.6, 6.1.7, 5.1.11 and 4.4.9. |
 | `FMP4_TIME_GAP` | WARNING | RFC 8216 §3 | A fragment or segment starts more than 2 ms before or after the one before it ends, by its 'tfdt' and the durations of the samples. Between segments only up to 0.5 s, because `TIMESTAMPS_JUMP` reports the rest, and only with `--segments 2` or more. |
 | `FMP4_TIME_MISSING` | ERROR | RFC 8216 §3.3 | A fragment has no 'tfdt' box, which says when it plays. |
 | `FMP4_TRACK_UNKNOWN` | ERROR | RFC 8216 §3.3 | A segment has samples for a track that the initialization section doesn't describe. |
 | `FMP4_WITHOUT_MAP` | ERROR | RFC 8216 §3.3 | A segment is fMP4, whatever its name is, but no EXT-X-MAP applies to it. |
+| `FRAME_RATE_MISMATCH` | WARNING / INFO | RFC 8216 §4.3.4.2 | The video has more pictures per second than FRAME-RATE, which must be the highest rate in the variant. INFO when it has fewer in a stream without discontinuities. |
+| `FRAME_RATE_MISSING` | WARNING | RFC 8216 §4.3.4.2 | The video has more than 30 pictures per second, but the variant has no FRAME-RATE. |
 | `IMSC_IMAGE_PROFILE` | WARNING | RFC 8216bis §3.1.5 | IMSC subtitles are pictures. HLS allows only the Text Profile. |
 | `IMSC_INVALID` | ERROR | RFC 8216bis §3.1.5 | IMSC subtitles aren't readable: broken XML, not TTML, not UTF-8, or with a document type definition. |
 | `IMSC_STYLE_UNDEFINED` | WARNING | RFC 8216bis §3.1.5 | IMSC subtitles use a style or a region that their segment doesn't define. |
@@ -268,8 +274,10 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `TS_SYNC_LOST` | ERROR | RFC 8216 §3.2 | A segment doesn't look like MPEG-TS, or stops being it in the middle: packets must be 188 bytes, each starting with sync byte 0x47. |
 | `TS_TABLE_CRC_WRONG` | WARNING | ISO/IEC 13818-1 §2.4.4 | The checksum of the PAT or PMT is wrong. Players that check it ignore the table. |
 | `TS_TIMESTAMPS_BACKWARDS` | WARNING | ISO/IEC 13818-1 §2.7.5 | The decoding timestamps go back inside a segment. |
+| `VIDEO_RANGE_MISMATCH` | ERROR / WARNING | RFC 8216bis, EXT-X-STREAM-INF | The video is HDR (PQ or HLG), but VIDEO-RANGE is missing or has another value. WARNING when HDR is declared and the video of a stream without discontinuities is SDR. |
 | `WEBVTT_CUE_INVALID` | ERROR | WebVTT §4.1 | A subtitle has times that players can't read, such as `00:00:01,000` with a comma, or ends before it starts. Players leave it out. |
 | `WEBVTT_INVALID` | ERROR | RFC 8216 §3.5 | Subtitle segment does not start with 'WEBVTT'. |
+| `WEBVTT_IN_MP4` | WARNING | RFC 8216 §3.5 | The subtitles are WebVTT inside of MP4 (`wvtt`), as in DASH. HLS has WebVTT only as text files, so players can show nothing. |
 | `WEBVTT_NOT_UTF8` | ERROR | WebVTT §4.1 | A subtitle segment isn't valid UTF-8, so players show wrong characters. |
 | `WEBVTT_NO_TIMESTAMP_MAP` | WARNING | RFC 8216 §3.5 | A WebVTT segment has no X-TIMESTAMP-MAP header, so cue times can't be aligned with the audio and video timestamps. |
 | `WEBVTT_TIMESTAMP_MAP_INVALID` | ERROR | RFC 8216 §3.5 | X-TIMESTAMP-MAP lacks LOCAL or MPEGTS, or comes after an empty line, where players don't look for it. |
@@ -351,6 +359,45 @@ A model of a player plays the stream on the given connections. Only a connection
 | `PLAYBACK_STALLS` | WARNING | RFC 8216 §4.3.4.2 | The connection is steady and faster than the lowest quality declares, but playback stops. Some segments are much larger than the declared `BANDWIDTH`, or much longer than the buffer allows. |
 | `CONNECTION_TOO_SLOW` | INFO |  | Playback stops because even the lowest quality needs more than the connection has. |
 | `STARTUP_SLOW` | INFO |  | The first picture takes more than 3 seconds, and another first variant would save at least 2 of them. Many players start with the first variant in the playlist. |
+
+## Players (`--players`)
+
+What the makers of eight players write about them, compared with the stream: [Where a stream plays](players.md). Only players that you name can have a finding, because nobody wants a stream for all of them. `--players all` shows the table without findings.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `PLAYER_CANNOT_PLAY` | ERROR | Documentation of the player | A player that you named can't play any quality of the stream. The message says why, such as a container, a codec, a kind of encryption or an HLS version that it doesn't know. |
+| `PLAYER_LEAVES_OUT` | WARNING | Documentation of the player | A player that you named plays the stream, but not all of its qualities, sound tracks or subtitles. |
+
+## Web pages (`--origin`)
+
+A player on a web page can only load what the servers allow (CORS). The analyzer asks for one file of each kind from each server, the way a browser does. Apps don't need this permission, and neither does Safari when it plays HLS itself.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `CORS_BLOCKED` | ERROR | Fetch standard, CORS check | Browsers don't let the page load a part of the stream. The server sends no `Access-Control-Allow-Origin`, sends it twice, allows another page, or refuses requests that come from a page. |
+| `CORS_VARY_MISSING` | INFO | Fetch standard, CORS protocol and HTTP caches | The server answers each page differently, but without `Vary: Origin`. A cache can then give a page the answer for another one, and browsers block the stream. |
+| `MIXED_CONTENT_BLOCKED` | ERROR | W3C Mixed Content | The page is encrypted (`https`), and a part of the stream is not (`http`). Browsers don't let players load it. |
+
+## Loudness of the ads (`--loudness`, measured with ffmpeg)
+
+The integrated loudness of the program and of each ad, by ITU-R BS.1770. It covers up to 10 minutes of the program, spread over the playlist, and up to 5 ad breaks. This is a measurement for your own tests, not a proof that a law is met.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `AD_LOUDER` | WARNING | ITU-R BS.1770, EBU R 128 | An ad break, or one of its ads, is more than 2 LU louder than the program that it interrupts. |
+
+## Subtitles (`--subtitles`)
+
+Reads the text of all subtitles, WebVTT and IMSC, up to 300 files of each playlist. The language is recognized without AI and without the network.
+
+| Code | Severity | Reference | Meaning |
+|---|---|---|---|
+| `SUBTITLES_DOUBLED` | WARNING |  | At least 3 texts are there again, with other times, before they have ended. Viewers see them twice. |
+| `SUBTITLES_INCOMPLETE` | WARNING |  | For at least 3 minutes, this language has no text, and the other languages have 20 or more. |
+| `SUBTITLES_LANGUAGE_DIFFERS` | WARNING |  | The text is in another language than `LANGUAGE` says. When two of them were swapped, the message says so. |
+| `SUBTITLES_TEXT_BROKEN` | WARNING |  | Texts have characters or codes that viewers shouldn't see, such as `Ã©` instead of `é`, `&amp;` instead of `&`, or `{\an8}`. |
+| `SUBTITLES_TOO_FAST` | INFO |  | More than a tenth of the texts are gone before most people have read them: more than 25 characters a second. |
 
 ## Live streams (`--watch`)
 

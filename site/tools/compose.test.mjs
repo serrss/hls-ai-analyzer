@@ -16,11 +16,18 @@ const WHERE = ["terminal", "github", "gitlab", "assistant"], WHAT = ["one", "lis
 const AI = ["", "anthropic", "openai", "gemini", "ollama"], FAIL = ["error", "warning", "new"], LIVE = ["", "1m", "5m"];
 const CHECKS = ["apple", "content", "quality", "slow", "compare", "fix", "login"];
 
+/** What only adds its own words to a command. All of it together, and alone, with everything else and with nothing else. */
+const PLAYERS = ["", "all", "hls.js,apple,android", "hls.js,apple,android,webos:2020,tizen:2020"], MORE = ["origin", "subtitles", "loudness"];
+
 /** Every choice somebody can make, also those that don't go together. */
 const ALL = [];
 for (const where of WHERE) for (const what of WHAT) for (const ai of AI) for (const fail of FAIL) for (const live of LIVE)
   for (let bits = 0; bits < 1 << CHECKS.length; bits++)
     ALL.push({ where, what, ai, fail, live, target: "", other: "", ...Object.fromEntries(CHECKS.map((c, i) => [c, !!(bits & 1 << i)])) });
+
+for (const where of WHERE) for (const what of WHAT) for (const players of PLAYERS) for (const fail of FAIL) for (const rest of [false, true])
+  for (let bits = 0; bits < 1 << MORE.length; bits++)
+    ALL.push({ where, what, players, fail, ai: "", live: rest ? "1m" : "", target: "", other: "", page: "", ...Object.fromEntries(CHECKS.map((c) => [c, rest])), ...Object.fromEntries(MORE.map((c, i) => [c, !!(bits & 1 << i)])) });
 
 /** One choice for each result. */
 const SETTLED = [...new Map(ALL.map((c) => settle(c)).map((c) => [JSON.stringify(c), c])).values()];
@@ -75,14 +82,14 @@ test("settle changes nothing the second time and leaves nothing that doesn't go 
     const s = settle(c);
     assert.deepEqual(settle(s), s);
     assert.equal(obstacle(s.what, s), "", JSON.stringify(s));
-    for (const o of ["content", "quality", "live", "compare", "fix", "login", "ai", "fail"]) assert.ok(s[o] === DEFAULTS[o] || !obstacle(o, s), `${o}: ${JSON.stringify(s)}`);
+    for (const o of ["origin", "content", "quality", "loudness", "live", "compare", "fix", "login", "ai", "fail"]) assert.ok(s[o] === DEFAULTS[o] || !obstacle(o, s), `${o}: ${JSON.stringify(s)}`);
     if (s.ai) assert.equal(obstacle(s.ai, s), "");
   }
 });
 
 test("settle keeps what goes together, and what somebody typed", () => {
   assert.deepEqual(settle({}), DEFAULTS);
-  const c = { ...DEFAULTS, where: "terminal", what: "one", target: "a", other: "b", apple: true, content: true, quality: true, slow: true, live: "5m", compare: true, fix: true, login: true, ai: "ollama", fail: "new" };
+  const c = { ...DEFAULTS, where: "terminal", what: "one", target: "a", other: "b", page: "c", players: "all", origin: true, subtitles: true, loudness: true, apple: true, content: true, quality: true, slow: true, live: "5m", compare: true, fix: true, login: true, ai: "ollama", fail: "new" };
   assert.deepEqual(settle(c), c);
   assert.equal(settle({ what: "list", where: "assistant" }).what, "one");
   for (const s of SETTLED) assert.ok(s.where && TARGETS[s.what]);
@@ -141,7 +148,7 @@ const typed = (t) => t.replace(/[\x00-\x1f\x7f-\x9f]/g, "").trim().replace(/^-/,
 const isUrl = (t) => /^\s*https?:/.test(t);
 
 test("whatever somebody types arrives as one word", () => {
-  const choices = HOSTILE.flatMap((target) => WHAT.flatMap((what) => ["terminal", "gitlab"].map((where) => ({ where, what, target, fail: "new", other: target, compare: true }))));
+  const choices = HOSTILE.flatMap((target) => WHAT.flatMap((what) => ["terminal", "gitlab"].map((where) => ({ where, what, target, fail: "new", other: target, compare: true, page: target, origin: true }))));
   const made = choices.map((c) => scripts(compose(c)));
   const runs = bash(made.flat());
   let at = 0;
@@ -152,7 +159,12 @@ test("whatever somebody types arrives as one word", () => {
       const check = (word) => isUrl(c.target) ? assert.ok(/^https:\/\/example\.com\/[^\s"<>\\^`{|}]*$/.test(word) && decodeURIComponent(word) === typed(c.target), `${word} in\n${script}`) : assert.equal(word, typed(c.target), script);
       check(words.at(-1));
       if (words.includes("--compare")) check(words[words.indexOf("--compare") + 1]);
-      const plain = compose({ ...c, target: "", other: "" }).files.find((f) => f.text.includes("java "));
+      if (words.includes("--origin")) { // always a web page, whatever it was
+        const page = words[words.indexOf("--origin") + 1];
+        assert.ok(/^https:\/\/[^\s"<>\\^`{|}]*$/.test(page), `${page} in\n${script}`);
+        assert.equal(decodeURIComponent(page), isUrl(c.target) ? typed(c.target) : `https://${c.target.replace(/[\x00-\x1f\x7f-\x9f]/g, "").trim()}`);
+      }
+      const plain = compose({ ...c, target: "", other: "", page: "" }).files.find((f) => f.text.includes("java "));
       assert.ok(words.length <= plain.text.split(/\s+/).length, "more words than without it");
     }
   }));
@@ -160,7 +172,7 @@ test("whatever somebody types arrives as one word", () => {
 
 test("an address can't add a line or an expression to a workflow", () => {
   for (const what of WHAT) for (const target of HOSTILE) {
-    const of = (t) => compose({ where: "github", what, target: t, other: t, compare: true, login: true, ai: "openai" }).files[0].text;
+    const of = (t) => compose({ where: "github", what, target: t, other: t, compare: true, page: t, origin: true, login: true, ai: "openai" }).files[0].text;
     const plain = of(""), text = of(target);
     assert.equal(text.split("\n").length, plain.split("\n").length, text);
     assert.deepEqual(Object.keys(inputs(text)), Object.keys(inputs(plain)));
@@ -235,7 +247,7 @@ test("the files that a job needs are named, and the keys are never in them", () 
  */
 test("the program refuses no combination", { skip: !existsSync(join(root, "target/hls-analyzer.jar")) && "needs target/hls-analyzer.jar" }, async (t) => {
   const ffmpeg = ["ffmpeg", "ffprobe"].every((f) => process.env.PATH.split(delimiter).some((d) => existsSync(join(d, f))));
-  const size = (c) => CHECKS.filter((k) => c[k]).length + (c.live ? 1 : 0);
+  const size = (c) => [...CHECKS, ...MORE].filter((k) => c[k]).length + (c.live ? 1 : 0) + c.players.length;
   const fullest = new Map();
   for (const c of SETTLED.filter((c) => c.where !== "assistant" && c.live !== "5m")) {
     const key = [c.where, c.what, c.ai === "ollama" || !!c.ai, c.fail].join();
@@ -259,7 +271,7 @@ test("the program refuses no combination", { skip: !existsSync(join(root, "targe
     const left = [...commands];
     await Promise.all(Array.from({ length: 4 }, async () => {
       for (let it; (it = left.pop());) {
-        const words = ffmpeg ? it.words : it.words.filter((w) => w !== "--content" && w !== "--quality");
+        const words = ffmpeg ? it.words : it.words.filter((w) => !["--content", "--quality", "--loudness"].includes(w));
         const { code, err } = await new Promise((done) => execFile("java", ["-jar", join(root, "target/hls-analyzer.jar"), ...words],
           { cwd: dir, timeout: 60_000, env: { PATH: process.env.PATH, ...(it.c.login && { HLS_HEADERS: "Authorization: Bearer x" }) } }, (e, out, err) => done({ code: e?.code ?? 0, err })));
         assert.equal(code, 3, `${JSON.stringify(it.c)}\n${words.join(" ")}\n${err}`);

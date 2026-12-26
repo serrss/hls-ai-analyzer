@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "sets": {
     "six playlists": {
       "playlists": 6,
@@ -131,105 +131,105 @@
       }
     },
     "the examples": {
-      "playlists": 97,
-      "tried": 7427,
-      "noticed": 6823,
-      "valid": 589,
+      "playlists": 99,
+      "tried": 7562,
+      "noticed": 6950,
+      "valid": 597,
       "missed": 15,
       "ways": {
         "a line is missing": {
-          "tried": 713,
-          "noticed": 627,
+          "tried": 719,
+          "noticed": 633,
           "valid": 73,
           "missed": 13
         },
         "a line is there twice": {
-          "tried": 761,
-          "noticed": 720,
+          "tried": 768,
+          "noticed": 727,
           "valid": 41,
           "missed": 0
         },
         "two lines are swapped": {
-          "tried": 664,
-          "noticed": 355,
+          "tried": 669,
+          "noticed": 360,
           "valid": 308,
           "missed": 1
         },
         "a letter of a tag is wrong": {
-          "tried": 603,
-          "noticed": 603,
+          "tried": 608,
+          "noticed": 608,
           "valid": 0,
           "missed": 0
         },
         "the value of a tag is missing": {
-          "tried": 422,
-          "noticed": 422,
+          "tried": 424,
+          "noticed": 424,
           "valid": 0,
           "missed": 0
         },
         "an attribute is missing": {
-          "tried": 449,
-          "noticed": 345,
-          "valid": 104,
+          "tried": 466,
+          "noticed": 354,
+          "valid": 112,
           "missed": 0
         },
         "an attribute is there twice": {
-          "tried": 493,
-          "noticed": 493,
+          "tried": 510,
+          "noticed": 510,
           "valid": 0,
           "missed": 0
         },
         "a letter of an attribute's name is wrong": {
-          "tried": 493,
-          "noticed": 493,
+          "tried": 510,
+          "noticed": 510,
           "valid": 0,
           "missed": 0
         },
         "the value of an attribute is missing": {
-          "tried": 493,
-          "noticed": 493,
+          "tried": 510,
+          "noticed": 510,
           "valid": 0,
           "missed": 0
         },
         "a text is empty": {
-          "tried": 263,
-          "noticed": 260,
+          "tried": 271,
+          "noticed": 268,
           "valid": 3,
           "missed": 0
         },
         "quotes are missing or too many": {
-          "tried": 493,
-          "noticed": 493,
+          "tried": 510,
+          "noticed": 510,
           "valid": 0,
           "missed": 0
         },
         "a number is negative": {
-          "tried": 108,
-          "noticed": 105,
+          "tried": 111,
+          "noticed": 108,
           "valid": 3,
           "missed": 0
         },
         "a number is zero": {
-          "tried": 108,
-          "noticed": 95,
+          "tried": 111,
+          "noticed": 98,
           "valid": 13,
           "missed": 0
         },
         "a number is a thousand times as large": {
-          "tried": 108,
-          "noticed": 96,
+          "tried": 111,
+          "noticed": 99,
           "valid": 11,
           "missed": 1
         },
         "a number has a unit": {
-          "tried": 113,
-          "noticed": 113,
+          "tried": 116,
+          "noticed": 116,
           "valid": 0,
           "missed": 0
         },
         "a word is unknown": {
-          "tried": 80,
-          "noticed": 80,
+          "tried": 84,
+          "noticed": 84,
           "valid": 0,
           "missed": 0
         },
@@ -252,8 +252,8 @@
           "missed": 0
         },
         "the file is cut off": {
-          "tried": 281,
-          "noticed": 268,
+          "tried": 282,
+          "noticed": 269,
           "valid": 13,
           "missed": 0
         }

@@ -26,7 +26,7 @@ hls-analyzer --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```text
-hls-analyzer 1.5.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.6.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists
@@ -89,6 +89,7 @@ The website has [the same for all checks](https://hls-ai-analyzer.com/checks).
 | look at more than one segment of each playlist | `--segments 3 --sample spread`, see [Segments and CMAF](segments.md) |
 | see whether all qualities show the same picture | `--content`, see [Segments and CMAF](segments.md#look-at-picture-and-sound) |
 | get corrected copies of the playlists | `--fix DIR`, see [Compare and correct](compare-and-correct.md) |
+| know on which players and TVs it plays | `--players all`, see [Where a stream plays](players.md) |
 | know how it plays on a slow connection | `--simulate 3g,4g,train`, see [Slow connections](playback.md) |
 | check a live stream for some minutes | `--watch 5m`, see [Live streams](live.md) |
 | check a whole list of channels | `--streams FILE`, see [Many streams](many-streams.md) |

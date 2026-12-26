@@ -59,7 +59,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # GitHub's Macs with ARM (macos-latest) are often all taken, and a job that gets none is given
+        # up after 15 minutes. It has Intel Macs left, this kind until November 2027.
+        os: [windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,15 +73,15 @@ jobs:
           java-version: '17'
           cache: maven
 
+      # Not on the Mac: Homebrew has no ready-made FFmpeg for Intel. The tests that need it are skipped
+      # there, and the others show that the program works without it.
       - name: Install FFmpeg on Windows
         if: runner.os == 'Windows'
         run: choco install ffmpeg --no-progress -y
 
-      - name: Install FFmpeg on macOS
-        if: runner.os == 'macOS'
-        run: brew install ffmpeg
-
       - name: Build and test
+        env:
+          HLS_TEST_SLOWER: ${{ runner.os == 'macOS' && 3 || 1 }} # the Intel Mac takes two to three times as long
         run: mvn -B verify
 
       - name: Check a stream

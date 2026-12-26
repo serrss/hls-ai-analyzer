@@ -61,6 +61,8 @@ final class Mp4File {
     final List<String> filled = new ArrayList<>();
     boolean externalData;
     boolean keyGroups;
+    /** An {@code sdtp} box that has no entries. */
+    boolean emptySdtp;
     /** The usual sample description, duration, size and flags, or null without {@code trex}. */
     long[] defaults;
 
@@ -342,6 +344,7 @@ final class Mp4File {
             t.filled.add(b.type());
           }
         }
+        case "sdtp" -> t.emptySdtp |= b.length() <= 4; // only its version and flags
         case "sgpd" -> t.keyGroups |= b.length() >= 8 && fourCc(from + 4).equals("seig");
         case "stsd" -> {
           if (b.length() >= 8) {

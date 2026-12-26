@@ -12,11 +12,11 @@ import ai.hlsanalyzer.analysis.AnalysisOptions.VariantMode;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.MapFetcher;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Finding;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -58,7 +58,7 @@ class UnusualInterstitialsTest {
   }
 
   private AnalysisReport analyze(String uri) {
-    return assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+    return assertTimeoutPreemptively(TimeLimit.seconds(10), () -> {
       AnalysisReport r = new Analyzer(net, new SegmentChecker(net, null), new AnalysisOptions(VariantMode.ALL, 0, 1), null)
           .analyze(URI.create(uri));
       for (ReportRenderer.Format format : ReportRenderer.Format.values()) {

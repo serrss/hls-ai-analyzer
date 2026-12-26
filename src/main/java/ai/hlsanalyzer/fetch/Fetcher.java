@@ -48,6 +48,16 @@ public interface Fetcher {
     return null;
   }
 
+  /**
+   * How the server answers a web page on another site, without loading the content.
+   *
+   * @param origin of the page, such as {@code https://www.example.com}, or null for a request that isn't from a page
+   * @return null when that can't be told, such as for a file or a recording
+   */
+  default CrossOrigin crossOrigin(URI uri, String range, String origin) throws FetchException {
+    return null;
+  }
+
   /** The time to compare expiry dates with. */
   default Instant now() {
     return Instant.now();

@@ -12,6 +12,7 @@ import ai.hlsanalyzer.play.PlayRules;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.play.Player;
 import ai.hlsanalyzer.play.Simulation;
+import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.validate.Fixer;
 import ai.hlsanalyzer.watch.LiveWatcher;
@@ -34,7 +35,7 @@ import java.util.Map;
  * {@code {report, fixes}} per line. For {@code {drm: {text, file}}}, with the file in Base64, it writes what the inspector says, and for
  * {@code {compare: {before, after}, profile, now}} the differences, or why it {@code failed}. For {@code {watch: {url, loads: [{at, text}]}}}
  * of watch.test.mjs it writes what following a live playlist found, and for {@code {simulate: {playlists, sizes, networks}}} of
- * simulate.test.mjs the simulation. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
+ * simulate.test.mjs the simulation. For {@code {players: {playlists, names}}} of players.test.mjs it is where the stream plays. Usage: {@code java -cp target/hls-analyzer.jar web/test/Reference.java <in> <out> <version>}.
  */
 public class Reference {
 
@@ -67,6 +68,10 @@ public class Reference {
         }
         if (c.has("simulate")) {
           out.println(json.writeValueAsString(simulate(c.get("simulate"))));
+          continue;
+        }
+        if (c.has("players")) {
+          out.println(json.writeValueAsString(players(c.get("players"))));
           continue;
         }
         List<Document> docs = documents(c.get("playlists"));
@@ -114,6 +119,15 @@ public class Reference {
     Simulation s = Simulation.of(ladder, List.of(), docs.get(0).uri().toString());
     return Map.of("simulation", s, "notes", s.notes(), "unknown", ladder.unknown().stream().map(u -> u.resolvedUri().toString()).distinct().toList(),
         "plays", plays);
+  }
+
+  /** Null when there is nothing to play. */
+  private static Object players(JsonNode c) throws Exception {
+    try {
+      return TextAnalysis.players(documents(c.get("playlists")), List.of(), Players.wanted(c.get("names").asText()), Players.Refused.NOTHING);
+    } catch (IllegalArgumentException e) {
+      return Map.of("failed", e.getMessage());
+    }
   }
 
   private static List<Document> documents(JsonNode playlists) throws Exception {

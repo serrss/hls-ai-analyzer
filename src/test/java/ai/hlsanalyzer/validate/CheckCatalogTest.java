@@ -13,6 +13,8 @@ import ai.hlsanalyzer.testutil.Fixtures;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +48,18 @@ class CheckCatalogTest {
       assertEquals(Integer.parseInt(total.group(1)), CATALOG.all().size());
     }
 
+    /** The numbers on the first page that people see are forgotten easily. */
+    @Test
+    void theReadmeHasTheSameNumbers() throws IOException {
+      String readme = Files.readString(Path.of("README.md"));
+      Matcher checks = Pattern.compile("\\(docs/CHECKS\\.md\\) lists all (\\d+)\\.").matcher(readme);
+      assertTrue(checks.find(), "the README no longer says how many checks there are");
+      assertEquals(CATALOG.all().size(), Integer.parseInt(checks.group(1)));
+      Matcher examples = Pattern.compile("(\\d+) of them have \\[an example]").matcher(readme);
+      assertTrue(examples.find(), "the README no longer says how many examples there are");
+      assertEquals(Files.readString(Path.of("docs/EXAMPLES.md")).lines().filter(l -> l.startsWith("### ")).count(), Integer.parseInt(examples.group(1)));
+    }
+
     @Test
     void noCodeIsListedTwice() {
       Set<String> seen = new HashSet<>();
@@ -62,7 +76,9 @@ class CheckCatalogTest {
         assertFalse(c.section().isBlank(), "section: " + c);
         assertTrue(c.reference() == null || c.reference().startsWith("RFC 8216")
             || c.reference().startsWith("WebVTT §") || c.reference().startsWith("TTML2 §") || c.reference().startsWith("Apple ")
-            || c.reference().equals("ANSI/SCTE 35") || c.reference().startsWith("ISO/IEC "), "reference: " + c);
+            || c.reference().equals("ANSI/SCTE 35") || c.reference().startsWith("ISO/IEC ") || c.reference().startsWith("ITU-R BS.1770")
+            || c.reference().startsWith("Fetch standard, ") || c.reference().equals("W3C Mixed Content")
+            || c.reference().equals("Documentation of the player") || c.reference().startsWith("AVPlayer, macOS "), "reference: " + c);
         assertFalse((c.description() + c.severity() + c.section()).contains("`"), "Markdown left over: " + c);
         assertFalse(c.description().contains("\\|"), "escape left over: " + c);
       }
@@ -71,7 +87,8 @@ class CheckCatalogTest {
     @Test
     void sectionsComeFromTheHeadings() {
       assertEquals(List.of("Playlist rules", "Across playlists", "Segments", "CMAF", "Picture and sound", "Quality ladder",
-          "DRM and sample encryption", "Content steering", "Playback", "Live streams", "Recordings", "Interstitials", "Apple devices", "Security"),
+          "DRM and sample encryption", "Content steering", "Playback", "Players", "Web pages", "Loudness of the ads", "Subtitles", "Live streams",
+          "Recordings", "Interstitials", "Apple devices", "Security"),
           CATALOG.all().stream().map(CheckCatalog.Check::section).distinct().toList());
       assertTrue(CATALOG.all().stream().filter(c -> c.code().startsWith("SEC_"))
           .allMatch(c -> c.section().equals("Security")));

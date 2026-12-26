@@ -57,7 +57,7 @@ class ContainerRulesTest {
     ProbeResult probe = codec == null ? null : new ProbeResult("mov,mp4", 6.0, 0.0, List.of(new ProbeResult.StreamInfo("video", codec, null, null, null,
         null, null, null)), 6.0, null);
     return new SegmentReport(sequence, "https://example.com/" + sequence + ".m4s", 200, 1L, 6.0, null, false, probe, null, null, null, null, null, null, null,
-        c, false);
+        c, null);
   }
 
   private static Checked checked(Playlist p, String brand, String codec, Double... starts) {

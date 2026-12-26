@@ -35,10 +35,24 @@ public record ProbeResult(String formatName, Double duration, Double startTime, 
     this(formatName, duration, startTime, streams, null, null);
   }
 
-  /** One elementary stream. Fields are null when ffprobe did not report them. */
+  /**
+   * One elementary stream. Fields are null when ffprobe did not report them.
+   *
+   * @param frameRate         what the stream says about itself, such as "30000/1001". In MPEG-TS it can be wrong.
+   * @param picturesPerSecond how many there are, by the times of the packets. Null without enough of them.
+   * @param transfer          how brightness is coded, such as "bt709" for SDR, "smpte2084" for PQ and "arib-std-b67" for HLG
+   * @param fieldOrder        "progressive", or the order of the fields of interlaced video
+   */
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record StreamInfo(String type, String codec, String profile, Integer width, Integer height,
-                           String frameRate, Integer channels, Integer sampleRate) {}
+                           String frameRate, Integer channels, Integer sampleRate, Double picturesPerSecond, String transfer,
+                           String fieldOrder) {
+
+    public StreamInfo(String type, String codec, String profile, Integer width, Integer height, String frameRate,
+                      Integer channels, Integer sampleRate) {
+      this(type, codec, profile, width, height, frameRate, channels, sampleRate, null, null, null);
+    }
+  }
 
   public List<StreamInfo> ofType(String type) {
     return streams.stream().filter(s -> type.equals(s.type())).toList();

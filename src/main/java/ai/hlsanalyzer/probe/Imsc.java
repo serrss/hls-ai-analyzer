@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -59,6 +60,8 @@ final class Imsc {
   private final Set<String> defined = new HashSet<>();
   private final Set<String> used = new LinkedHashSet<>();
   private final List<Span> texts = new ArrayList<>();
+  /** What each of {@link #texts} says. */
+  private final List<String> words = new ArrayList<>();
   private double frameRate = 30;
   private double tickRate;
   private boolean pictures;
@@ -113,6 +116,36 @@ final class Imsc {
     return count == 0 || !known || last < first ? null : new WebVtt.Cues(count, first, last, FORMAT);
   }
 
+  /** What the subtitles of a segment say, and when. */
+  static SubtitleText text(byte[] init, byte[] data) {
+    List<SubtitleText.Cue> cues = new ArrayList<>();
+    String problem = null;
+    Track track = track(init);
+    for (Sample s : new Mp4Samples(init, data).of(track).stream().filter(s -> s.to() > s.from()).limit(MAX_DOCUMENTS).toList()) {
+      double from = s.shown() / (double) track.timescale();
+      double to = from + s.duration() / (double) track.timescale();
+      Imsc document = new Imsc();
+      try {
+        document.read(Arrays.copyOfRange(data, s.from(), s.to()));
+      } catch (Unusable | XMLStreamException e) {
+        continue; // players can't read it, either
+      }
+      if (document.pictures && document.texts.isEmpty()) {
+        problem = "they are pictures";
+      } else if (document.unknownTimes && !document.texts.isEmpty()) {
+        problem = "their times are written in a way that isn't supported here";
+      }
+      for (int i = 0; i < document.texts.size() && !document.unknownTimes; i++) {
+        double start = Math.max(from, document.texts.get(i).from());
+        double end = Math.min(to, document.texts.get(i).to());
+        if (end > start) {
+          cues.add(new SubtitleText.Cue(start, end, document.words.get(i)));
+        }
+      }
+    }
+    return new SubtitleText(0.0, cues, problem);
+  }
+
   private void report(String uri, Set<String> reported, List<Finding> findings) {
     if (pictures && reported.add("IMSC_IMAGE_PROFILE")) {
       findings.add(new Finding(Severity.WARNING, "IMSC_IMAGE_PROFILE", "These subtitles are pictures (the IMSC Image Profile). HLS allows only the Text "
@@ -162,6 +195,7 @@ final class Imsc {
     Deque<Span> times = new ArrayDeque<>(List.of(Span.ALWAYS));
     int paragraph = 0; // how deep the reader is inside of a paragraph
     Span shown = null;
+    StringBuilder text = new StringBuilder();
     boolean root = true;
     while (x.hasNext()) {
       int event = x.next();
@@ -181,15 +215,23 @@ final class Imsc {
         element(x, tt);
         times.push(tt ? time(x, times.peek()) : times.peek());
         paragraph += paragraph > 0 || tt && x.getLocalName().equals("p") ? 1 : 0;
+        text.append(tt && paragraph > 0 && x.getLocalName().equals("br") ? "\n" : "");
       } else if (event == XMLStreamConstants.END_ELEMENT) {
         times.pop();
         if (paragraph > 0 && --paragraph == 0 && shown != null) {
           texts.add(shown);
+          words.add(text.toString().lines().map(String::strip).filter(l -> !l.isEmpty()).collect(Collectors.joining("\n")));
           shown = null;
         }
-      } else if ((event == XMLStreamConstants.CHARACTERS || event == XMLStreamConstants.CDATA) && paragraph > 0 && !x.getText().isBlank()) {
-        Span now = times.peek();
-        shown = shown == null ? now : new Span(Math.min(shown.from(), now.from()), Math.max(shown.to(), now.to()));
+        if (paragraph == 0) {
+          text.setLength(0);
+        }
+      } else if ((event == XMLStreamConstants.CHARACTERS || event == XMLStreamConstants.CDATA) && paragraph > 0) {
+        if (!x.getText().isBlank()) {
+          Span now = times.peek();
+          shown = shown == null ? now : new Span(Math.min(shown.from(), now.from()), Math.max(shown.to(), now.to()));
+        }
+        text.append(x.getText().replaceAll("\\s+", " ")); // also the space between two spans
       }
     }
   }

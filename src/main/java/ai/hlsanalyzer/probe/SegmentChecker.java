@@ -368,8 +368,13 @@ public final class SegmentChecker {
     }
     SegmentReport report = new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(),
         bitrateKbps, s.encrypted(), probe, error).with(content).with(captions(init, data, protection, samples)).with(container);
-    if (protection != null && Imsc.track(init) != null) {
-      report = report.withImsc(samples ? null : Imsc.check(init, data, uri, findings));
+    Set<String> formats = protection == null ? Set.of() : Mp4Samples.formats(init);
+    if (formats.contains("stpp")) {
+      report = report.withText("stpp", samples ? null : Imsc.check(init, data, uri, findings));
+    } else if (formats.contains("wvtt")) {
+      report = report.withText("wvtt", null);
+      findings.add(finding(Severity.WARNING, "WEBVTT_IN_MP4", "These subtitles are WebVTT inside of MP4. In HLS, WebVTT is always a text file, and only IMSC is in "
+          + "MP4, so players don't have to know this and can show nothing.", uri, null, "RFC 8216 §3.5"));
     }
     return protection != null && sealed(protection) ? report.with(protection) : report;
   }
@@ -485,13 +490,22 @@ public final class SegmentChecker {
     if (k == null || k.length != 16) {
       return null;
     }
+    byte[] clear = decrypt(s, data, k);
+    if (clear == null) {
+      ctx.findings.add(finding(Severity.ERROR, "DECRYPTION_FAILED", "Could not decrypt the segment with its AES-128 key "
+          + "and IV (wrong key, wrong IV or bad padding).", uri, null, "RFC 8216 §5.2"));
+    }
+    return clear;
+  }
+
+  /** Null when the key, the IV or the padding is wrong. */
+  static byte[] decrypt(MediaSegment s, byte[] data, byte[] k) {
+    Key key = s.key();
     try {
       Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
       cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, "AES"), new IvParameterSpec(iv(key, s.sequence())));
       return cipher.doFinal(data);
     } catch (GeneralSecurityException | IllegalArgumentException e) {
-      ctx.findings.add(finding(Severity.ERROR, "DECRYPTION_FAILED", "Could not decrypt the segment with its AES-128 key "
-          + "and IV (wrong key, wrong IV or bad padding).", uri, null, "RFC 8216 §5.2"));
       return null;
     }
   }
@@ -550,12 +564,12 @@ public final class SegmentChecker {
     if (path.endsWith(".vtt") || path.endsWith(".webvtt")) {
       return true;
     }
-    return startsWithHeader(data);
+    return WebVtt.startsWithHeader(data);
   }
 
   /** Returns the cues, or null when there are none. */
   static WebVtt.Cues checkWebVtt(byte[] data, byte[] init, String uri, List<Finding> findings) {
-    WebVtt v = WebVtt.parse(data, init != null && !startsWithHeader(data) ? init : null);
+    WebVtt v = WebVtt.parse(data, init != null && !WebVtt.startsWithHeader(data) ? init : null);
     if (!v.hasHeader()) {
       findings.add(finding(Severity.ERROR, "WEBVTT_INVALID", "Subtitle segment does not start with 'WEBVTT'.", uri,
           null, "RFC 8216 §3.5"));
@@ -577,11 +591,6 @@ public final class SegmentChecker {
           + (v.wrongCues() - 1) + " more are wrong" : "") + ". Players leave such subtitles out.", uri, null, "WebVTT §4.1"));
     }
     return v.cues();
-  }
-
-  private static boolean startsWithHeader(byte[] data) {
-    String head = new String(data, 0, Math.min(data.length, 16), StandardCharsets.UTF_8);
-    return head.startsWith("WEBVTT") || head.startsWith("\uFEFFWEBVTT");
   }
 
   // ---------------------------------------------------------------- media checks

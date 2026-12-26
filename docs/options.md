@@ -23,6 +23,10 @@ hls-analyzer [options] <URL, file or recording>
 | `--compare URL` | Also list what is different from this stream, [more](compare-and-correct.md). |
 | `--quality` | Also compare the picture of each quality with the best one, [more](segments.md#compare-the-qualities). Needs `ffmpeg`. |
 | `--content` | Also decode the checked segments and look at picture and sound, [more](segments.md#look-at-picture-and-sound). Needs `ffmpeg`. |
+| `--players NAMES` | Also say in which players the stream plays: `all`, or some of them such as `hls.js,apple,tizen:2019`, [more](players.md). It is an error when a player named here can't play it. |
+| `--origin URL` | Also ask the servers whether a web page at this address may load the stream (CORS), [more](players.md#on-a-web-page). |
+| `--loudness` | Also measure how loud the ads are, compared with the program, [more](loudness.md). Needs `ffmpeg`. |
+| `--subtitles` | Also read all subtitles and look for the wrong language, missing parts and broken text, [more](subtitles.md). |
 | `--baseline FILE` | Report only what's new since an earlier JSON report, [more](ci.md#only-new-findings). |
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
 | `--mcp` | Run as a server for [AI assistants](assistants.md). Takes no URL. |
@@ -48,7 +52,7 @@ hls-analyzer [options] <URL, file or recording>
 | `--timeout SECONDS` | How long to wait for an answer, and for more data once it has begun (default `15`). A response may take 10 times as long in all. |
 | `--config FILE` | Properties file with AI settings. |
 | `--ffprobe PATH` | Where `ffprobe` is, when it isn't on the `PATH` (default `ffprobe`). |
-| `--ffmpeg PATH` | Where `ffmpeg` is, for `--content` and `--quality` (default `ffmpeg`). |
+| `--ffmpeg PATH` | Where `ffmpeg` is, for `--content`, `--quality` and `--loudness` (default `ffmpeg`). |
 | `-q, --quiet` | No progress output on stderr. |
 | `-h, --help` | Print the options and exit. |
 | `-V, --version` | Print the version and exit. |

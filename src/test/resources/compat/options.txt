@@ -19,11 +19,14 @@
 --json
 --junit
 --list-checks
+--loudness
 --mcp
 --metrics
 --model
 --no-ai
+--origin
 --output
+--players
 --profile
 --quality
 --quiet
@@ -34,6 +37,7 @@
 --simulate
 --stream
 --streams
+--subtitles
 --timeout
 --variants
 --version

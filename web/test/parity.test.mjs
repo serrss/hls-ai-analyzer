@@ -20,7 +20,7 @@ const every = files.flatMap((f) => read(f).split("\n"));
 let seed = 7; // the same playlists on each run
 const pick = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
 const one = (list) => list[pick(list.length)];
-const HOSTS = ["http://10.0.0.1", "https://user:pw@h.example.com", "http://[::1]", "//x.local", "file:///etc", "https://h.example.com:99999", "http://999.1.1.1", "https://h.example.com."];
+const HOSTS = ["http://10.0.0.1", "https://user:pw@h.example.com", "http://[::1]", "//x.local", "file:///etc", "https://h.example.com:99999", "http://999.1.1.1", "https://h.example.com.", "https://.example.com", "http://u@..", "//.x"];
 const ENDS = [" ", "\t", "\r", "\u00a0", "\u3000", "é", "😀", "\u0000", ",X=1"];
 const CHANGES = [
   (lines, i) => lines.splice(i, 1),

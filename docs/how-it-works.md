@@ -10,7 +10,7 @@ The checks are rules in code. They give the same answer for the same input, name
 4. **Follow it.** For a master playlist, every variant, audio, subtitle and I-frame playlist is loaded, four at a time, and checked like the first. Then they are compared with each other.
 5. **Look at the media.** Some segments of each playlist are downloaded and decrypted if they use AES-128. Their structure is read directly, their codecs and times with `ffprobe`.
 6. **Look at the server**: redirects, certificates, caching of keys and live playlists, and tokens that should have run out.
-7. **Do what was asked in addition**: decode pictures, compare qualities, simulate slow connections, watch a live stream, compare it with another one.
+7. **Do what was asked in addition**: decode pictures, compare qualities, measure ads, read subtitles, compare with the documentation of players, ask the servers as a web page does, simulate slow connections, watch a live stream, compare it with another one.
 8. **Report.** The findings are sorted, equal ones are put together, and `--ignore` and `--baseline` are applied. If there is a key, a model [explains them](ai-review.md).
 
 ## How the code is organized
@@ -26,6 +26,7 @@ It is Java 17 with three libraries: picocli for the command line, and Jackson fo
 | `analysis` | A whole run across all playlists, and the model of the report |
 | `watch` | Live streams: what changes from load to load, and between playlists |
 | `play` | Simulated playback: connections, qualities, and the model of a player |
+| `players` | What the makers of eight players write about them, as data, and the comparison with a stream |
 | `drm` | Widevine, PlayReady and FairPlay data |
 | `security` | Security checks that only look, and hiding credentials in addresses |
 | `ai` | The AI review: one prompt, and a client for each provider |

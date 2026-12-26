@@ -5,6 +5,7 @@ import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.analysis.Table;
 import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.analysis.PictureQuality;
@@ -28,6 +29,9 @@ public final class TextRenderer implements ReportRenderer {
   private static final String YELLOW = "\u001B[33m";
   private static final String GREEN = "\u001B[32m";
   private static final String CYAN = "\u001B[36m";
+
+  /** Of a line in a terminal. */
+  private static final int WIDTH = 96;
 
   private final boolean color;
 
@@ -89,6 +93,7 @@ public final class TextRenderer implements ReportRenderer {
     if (r.quality() != null) {
       qualities(r.quality(), out);
     }
+    ReportRenderer.tables(r).forEach(t -> table(t, out));
     if (r.simulation() != null) {
       simulated(r.simulation(), out);
     }
@@ -340,6 +345,44 @@ public final class TextRenderer implements ReportRenderer {
     return c(BOLD, "Result: ") + statusWord(r.status().name()) + " — " + counts;
   }
 
+  /** How many columns of a terminal a text takes. Chinese, Japanese and Korean characters take two. */
+  private static int width(String text) {
+    return text.codePoints().map(c -> Character.getType(c) == Character.NON_SPACING_MARK ? 0 : c >= 0x1100 && c <= 0x115F || c >= 0x2E80 && c <= 0xA4CF
+        || c >= 0xAC00 && c <= 0xD7A3 || c >= 0xF900 && c <= 0xFAFF || c >= 0xFE30 && c <= 0xFE6F || c >= 0xFF00 && c <= 0xFF60 || c >= 0x20000 && c <= 0x3FFFD ? 2 : 1).sum();
+  }
+
+  private void table(Table t, StringBuilder out) {
+    String nl = System.lineSeparator();
+    out.append(nl).append(c(BOLD, t.title())).append(nl);
+    List<List<List<String>>> rows = t.rows().stream().map(r -> r.stream().map(ReportRenderer::lines).map(cell -> cell.stream().map(Sanitize::text).toList()).toList()).toList();
+    List<Integer> widths = new ArrayList<>();
+    for (int i = 0; i < t.header().size(); i++) {
+      int column = i;
+      widths.add(rows.stream().flatMap(r -> r.get(column).stream()).mapToInt(TextRenderer::width).max().orElse(0));
+    }
+    // In a terminal, the last column is wrapped like all other text.
+    int last = widths.size() - 1;
+    int room = WIDTH - 2 - widths.subList(0, last).stream().mapToInt(w -> w + 3).sum();
+    boolean wrapped = color && widths.get(last) > room && room > WIDTH / 3;
+    for (List<List<String>> row : rows) {
+      List<List<String>> cells = new ArrayList<>(row);
+      if (wrapped) {
+        // The first line of a text is further left, so that it is clear where the next one begins.
+        cells.set(last, row.get(last).stream().flatMap(l -> wrap(l, "  ", room).substring(2).lines()).toList());
+      }
+      int height = cells.stream().mapToInt(List::size).max().orElse(1);
+      for (int n = 0; n < height; n++) {
+        StringBuilder line = new StringBuilder("  ");
+        for (int i = 0; i < row.size(); i++) {
+          String cell = n < cells.get(i).size() ? cells.get(i).get(n) : "";
+          line.append(cell).append(" ".repeat(widths.get(i) - width(cell) + 3));
+        }
+        out.append(line.toString().stripTrailing()).append(nl);
+      }
+    }
+    out.append(dimmed(t.explained(), "  ")).append(nl);
+  }
+
   private String statusWord(String status) {
     return switch (status.strip()) {
       case "FAIL" -> c(RED + BOLD, status);
@@ -387,7 +430,10 @@ public final class TextRenderer implements ReportRenderer {
   }
 
   static String wrap(String text, String indent) {
-    int width = 96;
+    return wrap(text, indent, WIDTH);
+  }
+
+  private static String wrap(String text, String indent, int width) {
     StringBuilder out = new StringBuilder();
     StringBuilder line = new StringBuilder(indent);
     for (String word : text.split("\\s+")) {

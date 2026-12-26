@@ -4,11 +4,11 @@ const JAR = "https://github.com/serrss/hls-ai-analyzer/releases/latest/download/
 const KEYS = { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY", gemini: "GEMINI_API_KEY" };
 
 /** What the page starts with. The addresses are empty until somebody types one. */
-export const DEFAULTS = { where: "terminal", what: "one", target: "", apple: false, content: false, quality: false, slow: false, live: "", compare: false, other: "", fix: false, login: false, ai: "", fail: "error" };
+export const DEFAULTS = { where: "terminal", what: "one", target: "", players: "", origin: false, page: "", apple: false, content: false, quality: false, subtitles: false, loudness: false, slow: false, live: "", compare: false, other: "", fix: false, login: false, ai: "", fail: "error" };
 export const TARGETS = { one: "https://example.com/master.m3u8", list: "channels.txt", files: "out/master.m3u8", har: "session.har" };
 /** Options that are inputs of the GitHub Action. The others go into its args. */
 const INPUTS = { "--profile": "profile", "--fail-on": "fail-on" };
-const OTHER = "https://staging.example.com/master.m3u8";
+const OTHER = "https://staging.example.com/master.m3u8", PAGE = "https://www.example.com";
 
 const LIST = `# one stream per line, with a name behind it if you like
 https://example.com/news/master.m3u8    News
@@ -21,9 +21,11 @@ export function obstacle(option, { what, where }) {
   switch (option) {
     case "list": return chat ? "An assistant checks one stream at a time" : "";
     case "content": case "quality": return har ? "A recording has no video in it" : "";
+    case "loudness": return har ? "A recording has no sound in it" : "";
     case "live": return files ? "Files don't change by themselves" : har ? "Reloads in a recording are always checked" : "";
     case "compare": return list ? "For one stream at a time" : har ? "A recording can't be compared" : "";
     case "fix": return where !== "terminal" ? "Only in a terminal" : "";
+    case "origin": return files || har ? "Nothing is loaded from a server" : "";
     case "login": return files || har ? "Nothing is loaded from a server" : chat ? "The assistant would see the token" : "";
     case "ai": return list ? "For one stream at a time" : chat ? "The assistant explains the findings itself" : "";
     case "ollama": return where !== "terminal" ? "Only in a terminal" : "";
@@ -36,7 +38,7 @@ export function obstacle(option, { what, where }) {
 export function settle(choice) {
   const c = { ...DEFAULTS, ...choice };
   if (obstacle(c.what, c)) c.what = DEFAULTS.what;
-  for (const o of ["content", "quality", "live", "compare", "fix", "login", "ai", "fail"]) if (obstacle(o, c)) c[o] = DEFAULTS[o];
+  for (const o of ["origin", "content", "quality", "loudness", "live", "compare", "fix", "login", "ai", "fail"]) if (obstacle(o, c)) c[o] = DEFAULTS[o];
   if (obstacle(c.ai, c)) c.ai = "";
   return c;
 }
@@ -46,6 +48,8 @@ const word = (text, otherwise) => {
   const t = text.replace(/\p{Cc}/gu, "").trim();
   return (/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t.replace(/[\s"<>\\^`{|}]/g, encodeURIComponent) : t) || otherwise;
 };
+/** The address of a web page. It has to be one for the program, too. */
+const pageAt = (text) => { const t = text.replace(/\p{Cc}/gu, "").trim(); return word(!t || /^https?:\/\//i.test(t) ? t : `https://${t}`, PAGE); };
 /** For a shell: in quotes when it has to be. A "-" at the beginning would be an option. */
 const quoted = (w) => /^[\w./:=@%+,-]+$/.test(w) ? w : `'${w.replaceAll("'", "'\\''")}'`;
 const path = (w) => w.startsWith("-") ? `./${w}` : w;
@@ -59,8 +63,8 @@ const LOGIN = "export HLS_HEADERS='Authorization: Bearer ...'";
  *          needs  what else it takes
  */
 export function compose(choice) {
-  const c = settle(choice), target = path(word(c.target, TARGETS[c.what])), other = path(word(c.other, OTHER));
-  if (c.where === "assistant") return assistant(c, target, other);
+  const c = settle(choice), target = path(word(c.target, TARGETS[c.what])), other = path(word(c.other, OTHER)), page = pageAt(c.page);
+  if (c.where === "assistant") return assistant(c, target, other, page);
   const parts = [], options = []; // each option is a list of words
   const add = (words, text) => {
     const input = c.where === "github" && INPUTS[words[0]];
@@ -68,9 +72,13 @@ export function compose(choice) {
     parts.push({ code: input ? `${input}: ${words[1]}` : words.join(" "), text });
   };
 
+  if (c.players) add(["--players", c.players], c.players === "all" ? "Lists where the stream plays, by the documentation of eight players. For TVs, it says from which model year." : `It's an error when one of these can't play the stream, by its documentation.${c.players.includes(":") ? " The year is that of the oldest TV that has to play it." : ""}`);
+  if (c.origin) add(["--origin", page], "Asks the servers like a browser does for this page, and finds what it would block.");
   if (c.apple) add(["--profile", "apple"], "Also checks Apple's specification for iPhone, iPad, Apple TV and Mac.");
   if (c.content) add(["--content", "--segments", "5", "--sample", "spread"], "Decodes five segments of each quality, from the first to the last. It finds black, frozen and silent parts, and qualities that show something else than the others.");
   if (c.quality) add(["--quality", ...c.content ? [] : ["--segments", "3", "--sample", "spread"]], "Compares the picture of each quality with the best one, and finds bitrate that nobody sees. It decodes video, so it takes a minute or more.");
+  if (c.subtitles) add(["--subtitles"], "Reads the subtitles of all languages. It finds a wrong language, missing parts and broken characters.");
+  if (c.loudness) add(["--loudness"], "Measures the program and the ads in it, and finds ads that are louder. It loads their sound, so it takes longer.");
   if (c.slow) add(["--simulate", "3g,4g,train"], "Plays the stream on these connections and says when the picture comes and where it stops.");
   if (c.live) add(["--watch", c.live], `Follows all qualities of a live stream for ${c.live.replace("m", "")} minute${c.live === "1m" ? "" : "s"}.`);
   if (c.compare) add(["--compare", other], "Lists what is different from this stream and what that means for viewers.");
@@ -101,7 +109,7 @@ export function compose(choice) {
   if (known && c.where !== "terminal") files.push({ name: "Terminal, once, for known.json", text: [`curl -LO ${JAR}`, c.login && LOGIN, known].filter(Boolean).join("\n\n") });
 
   const secret = c.where === "github" ? "secret" : "masked variable", needs = [];
-  if (c.where === "terminal") needs.push("Java 17", c.content || c.quality ? "FFmpeg" : c.what !== "har" && "FFmpeg for the checks of the media", c.ai === "ollama" && "Ollama with a model");
+  if (c.where === "terminal") needs.push("Java 17", c.content || c.quality || c.loudness ? "FFmpeg" : c.what !== "har" && "FFmpeg for the checks of the media", c.ai === "ollama" && "Ollama with a model");
   else needs.push(key && `your key as a ${secret} named ${key}`, c.login && `your token as a ${secret} named STREAM_TOKEN`, known && "known.json in the repository");
   if (key) parts.push({ code: key, text: "The key for the model that explains the findings. The model gets the findings and the beginning of each playlist, without tokens." });
   if (c.login) parts.push({ code: c.where === "github" ? "headers" : "HLS_HEADERS", text: c.what === "list" ? "Sent to the host of the streams and to no other. All of them have to be on one host." : "Sent to the host of the stream and to no other." });
@@ -158,8 +166,8 @@ ${local(c) ? "" : `  rules:  # add a schedule under Build > Pipeline schedules
 `;
 }
 
-function assistant(c, target, other) {
-  const also = [c.apple && "use the apple profile", c.content && "check picture and sound in 5 segments", c.quality && "compare how the qualities look", c.slow && "simulate it on 3g, 4g and in a train", c.live && `watch it for ${c.live === "1m" ? "a minute" : `${c.live.replace("m", "")} minutes`}`, c.compare && `compare it with ${other}`].filter(Boolean);
+function assistant(c, target, other, page) {
+  const also = [c.players && (c.players === "all" ? "say in which players it plays" : `check that it plays in ${c.players.replaceAll(",", ", ")}`), c.origin && `check that a web page at ${page} can load it`, c.apple && "use the apple profile", c.content && "check picture and sound in 5 segments", c.quality && "compare how the qualities look", c.subtitles && "read its subtitles", c.loudness && "measure how loud its ads are", c.slow && "simulate it on 3g, 4g and in a train", c.live && `watch it for ${c.live === "1m" ? "a minute" : `${c.live.replace("m", "")} minutes`}`, c.compare && `compare it with ${other}`].filter(Boolean);
   const list = also.length > 1 ? `${also.slice(0, -1).join(", ")} and ${also.at(-1)}` : also[0];
   return {
     files: [

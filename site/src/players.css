@@ -1,0 +1,39 @@
+/* The page that says where a stream plays, and its example on /features. Forms come from player.css and check.css. */
+.w-list section + section { border-top: 1px solid var(--line); }
+.w-place { padding: 18px 20px 0; color: var(--faint); font-size: 14px; font-weight: 400; letter-spacing: 0; }
+.w-list section > ul > li { display: grid; grid-template-columns: 250px 172px minmax(0, 1fr); gap: 6px 26px; padding: 15px 20px 18px; }
+.w-list section > ul > li + li { border-top: 1px solid var(--line); }
+.w-name { margin: 0; color: var(--text); font-size: 16px; font-weight: 600; line-height: 1.5; letter-spacing: -.008em; }
+.w-list small { margin-left: 8px; color: var(--faint); font-size: 14px; font-weight: 400; letter-spacing: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.w-says { display: flex; align-items: baseline; gap: 10px; font-size: 15px; font-weight: 500; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.w-says::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.yes > .w-says::before { background: var(--ok); }
+.partly > .w-says::before { background: linear-gradient(90deg, var(--warn) 50%, transparent 50%); box-shadow: inset 0 0 0 1.5px var(--warn); }
+.maybe > .w-says::before { box-shadow: inset 0 0 0 1.5px var(--muted); }
+.no > .w-says { color: var(--err-text); } .no > .w-says::before { background: linear-gradient(var(--err), var(--err)) center / 100% 2px no-repeat; border-radius: 0; }
+.w-text { min-width: 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.w-text li { overflow-wrap: anywhere; }
+.w-text li + li { margin-top: 3px; }
+.w-from { margin-top: 5px; color: var(--faint); font-size: 14px; }
+.w-from a { position: relative; margin-left: 6px; }
+.w-from a::after { content: ""; position: absolute; inset: -5px -6px; }
+
+.w-years { display: flex; gap: 3px; margin: 3px 0 12px; }
+.w-years > * { flex: 1 1 0; min-width: 0; max-width: 52px; padding: 0; border: 0; background: none; color: var(--faint); font-size: 13px; font-style: normal; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
+.w-years > :not(:empty)::before { content: ""; display: block; height: 22px; margin-bottom: 4px; border-radius: 3px; background: #1c1c21; }
+.w-years b { font-weight: inherit; }
+.w-years .yes::before { background: #b9b9c2; }
+.w-years .partly::before { background: linear-gradient(0deg, #b9b9c2 50%, #2c2c33 50%); }
+.w-years .maybe::before { background: repeating-linear-gradient(135deg, #6f6f79 0 2px, #1c1c21 2px 6px); }
+.w-years button { cursor: pointer; transition: color .15s; }
+.w-years button[aria-pressed="true"] { color: var(--text); }
+.w-years button[aria-pressed="true"] { position: relative; z-index: 1; }
+.w-years button[aria-pressed="true"]::before { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+@media (hover: hover) and (pointer: fine) { .w-years button:hover { color: var(--text); } }
+
+@media (max-width: 900px) { .w-list section > ul > li { grid-template-columns: minmax(0, 1fr) auto; } .w-text { grid-column: 1 / -1; } }
+@media (max-width: 720px) {
+  .w-place { padding: 16px 16px 0; } .w-list section > ul > li { padding: 13px 16px 16px; }
+  .w-years { gap: 2px; } .w-years > * { padding-bottom: 6px; } .w-years > :not(:empty)::before { height: 28px; } .w-years b { display: none; }
+}
+@media (max-width: 460px) { .w-list small { display: block; margin: 0; } }

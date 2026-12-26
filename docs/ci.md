@@ -111,7 +111,7 @@ hls-analyzer --no-ai --baseline baseline.json --fail-on warning out/master.m3u8
 
 The second run reports, and fails on, only what wasn't there before. A finding is known when the same check already reported the same playlist or segment, so moved lines and new tokens don't matter. Local files are compared by their path relative to the playlist, so a baseline also works in another checkout. Make the baseline without `--baseline`: a report leaves out what it compared away.
 
-A new version of the analyzer can find more than the one before. A baseline takes care of that, and so does a fixed version such as `@v1.5.0`.
+A new version of the analyzer can find more than the one before. A baseline takes care of that, and so does a fixed version such as `@v1.6.0`.
 
 ## Streams behind a login
 

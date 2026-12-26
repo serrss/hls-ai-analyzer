@@ -464,6 +464,14 @@ class PlaylistValidatorTest {
       assertTrue(f.message().contains("'LIVE'"), f.message());
     }
 
+    /** In a live playlist, where the type decides whether EXT-X-START is too near to the end. */
+    @Test
+    void playlistTypeWithoutValue() {
+      Finding f = assertOne(validate("#EXTM3U", "#EXT-X-TARGETDURATION:6", "#EXT-X-PLAYLIST-TYPE", "#EXT-X-START:TIME-OFFSET=-20", "#EXTINF:6,", "a.ts",
+          "#EXTINF:6,", "b.ts", "#EXTINF:6,", "c.ts", "#EXTINF:6,", "d.ts"), "PLAYLIST_TYPE_INVALID", Severity.ERROR, 3);
+      assertTrue(f.message().contains("has no value"), f.message());
+    }
+
     @Test
     void vodWithoutEndlist() {
       assertOne(validate("#EXTM3U", "#EXT-X-TARGETDURATION:10", "#EXT-X-PLAYLIST-TYPE:VOD",
