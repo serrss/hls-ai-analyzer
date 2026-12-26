@@ -7,10 +7,12 @@ import ai.hlsanalyzer.ai.Explainers;
 import ai.hlsanalyzer.ai.ReviewGuard;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
+import ai.hlsanalyzer.analysis.MoreChecks;
 import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.StreamList;
 import ai.hlsanalyzer.config.AiProvider;
 import ai.hlsanalyzer.config.Settings;
+import ai.hlsanalyzer.fetch.CrossOrigin;
 import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.RequestHeaders;
 import ai.hlsanalyzer.mcp.AnalyzerTools;
@@ -19,6 +21,7 @@ import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.playlist.Uris;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
+import ai.hlsanalyzer.probe.LoudnessMeter;
 import ai.hlsanalyzer.probe.QualityMeter;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.report.ReportRenderer;
@@ -243,8 +246,20 @@ public final class Main implements Callable<Integer> {
       + "bandwidth and looks no better. Uses VMAF, or SSIM when ffmpeg was built without it. Best with --segments 5 --sample spread.")
   boolean quality;
 
+  @Option(names = "--loudness", description = "Also measure how loud the ads are, compared with the program, with ffmpeg. Loads up to 10 "
+      + "minutes of sound from the program, and up to 5 ad breaks.")
+  boolean loudness;
+
+  @Option(names = "--subtitles", description = "Also read the text of all subtitles: is it in the right language, complete, not garbled, and "
+      + "slow enough to read? Loads up to 300 files of each language.")
+  boolean subtitles;
+
+  @Option(names = "--origin", paramLabel = "URL", description = "Also ask the servers whether a web page may load the stream: the address of "
+      + "the page with the player, such as https://www.example.com. Browsers block a stream whose servers don't allow it (CORS).")
+  String origin;
+
   @Option(names = "--ffmpeg", defaultValue = "ffmpeg", paramLabel = "PATH",
-      description = "ffmpeg executable for --content and --quality (default: ${DEFAULT-VALUE}).")
+      description = "ffmpeg executable for --content, --quality and --loudness (default: ${DEFAULT-VALUE}).")
   String ffmpegPath;
 
   @Option(names = "--simulate", paramLabel = "CONNECTIONS", description = "Also simulate how the stream plays on these "
@@ -436,11 +451,26 @@ public final class Main implements Callable<Integer> {
           : "ffprobe, which was not found (--ffprobe") + " PATH says where it is)");
       return EXIT_USAGE;
     }
+    LoudnessMeter ear = loudness ? new LoudnessMeter(ffmpegPath, Duration.ofSeconds(Math.max(120, timeoutSeconds))) : null;
+    if (ear != null && !ear.available()) {
+      err.println("hls-analyzer: --loudness needs ffmpeg with the filter ebur128, which was not found (--ffmpeg PATH says where it is)");
+      return EXIT_USAGE;
+    }
+    String page = null;
+    if (origin != null) {
+      try {
+        page = CrossOrigin.ofPage(origin);
+      } catch (IllegalArgumentException e) {
+        err.println("hls-analyzer: --origin expects the address of a web page, such as https://www.example.com");
+        return EXIT_USAGE;
+      }
+    }
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
     // In a list, the streams are what runs in parallel.
     int parallel = streams == null ? jobs : Math.min(jobs, 2);
     StreamCheck check = new StreamCheck(timeout, new AnalysisOptions(variants, segments, parallel, interstitials, profile), sample,
-        probe ? ffprobe : null, decoder, meter, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4, ignored, workingDir);
+        probe ? ffprobe : null, decoder, meter, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4,
+        new MoreChecks(page, ear, subtitles, interstitials, parallel), ignored, workingDir);
     if (monitored != null) {
       String option = null;
       try {
@@ -489,9 +519,10 @@ public final class Main implements Callable<Integer> {
 
     RecordedStream recorded = null;
     if (RecordedStream.isRecording(uri)) {
-      if (watchFor != null || !headers.isEmpty()) {
-        err.println("hls-analyzer: " + (watchFor != null ? "--watch" : "--header") + " doesn't go with a recording: nothing is "
-            + "requested from the network" + (watchFor != null ? ", and recorded reloads are always checked" : ""));
+      String live = watchFor != null ? "--watch" : !headers.isEmpty() ? "--header" : origin != null ? "--origin" : loudness ? "--loudness" : null;
+      if (live != null) {
+        err.println("hls-analyzer: " + live + " doesn't go with a recording: nothing is requested from the network"
+            + (watchFor != null ? ", and recorded reloads are always checked" : ""));
         return EXIT_USAGE;
       }
       try {

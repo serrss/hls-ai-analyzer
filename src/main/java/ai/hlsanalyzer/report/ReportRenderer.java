@@ -2,8 +2,12 @@ package ai.hlsanalyzer.report;
 
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Overview;
+import ai.hlsanalyzer.analysis.Table;
 import ai.hlsanalyzer.validate.Severity;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /** Renders a report in one output format. */
 public interface ReportRenderer {
@@ -34,6 +38,11 @@ public interface ReportRenderer {
   }
 
   enum Format { TEXT, JSON, MARKDOWN, HTML, SARIF, JUNIT }
+
+  /** The parts of a report that are a table. */
+  static List<Table> tables(AnalysisReport r) {
+    return Stream.of(r.loudness() == null ? null : r.loudness().table(), r.subtitles() == null ? null : r.subtitles().table()).filter(Objects::nonNull).toList();
+  }
 
   /** Shows {@code source} relative to the directory of {@code base} when it is under it. */
   static String shortSource(String source, String base) {

@@ -1150,6 +1150,7 @@ public final class PlaylistValidator {
         add(Severity.ERROR, "BANDWIDTH_MISSING", "EXT-X-STREAM-INF requires BANDWIDTH.", line, "§4.3.4.2");
       }
       checkNumbers(a, line);
+      checkRange(a, line, "EXT-X-STREAM-INF");
       if (!a.has("CODECS")) {
         add(Severity.WARNING, "CODECS_MISSING", "EXT-X-STREAM-INF should include CODECS so players can skip "
             + "variants they cannot decode.", line, "§4.3.4.2");
@@ -1229,6 +1230,34 @@ public final class PlaylistValidator {
     return odd.isEmpty();
   }
 
+  /** Players that don't know the value don't choose the variant at all. */
+  private void checkRange(AttributeList a, int line, String tag) {
+    a.get("VIDEO-RANGE").filter(r -> !Set.of("SDR", "HLG", "PQ").contains(r)).ifPresent(r ->
+        addBis(Severity.ERROR, "VIDEO_RANGE_INVALID", "VIDEO-RANGE must be SDR, HLG or PQ, got '" + r + "'. Players leave out what has a "
+            + "value they don't know.", line, tag));
+  }
+
+  private static final Pattern CHANNELS = Pattern.compile("0*[1-9]\\d{0,3}(?:/[A-Z0-9,-]*+)*+");
+
+  private void checkChannels(Rendition r) {
+    String channels = r.attributes().getOrNull("CHANNELS");
+    if (channels == null || channels.isEmpty()) { // empty ones have a check of their own
+      return;
+    }
+    if (r.type() != null && !r.type().equals("AUDIO")) {
+      addBis(Severity.ERROR, "CHANNELS_INVALID", "CHANNELS is only allowed when TYPE is AUDIO.", r.line(), "EXT-X-MEDIA");
+    } else if (!CHANNELS.matcher(channels).matches()) {
+      String count = channels.split("/", 2)[0];
+      boolean speakers = count.matches("[1-9]\\.[12]");
+      addBis(Severity.ERROR, "CHANNELS_INVALID", "CHANNELS must begin with the number of channels" + (speakers ? ", and " + count
+          + " sound has " + (count.charAt(0) + count.charAt(2) - 2 * '0') + " of them" : ", such as \"2\" or \"6\", and identifiers in "
+          + "capital letters can follow") + ". Got \"" + channels + "\".", r.line(), "EXT-X-MEDIA");
+    } else if (channels.matches("\\d+//.+")) {
+      addBis(Severity.ERROR, "CHANNELS_INVALID", "The second part of CHANNELS must not be empty when there is a third one. For sound "
+          + "that isn't spatial it is \"-\". Got \"" + channels + "\".", r.line(), "EXT-X-MEDIA");
+    }
+  }
+
   private void checkRenditions() {
     Map<String, List<Rendition>> byGroup = new LinkedHashMap<>();
     for (Rendition r : p.renditions()) {
@@ -1279,6 +1308,7 @@ public final class PlaylistValidator {
         add(Severity.ERROR, "MEDIA_FORCED_NOT_SUBTITLES", "FORCED is only allowed when TYPE is SUBTITLES.", line,
             "§4.3.4.1");
       }
+      checkChannels(r);
       if (type != null && r.groupId() != null) {
         byGroup.computeIfAbsent(type + "/" + r.groupId(), k -> new ArrayList<>()).add(r);
       }
@@ -1316,6 +1346,7 @@ public final class PlaylistValidator {
         add(Severity.ERROR, "IFRAME_BANDWIDTH_MISSING", "EXT-X-I-FRAME-STREAM-INF requires BANDWIDTH.", v.line(),
             "§4.3.4.3");
       }
+      checkRange(a, v.line(), "EXT-X-I-FRAME-STREAM-INF");
       if (checkNumbers(a, v.line())) {
         checkIFrameBandwidth(a, highest.get(a.getOrNull("RESOLUTION")), v.line());
       }

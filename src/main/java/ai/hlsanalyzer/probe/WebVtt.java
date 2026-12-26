@@ -17,8 +17,9 @@ import java.util.regex.Pattern;
  * @param cueProblem  what is wrong with the first wrong cue, or null
  * @param wrongCues   how many cues players drop
  * @param cues        the other cues, or null when there are none or their media time is unknown
+ * @param offset      from the times in the file to those of the media, in seconds, or 0 without X-TIMESTAMP-MAP
  */
-public record WebVtt(boolean hasHeader, boolean utf8, boolean hasMap, String mapProblem, String cueProblem, int wrongCues, Cues cues) {
+public record WebVtt(boolean hasHeader, boolean utf8, boolean hasMap, String mapProblem, String cueProblem, int wrongCues, Cues cues, double offset) {
 
   /**
    * The subtitle cues of a segment on the timeline of audio and video, in seconds.
@@ -86,10 +87,21 @@ public record WebVtt(boolean hasHeader, boolean utf8, boolean hasMap, String map
       end = Math.max(end, seconds(m, 5));
     }
     return new WebVtt(hasHeader, isUtf8(segment), map != null || late, mapProblem, problem, wrong,
-        count == 0 || mapProblem != null ? null : new Cues(count, start + offset, end + offset));
+        count == 0 || mapProblem != null ? null : new Cues(count, start + offset, end + offset), offset);
   }
 
-  private static String[] lines(byte[] data) {
+  /** When the cue of this line begins and ends, or null when players drop it or it isn't the first line of one. */
+  static double[] times(String line) {
+    Matcher m = line.contains("-->") ? TIMING.matcher(line) : null;
+    return m == null || !m.matches() || seconds(m, 5) <= seconds(m, 1) ? null : new double[] {seconds(m, 1), seconds(m, 5)};
+  }
+
+  static boolean startsWithHeader(byte[] data) {
+    String head = new String(data, 0, Math.min(data.length, 16), StandardCharsets.UTF_8);
+    return head.startsWith("WEBVTT") || head.startsWith("\uFEFFWEBVTT");
+  }
+
+  static String[] lines(byte[] data) {
     String text = new String(data, StandardCharsets.UTF_8);
     return (text.startsWith("\uFEFF") ? text.substring(1) : text).split("\r\n|\n|\r", -1);
   }

@@ -340,6 +340,7 @@ public final class Analyzer {
     findings.addAll(ContainerRules.alignment(checked, options.profile() == AnalysisOptions.Profile.CMAF));
     findings.addAll(RenditionRules.check(checked, loaded.stream().filter(l -> l.rendition() != null)
         .map(l -> new RenditionRules.Rendered(l.role(), new TimestampRules.Checked(l.playlist(), l.segments()))).toList()));
+    findings.addAll(DeclaredRules.check(master, loaded));
     findings.addAll(ContentRules.across(decoded(results, "variant"), decoded(results, "audio")));
     Map<Rendition, List<SegmentReport>> subtitles = new HashMap<>();
     loaded.stream().filter(l -> l.rendition() != null && l.segments() != null && l.role().equals("subtitles")).forEach(l -> subtitles.put(l.rendition(), l.segments()));

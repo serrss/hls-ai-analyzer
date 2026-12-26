@@ -2,7 +2,7 @@
 
 Every finding has a stable `code`, a severity and, where one applies, the RFC 8216 section it enforces. The message in a report adds the details: which tag, which value, which segment. `--explain CODE` prints the same description on the command line, and an [example](EXAMPLES.md) if the check has one.
 
-411 checks in total.
+417 checks in total.
 
 ## Playlist rules (every playlist, including Low-Latency HLS)
 
@@ -24,6 +24,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `BYTERANGE_MISSING_OFFSET` | ERROR | RFC 8216 §4.3.2.2 | EXT-X-BYTERANGE has no offset, but the previous segment is not a sub-range of the same resource. |
 | `BYTERANGE_OVERLAP` | WARNING | RFC 8216 §4.3.2.2 | A byte range starts before the end of the one before it in the same file, so some media plays twice or a length is wrong. |
 | `BYTERANGE_WITHOUT_URI` | WARNING | RFC 8216 §4.3.2.2 | No segment follows the last EXT-X-BYTERANGE, so it applies to nothing. It belongs before the URI of its segment. |
+| `CHANNELS_INVALID` | ERROR | RFC 8216bis, EXT-X-MEDIA | CHANNELS must begin with the number of channels: "6" for 5.1 sound, not "5.1". Only sound can have it. |
 | `CHARACTERISTIC_UNKNOWN` | WARNING | RFC 8216bis, EXT-X-MEDIA | CHARACTERISTICS has a name for accessibility that players don't know, usually a typing mistake. The people who need the rendition don't get it. |
 | `CLOSED_CAPTIONS_NONE_INCONSISTENT` | ERROR | RFC 8216 §4.3.4.2 | CLOSED-CAPTIONS=NONE is used on some variants but not all. |
 | `CODECS_MISSING` | WARNING | RFC 8216 §4.3.4.2 | EXT-X-STREAM-INF should include CODECS so players can skip variants they cannot decode. |
@@ -174,6 +175,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `VERSION_INVALID` | ERROR | RFC 8216 §4.3.1.2 | EXT-X-VERSION must be a decimal integer. |
 | `VERSION_TOO_LOW` | ERROR | RFC 8216 §7 | The playlist uses features that need a higher EXT-X-VERSION than it declares. |
 | `VERSION_UNKNOWN` | WARNING | RFC 8216bis §8 | EXT-X-VERSION is higher than the newest version in the specification, 13. Players must not play a version that they don't know. |
+| `VIDEO_RANGE_INVALID` | ERROR | RFC 8216bis, EXT-X-STREAM-INF | VIDEO-RANGE must be SDR, HLG or PQ. Players leave out a variant whose value they don't know, such as HDR. |
 | `VOD_WITHOUT_ENDLIST` | WARNING | RFC 8216 §4.3.3.4, §4.3.3.5 | EXT-X-PLAYLIST-TYPE is VOD but there is no EXT-X-ENDLIST, so players keep reloading it like a live playlist. |
 | `WHITESPACE` | WARNING | RFC 8216 §4.1 | A line has leading or trailing spaces; whitespace is only allowed where a tag explicitly permits it. |
 
@@ -218,6 +220,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `AV_START_OFFSET` | WARNING |  | Audio and video start more than 1 s apart in a segment; players may stall at the gap or play out of sync. |
 | `BANDWIDTH_EXCEEDED` | WARNING | RFC 8216 §4.3.4.2 | A segment's bitrate is more than 10% above the variant's BANDWIDTH, which must be at least the peak segment bitrate. |
 | `BYTERANGE_IGNORED` | WARNING | RFC 8216 §4.3.2.2 | The server ignored the Range request and returned the whole resource; byte-range playlists need servers that honour Range. |
+| `CHANNELS_MISMATCH` | WARNING | RFC 8216bis, EXT-X-MEDIA | The sound has more channels than CHANNELS declares, or fewer in all checked segments of a stream without discontinuities. |
 | `CODECS_MISMATCH` | WARNING | RFC 8216 §4.3.4.2 | A segment contains a codec that the variant's CODECS attribute doesn't list. |
 | `DECRYPTION_FAILED` | ERROR | RFC 8216 §5.2 | A segment could not be decrypted with its AES-128 key and IV (wrong key, wrong IV or bad padding). |
 | `FMP4_ADDRESSING_INVALID` | ERROR | RFC 8216 §3.3 | The positions of the samples aren't relative to their fragment: 'tfhd' has a base-data-offset, or a fragment with several tracks lacks default-base-is-moof. Browsers refuse such segments. |
@@ -235,6 +238,8 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `FMP4_TIME_MISSING` | ERROR | RFC 8216 §3.3 | A fragment has no 'tfdt' box, which says when it plays. |
 | `FMP4_TRACK_UNKNOWN` | ERROR | RFC 8216 §3.3 | A segment has samples for a track that the initialization section doesn't describe. |
 | `FMP4_WITHOUT_MAP` | ERROR | RFC 8216 §3.3 | A segment is fMP4, whatever its name is, but no EXT-X-MAP applies to it. |
+| `FRAME_RATE_MISMATCH` | WARNING / INFO | RFC 8216 §4.3.4.2 | The video has more pictures per second than FRAME-RATE, which must be the highest rate in the variant. INFO when it has fewer in a stream without discontinuities. |
+| `FRAME_RATE_MISSING` | WARNING | RFC 8216 §4.3.4.2 | The video has more than 30 pictures per second, but the variant has no FRAME-RATE. |
 | `IMSC_IMAGE_PROFILE` | WARNING | RFC 8216bis §3.1.5 | IMSC subtitles are pictures. HLS allows only the Text Profile. |
 | `IMSC_INVALID` | ERROR | RFC 8216bis §3.1.5 | IMSC subtitles aren't readable: broken XML, not TTML, not UTF-8, or with a document type definition. |
 | `IMSC_STYLE_UNDEFINED` | WARNING | RFC 8216bis §3.1.5 | IMSC subtitles use a style or a region that their segment doesn't define. |
@@ -268,6 +273,7 @@ Every finding has a stable `code`, a severity and, where one applies, the RFC 82
 | `TS_SYNC_LOST` | ERROR | RFC 8216 §3.2 | A segment doesn't look like MPEG-TS, or stops being it in the middle: packets must be 188 bytes, each starting with sync byte 0x47. |
 | `TS_TABLE_CRC_WRONG` | WARNING | ISO/IEC 13818-1 §2.4.4 | The checksum of the PAT or PMT is wrong. Players that check it ignore the table. |
 | `TS_TIMESTAMPS_BACKWARDS` | WARNING | ISO/IEC 13818-1 §2.7.5 | The decoding timestamps go back inside a segment. |
+| `VIDEO_RANGE_MISMATCH` | ERROR / WARNING | RFC 8216bis, EXT-X-STREAM-INF | The video is HDR (PQ or HLG), but VIDEO-RANGE is missing or has another value. WARNING when HDR is declared and the video of a stream without discontinuities is SDR. |
 | `WEBVTT_CUE_INVALID` | ERROR | WebVTT §4.1 | A subtitle has times that players can't read, such as `00:00:01,000` with a comma, or ends before it starts. Players leave it out. |
 | `WEBVTT_INVALID` | ERROR | RFC 8216 §3.5 | Subtitle segment does not start with 'WEBVTT'. |
 | `WEBVTT_NOT_UTF8` | ERROR | WebVTT §4.1 | A subtitle segment isn't valid UTF-8, so players show wrong characters. |

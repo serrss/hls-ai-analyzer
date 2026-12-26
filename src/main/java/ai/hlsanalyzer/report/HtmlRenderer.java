@@ -5,6 +5,7 @@ import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.analysis.Table;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.analysis.PictureQuality;
 import ai.hlsanalyzer.play.Simulation;
@@ -152,6 +153,17 @@ public final class HtmlRenderer implements ReportRenderer {
     }
     if (r.quality() != null) {
       qualities(h, r.quality());
+    }
+    for (Table t : ReportRenderer.tables(r)) {
+      h.append("<h2>").append(esc(t.title())).append("</h2>\n<p class=\"muted\">").append(esc(t.explained())).append("</p>\n<div class=\"scroll\"><table>\n<tr>");
+      t.header().forEach(c -> h.append("<th>").append(esc(c)).append("</th>"));
+      h.append("</tr>\n");
+      for (List<String> row : t.rows()) {
+        h.append("<tr>");
+        row.forEach(c -> h.append("<td>").append(c.startsWith("  ") ? "&emsp;" : "").append(esc(c.strip())).append("</td>"));
+        h.append("</tr>\n");
+      }
+      h.append("</table></div>\n");
     }
     if (r.simulation() != null) {
       simulated(h, r.simulation());

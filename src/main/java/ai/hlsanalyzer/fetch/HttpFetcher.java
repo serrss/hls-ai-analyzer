@@ -152,44 +152,101 @@ public final class HttpFetcher implements Fetcher {
 
   /** Sends a request, follows redirects, and gives the final response to {@code reader}. */
   private <T> T request(String method, URI uri, String range, boolean gzip, Reader<T> reader) throws FetchException {
-    try {
+    return sending(uri, () -> {
       URI current = uri;
       for (int hop = 0; ; hop++) {
-        policy.check(current);
-        HttpRequest.Builder req = HttpRequest.newBuilder(current)
-            .timeout(timeout)
-            .header("User-Agent", userAgent)
-            .method(method, HttpRequest.BodyPublishers.noBody());
-        if (headers.appliesTo(current)) { // checked on every hop: a redirect may lead to another host
-          headers.addTo(req);
+        HttpResponse<InputStream> resp = send(method, current, range, gzip, null);
+        URI next = redirect(uri, current, resp, hop);
+        if (next == null) {
+          return reader.read(current, resp);
         }
-        if (range != null) {
-          req.header("Range", range);
-        }
-        if (gzip) {
-          req.header("Accept-Encoding", "gzip");
-        }
-        HttpResponse<InputStream> resp = client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
-        int status = resp.statusCode();
-        String location = resp.headers().firstValue("Location").orElse(null);
-        if (isRedirect(status) && location != null) {
-          resp.body().close();
-          if (hop >= MAX_REDIRECTS) {
-            throw new FetchException(uri, "too many redirects", status, null);
-          }
-          URI next = Uris.resolve(current, location);
-          if (next == null) {
-            throw new FetchException(uri, "invalid redirect to '" + location + "'", status, null);
-          }
-          String nextScheme = next.getScheme() == null ? "" : next.getScheme().toLowerCase();
-          if (!nextScheme.equals("http") && !nextScheme.equals("https")) {
-            throw new FetchException(uri, "redirect to unsupported scheme '" + nextScheme + "'", status, null);
-          }
-          current = next;
-          continue;
-        }
-        return reader.read(current, resp);
+        current = next;
       }
+    });
+  }
+
+  /** The steps of a browser for a page on another site: "HTTP-redirect fetch" and "CORS check" in the Fetch standard. */
+  @Override
+  public CrossOrigin crossOrigin(URI uri, String range, String origin) throws FetchException {
+    if (!CrossOrigin.isHttp(uri)) {
+      return null;
+    }
+    return sending(uri, () -> {
+      URI current = uri;
+      String sent = origin;
+      for (int hop = 0; ; hop++) {
+        if (origin != null && CrossOrigin.isMixed(origin, current)) {
+          return new CrossOrigin(current, 0, sent, List.of(), false, true);
+        }
+        boolean foreign = sent != null && !CrossOrigin.originOf(current).equals(sent);
+        HttpResponse<InputStream> resp = send("GET", current, range, false, foreign ? sent : null);
+        CrossOrigin answer = new CrossOrigin(current, resp.statusCode(), sent,
+            resp.headers().allValues("Access-Control-Allow-Origin").stream().map(String::strip).toList(),
+            CrossOrigin.varies(resp.headers().allValues("Vary")), false);
+        URI next = foreign && !answer.allows() ? null : redirect(uri, current, resp, hop); // a redirect needs the permission, too
+        if (next == null) {
+          resp.body().close();
+          return answer;
+        }
+        if (foreign && !CrossOrigin.originOf(next).equals(CrossOrigin.originOf(current))) {
+          sent = "null"; // a browser no longer says where the page is
+        }
+        current = next;
+      }
+    });
+  }
+
+  private HttpResponse<InputStream> send(String method, URI uri, String range, boolean gzip, String origin)
+      throws IOException, InterruptedException, FetchException {
+    policy.check(uri);
+    HttpRequest.Builder req = HttpRequest.newBuilder(uri)
+        .timeout(timeout)
+        .header("User-Agent", userAgent)
+        .method(method, HttpRequest.BodyPublishers.noBody());
+    if (headers.appliesTo(uri)) { // checked on every hop: a redirect may lead to another host
+      headers.addTo(req);
+    }
+    if (range != null) {
+      req.header("Range", range);
+    }
+    if (gzip) {
+      req.header("Accept-Encoding", "gzip");
+    }
+    if (origin != null) {
+      req.setHeader("Origin", origin);
+    }
+    return client.send(req.build(), HttpResponse.BodyHandlers.ofInputStream());
+  }
+
+  /** Where the response sends us, or null when it is the last one. */
+  private static URI redirect(URI uri, URI current, HttpResponse<InputStream> resp, int hop) throws FetchException, IOException {
+    int status = resp.statusCode();
+    String location = resp.headers().firstValue("Location").orElse(null);
+    if (!isRedirect(status) || location == null) {
+      return null;
+    }
+    resp.body().close();
+    if (hop >= MAX_REDIRECTS) {
+      throw new FetchException(uri, "too many redirects", status, null);
+    }
+    URI next = Uris.resolve(current, location);
+    if (next == null) {
+      throw new FetchException(uri, "invalid redirect to '" + location + "'", status, null);
+    }
+    String nextScheme = next.getScheme() == null ? "" : next.getScheme().toLowerCase();
+    if (!nextScheme.equals("http") && !nextScheme.equals("https")) {
+      throw new FetchException(uri, "redirect to unsupported scheme '" + nextScheme + "'", status, null);
+    }
+    return next;
+  }
+
+  private interface Sending<T> {
+    T run() throws IOException, InterruptedException, FetchException;
+  }
+
+  private <T> T sending(URI uri, Sending<T> requests) throws FetchException {
+    try {
+      return requests.run();
     } catch (IllegalArgumentException e) {
       throw new FetchException(uri, "invalid URI: " + e.getMessage(), null, e);
     } catch (HttpTimeoutException e) {

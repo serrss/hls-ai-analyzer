@@ -5,12 +5,14 @@ import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.analysis.Table;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.analysis.PictureQuality;
 import ai.hlsanalyzer.play.Simulation;
 import ai.hlsanalyzer.validate.Finding;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /** Markdown report, e.g. for a CI job summary or a pull request comment. */
 public final class MarkdownRenderer implements ReportRenderer {
@@ -61,6 +63,11 @@ public final class MarkdownRenderer implements ReportRenderer {
           .append(" | Gain |\n|---|---|---|---|---|\n");
       q.variants().forEach(s -> md.append("| ").append(cell(s.name())).append(" | ").append(cell(s.codec())).append(" | ").append(Math.round(s.bitrateKbps()))
           .append(" kbps | ").append(q.score(s)).append(" | ").append(q.gain(s)).append(" |\n"));
+    }
+    for (Table t : ReportRenderer.tables(r)) {
+      md.append("\n## ").append(t.title()).append("\n\n").append(inline(t.explained())).append("\n\n| ").append(String.join(" | ", t.header()))
+          .append(" |\n").append("|---".repeat(t.header().size())).append("|\n");
+      t.rows().forEach(row -> md.append("| ").append(row.stream().map(value -> cell(value.strip())).collect(Collectors.joining(" | "))).append(" |\n"));
     }
     if (r.simulation() != null) {
       simulated(md, r.simulation());

@@ -4,6 +4,7 @@ import ai.hlsanalyzer.Version;
 import ai.hlsanalyzer.analysis.AnalysisOptions;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Analyzer;
+import ai.hlsanalyzer.analysis.MoreChecks;
 import ai.hlsanalyzer.analysis.Simulator;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.fetch.FetchException;
@@ -42,9 +43,11 @@ import java.util.function.Consumer;
  * @param watchFor null without {@code --watch}
  * @param networks for {@code --simulate}, empty without it
  * @param requests how many segments the simulation asks about at the same time
+ * @param more     the checks with an option of their own
  */
 record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sample sample, Ffprobe ffprobe, Ffmpeg decoder,
-                   QualityMeter meter, Duration watchFor, List<Network> networks, int requests, IgnoreRules ignored, Path workingDir) {
+                   QualityMeter meter, Duration watchFor, List<Network> networks, int requests, MoreChecks more, IgnoreRules ignored,
+                   Path workingDir) {
 
   /**
    * One stream.
@@ -98,6 +101,7 @@ record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sam
     if (!networks.isEmpty()) {
       report = new Simulator(fetcher, requests, progress).simulate(report, analyzer.documents(), networks);
     }
+    report = more.run(report, analyzer.documents(), fetcher, progress);
     if (watchFor != null && t.recorded() == null) {
       if (listener != null) {
         listener.checked(report.without(ignored));

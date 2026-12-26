@@ -5,6 +5,7 @@ import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
+import ai.hlsanalyzer.analysis.Table;
 import ai.hlsanalyzer.drm.Protection;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.analysis.PictureQuality;
@@ -89,6 +90,7 @@ public final class TextRenderer implements ReportRenderer {
     if (r.quality() != null) {
       qualities(r.quality(), out);
     }
+    ReportRenderer.tables(r).forEach(t -> table(t, out));
     if (r.simulation() != null) {
       simulated(r.simulation(), out);
     }
@@ -338,6 +340,31 @@ public final class TextRenderer implements ReportRenderer {
     var c = r.counts();
     String counts = c.errors() + " error(s), " + c.warnings() + " warning(s), " + c.info() + " info";
     return c(BOLD, "Result: ") + statusWord(r.status().name()) + " — " + counts;
+  }
+
+  /** How many columns of a terminal a text takes. Chinese, Japanese and Korean characters take two. */
+  private static int width(String text) {
+    return text.codePoints().map(c -> Character.getType(c) == Character.NON_SPACING_MARK ? 0 : c >= 0x1100 && c <= 0x115F || c >= 0x2E80 && c <= 0xA4CF
+        || c >= 0xAC00 && c <= 0xD7A3 || c >= 0xF900 && c <= 0xFAFF || c >= 0xFE30 && c <= 0xFE6F || c >= 0xFF00 && c <= 0xFF60 || c >= 0x20000 && c <= 0x3FFFD ? 2 : 1).sum();
+  }
+
+  private void table(Table t, StringBuilder out) {
+    String nl = System.lineSeparator();
+    out.append(nl).append(c(BOLD, t.title())).append(nl);
+    List<Integer> widths = new ArrayList<>();
+    for (int i = 0; i < t.header().size(); i++) {
+      int column = i;
+      widths.add(t.rows().stream().mapToInt(r -> width(Sanitize.text(r.get(column)))).max().orElse(0));
+    }
+    for (List<String> row : t.rows()) {
+      StringBuilder line = new StringBuilder("  ");
+      for (int i = 0; i < row.size(); i++) {
+        String cell = Sanitize.text(row.get(i));
+        line.append(cell).append(" ".repeat(widths.get(i) - width(cell) + 3));
+      }
+      out.append(line.toString().stripTrailing()).append(nl);
+    }
+    out.append(dimmed(t.explained(), "  ")).append(nl);
   }
 
   private String statusWord(String status) {
