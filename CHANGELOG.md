@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 (2026-12-26)
 
 The analyzer says what viewers get on their own device: whether it plays there at all, how loud the ads are, and what the subtitles say.
 
@@ -10,7 +10,7 @@ The analyzer says what viewers get on their own device: whether it plays there a
 - **`--loudness`** measures the program and each ad by ITU-R BS.1770, and finds ads that are more than 2 LU louder (`AD_LOUDER`). It knows ads by cue tags, SCTE-35 date ranges, interstitials, and files from another folder. [The guide](docs/loudness.md) says how to correct them. (#80)
 - **`--subtitles`** reads WebVTT and IMSC subtitles and finds what viewers would see: the wrong language, a long part without text, broken characters, texts that are there twice, and texts that are gone too fast (`SUBTITLES_*`). It recognizes the language without AI. [More](docs/subtitles.md). (#81)
 - **Declared and real** (#79): the checked segments are also compared with `VIDEO-RANGE`, `FRAME-RATE` and `CHANNELS`: `VIDEO_RANGE_MISMATCH` finds HDR that is declared as SDR and the other way around, `FRAME_RATE_MISMATCH` and `FRAME_RATE_MISSING` a video with another frame rate, `CHANNELS_MISMATCH` stereo that is declared as surround. `VIDEO_RANGE_INVALID` and `CHANNELS_INVALID` find values that players don't know.
-- `FMP4_SDTP_EMPTY` finds an empty box that keeps a stream from opening in Safari and on Apple devices. FFmpeg before 8.0 writes it for HEVC from x265. [What to do](docs/troubleshooting.md#it-plays-everywhere-but-not-on-apple-devices).
+- `FMP4_SDTP_EMPTY` finds an empty box that keeps a stream from opening in Safari and on Apple devices. FFmpeg before 8.0 writes it for HEVC from x265. [What to do](docs/troubleshooting.md#it-plays-everywhere-but-not-on-apple-devices). (#82)
 - `WEBVTT_IN_MP4` finds subtitles as WebVTT inside of MP4, which HLS doesn't have.
 - Assistants can ask for all of it with `players`, `origin`, `loudness` and `subtitles`, and the JavaScript module has `players()`.
 

@@ -33,7 +33,7 @@ hls-analyzer --no-ai --json report.json --html report.html --junit report.xml ht
 ```json
 {
   "schemaVersion": 1,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "url": "https://example.com/master.m3u8",
   "status": "FAIL",
   "counts": { "errors": 1, "warnings": 0, "info": 0 },

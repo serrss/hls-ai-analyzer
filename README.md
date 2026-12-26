@@ -50,7 +50,7 @@ https://hls-ai-analyzer.com/checks/MEDIA_DEFAULT_WITHOUT_AUTOSELECT
 | **Ads**, with `--loudness` | Ads that are louder than the program |
 | **Apple devices**, with `--profile apple` | More than 50 rules of Apple's [HLS authoring specification](https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html) |
 
-Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the section of the specification. [docs/CHECKS.md](docs/CHECKS.md) lists all 429.
+Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the section of the specification. [docs/CHECKS.md](docs/CHECKS.md) lists all 430.
 
 ## Installation
 
@@ -80,7 +80,7 @@ hls-analyzer --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```
-hls-analyzer 1.5.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.6.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists

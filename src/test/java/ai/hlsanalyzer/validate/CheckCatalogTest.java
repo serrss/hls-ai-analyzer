@@ -13,6 +13,8 @@ import ai.hlsanalyzer.testutil.Fixtures;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -44,6 +46,18 @@ class CheckCatalogTest {
       Matcher total = Pattern.compile("(?m)^(\\d+) checks in total\\.").matcher(document());
       assertTrue(total.find(), "the document no longer states its total");
       assertEquals(Integer.parseInt(total.group(1)), CATALOG.all().size());
+    }
+
+    /** The numbers on the first page that people see are forgotten easily. */
+    @Test
+    void theReadmeHasTheSameNumbers() throws IOException {
+      String readme = Files.readString(Path.of("README.md"));
+      Matcher checks = Pattern.compile("\\(docs/CHECKS\\.md\\) lists all (\\d+)\\.").matcher(readme);
+      assertTrue(checks.find(), "the README no longer says how many checks there are");
+      assertEquals(CATALOG.all().size(), Integer.parseInt(checks.group(1)));
+      Matcher examples = Pattern.compile("(\\d+) of them have \\[an example]").matcher(readme);
+      assertTrue(examples.find(), "the README no longer says how many examples there are");
+      assertEquals(Files.readString(Path.of("docs/EXAMPLES.md")).lines().filter(l -> l.startsWith("### ")).count(), Integer.parseInt(examples.group(1)));
     }
 
     @Test

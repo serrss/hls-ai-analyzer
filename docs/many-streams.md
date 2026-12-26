@@ -7,7 +7,7 @@ hls-analyzer --no-ai --streams channels.txt --html report.html
 ```
 
 ```text
-hls-analyzer 1.5.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
+hls-analyzer 1.6.0  4 streams: 1 could not be loaded, 2 have errors, 1 is fine
 
 Streams
   GONE  Music   not loaded: HTTP 404

@@ -175,13 +175,13 @@ public final class Players {
     List<Judged> tracks = sound.entrySet().stream().filter(e -> used.contains(e.getKey())).flatMap(e -> e.getValue().stream()).toList();
     List<Judged> subtitles = needs.subtitles().stream().map(t -> subtitles(d, t, newest, lowLatency)).toList();
 
-    boolean all = missing(qualities, "quality", "qualities", "doesn't play", "don't play", points);
+    boolean all = missing(qualities, "qualities", "doesn't play", "don't play", points);
     boolean part = !playable.isEmpty() && playable.size() < qualities.size();
     if (!all) {
       part |= tracks.stream().anyMatch(t -> !t.plays());
-      missing(tracks, "sound track", "sound tracks", "doesn't play", "don't play", points);
+      missing(tracks, "sound tracks", "doesn't play", "don't play", points);
       part |= subtitles.stream().anyMatch(t -> !t.plays());
-      missing(subtitles, "subtitle track", "subtitle tracks", "isn't shown", "aren't shown", points);
+      missing(subtitles, "subtitle tracks", "isn't shown", "aren't shown", points);
     }
     if (d.web && !refused.isEmpty()) {
       boolean played = refused.equals(Set.of("steering manifest"));
@@ -257,11 +257,11 @@ public final class Players {
   // ---------------------------------------------------------------- the points
 
   /** @return whether none of them plays */
-  private static boolean missing(List<Judged> all, String one, String many, String doesnt, String dont, List<Point> points) {
+  private static boolean missing(List<Judged> all, String many, String doesnt, String dont, List<Point> points) {
     Map<String, Integer> reasons = new LinkedHashMap<>();
     all.stream().filter(j -> !j.plays()).forEach(j -> j.why().forEach(why -> reasons.merge(why, 1, Integer::sum)));
     reasons.forEach((why, count) -> points.add(new Point(Kind.NOT_PLAYED, all.size() == 1 || count == all.size() ? capital(why) + "."
-        : count + " of " + all.size() + " " + (all.size() == 1 ? one : many) + " " + (count == 1 ? doesnt : dont) + ": " + why + ".")));
+        : count + " of " + all.size() + " " + many + " " + (count == 1 ? doesnt : dont) + ": " + why + ".")));
     return !all.isEmpty() && all.stream().noneMatch(Judged::plays);
   }
 

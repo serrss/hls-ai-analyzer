@@ -26,7 +26,7 @@ hls-analyzer --no-ai https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 ```
 
 ```text
-hls-analyzer 1.5.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
+hls-analyzer 1.6.0  https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8
 Master playlist with 5 variant(s) and 0 rendition(s). Checked 6 playlist(s) and 5 segment(s) in 2.4s.
 
 Playlists

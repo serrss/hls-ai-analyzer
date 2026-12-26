@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "counts": {
     "errors": 0,
     "warnings": 0,
@@ -9,7 +9,7 @@
     {
       "severity": "INFO",
       "code": "QUALITY_GAIN_SMALL",
-      "message": "This quality uses 30% more bandwidth than 1920x1080 9.00 Mbps (6.9 Mbps instead of 5.3 Mbps), but it gains only 2.3 points of VMAF, which few viewers will notice. The ladder could do without one of them.",
+      "message": "This quality uses 31% more bandwidth than 1920x1080 9.00 Mbps (6.9 Mbps instead of 5.2 Mbps), but it gains only 2.3 points of VMAF, which few viewers will notice. The ladder could do without one of them.",
       "source": "1080p-high/index.m3u8"
     },
     {
@@ -28,8 +28,8 @@
         "codec": "h264",
         "width": 768,
         "height": 432,
-        "bitrateKbps": 941,
-        "score": 77.98,
+        "bitrateKbps": 937,
+        "score": 77.89,
         "best": false,
         "segments": 3
       },
@@ -39,8 +39,8 @@
         "codec": "h264",
         "width": 960,
         "height": 540,
-        "bitrateKbps": 1708,
-        "score": 86.29,
+        "bitrateKbps": 1706,
+        "score": 86.27,
         "best": false,
         "segments": 3
       },
@@ -50,8 +50,8 @@
         "codec": "h264",
         "width": 1280,
         "height": 720,
-        "bitrateKbps": 2592,
-        "score": 92.13,
+        "bitrateKbps": 2596,
+        "score": 92.11,
         "best": false,
         "segments": 3
       },
@@ -61,8 +61,8 @@
         "codec": "h264",
         "width": 1280,
         "height": 720,
-        "bitrateKbps": 3913,
-        "score": 93.47,
+        "bitrateKbps": 3918,
+        "score": 93.46,
         "best": false,
         "segments": 3
       },
@@ -72,8 +72,8 @@
         "codec": "h264",
         "width": 1920,
         "height": 1080,
-        "bitrateKbps": 5257,
-        "score": 96.7,
+        "bitrateKbps": 5240,
+        "score": 96.67,
         "best": false,
         "segments": 3
       },
@@ -83,7 +83,7 @@
         "codec": "h264",
         "width": 1920,
         "height": 1080,
-        "bitrateKbps": 6860,
+        "bitrateKbps": 6869,
         "score": 98.98,
         "best": true,
         "segments": 3
