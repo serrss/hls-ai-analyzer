@@ -203,6 +203,37 @@ final class Mp4File {
     return limited;
   }
 
+  /**
+   * How many seconds of sound or pictures this segment has, by its boxes alone: the longest track from its first sample to
+   * the end of its last one. Null when they don't say it.
+   */
+  Double seconds(Mp4File init) {
+    if (broken != null || limited) {
+      return null;
+    }
+    double longest = 0;
+    for (Track t : init.tracks) {
+      if (!t.audio() && !t.video() || t.timescale <= 0) {
+        continue;
+      }
+      Long start = null;
+      long end = 0;
+      boolean untimed = false; // then a time that comes later doesn't say how long it was until there
+      for (Part p : fragments.stream().flatMap(f -> f.parts.stream()).filter(p -> p.trackId == t.id).toList()) {
+        Long duration = p.duration();
+        if (duration == null || untimed && p.time != null) {
+          return null;
+        }
+        untimed |= p.time == null;
+        long time = p.time == null ? end : p.time;
+        start = start == null ? (Long) time : (Long) Math.min(start, time);
+        end = Math.max(end, time + duration);
+      }
+      longest = start == null ? longest : Math.max(longest, (end - start) / (double) t.timescale);
+    }
+    return longest > 0 ? longest : null;
+  }
+
   Track track(long id) {
     return tracks.stream().filter(t -> t.id == id).findFirst().orElse(null);
   }

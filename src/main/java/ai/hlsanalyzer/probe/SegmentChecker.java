@@ -243,6 +243,9 @@ public final class SegmentChecker {
           "Segment bitrate %.0f kbit/s is more than 10%% above the variant's BANDWIDTH %d kbit/s; BANDWIDTH must be "
               + "the peak segment bitrate.", bitrateKbps, variant.bandwidth() / 1000), uri, null, "RFC 8216 §4.3.4.2"));
     }
+    if (resp.truncated()) {
+      bitrateKbps = null; // it is at least that much, which is no number for the report
+    }
 
     if (notMedia(data, resp.contentType(), uri, findings)) {
       return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps, s.encrypted(), null,
@@ -268,7 +271,7 @@ public final class SegmentChecker {
           s.encrypted(), null, "encrypted init section; not probed");
     }
     if (whole) {
-      byte[] clear = decrypt(s, data, ctx);
+      byte[] clear = decrypt(s, data, !resp.truncated(), ctx);
       if (clear == null) {
         return new SegmentReport(s.sequence(), uri, resp.status(), (long) data.length, s.duration(), bitrateKbps,
             true, null, "encrypted (AES-128); could not decrypt");
@@ -333,6 +336,14 @@ public final class SegmentChecker {
           Files.write(tmp, data);
         }
         probe = ffprobe.probe(tmp);
+        if (!complete) {
+          probe = probe.lasting(null);
+        } else if (init != null && protection != null && !protection.clear()) {
+          // ffprobe looks for frames in encrypted sound, and finds some that aren't there or loses others.
+          Mp4File header = Mp4File.init(init);
+          Double seconds = new Mp4File(data, header).seconds(header);
+          probe = seconds == null ? probe : probe.lasting(seconds);
+        }
         compare(s, variant, probe, uri, findings);
         if (ctx.independent && !probe.ofType("video").isEmpty()
             && Boolean.FALSE.equals(startsWithKeyFrame(probe, protection, tmp))) {
@@ -465,9 +476,11 @@ public final class SegmentChecker {
     return null;
   }
 
-  /** Encrypted frames can't be decoded, but their container says which are key frames. */
+  /** Frames that are encrypted or in a format that ffprobe doesn't know can't be decoded, but their container says which are key frames. */
   private Boolean startsWithKeyFrame(ProbeResult probe, Protection protection, Path file) throws Ffprobe.ProbeException {
-    if (protection != null && !protection.clear() && protection.tracks().stream().anyMatch(t -> t.scheme() != null)) {
+    String codec = probe.ofType("video").get(0).codec();
+    boolean unknown = codec == null || codec.equals("unknown") || codec.equals("none");
+    if (unknown || protection != null && !protection.clear() && protection.tracks().stream().anyMatch(t -> t.scheme() != null)) {
       return probe.keyFrames() == null ? null : (Boolean) probe.keyFrames().atStart();
     }
     return ffprobe.firstVideoFrameIsKey(file);
@@ -476,7 +489,7 @@ public final class SegmentChecker {
   // ---------------------------------------------------------------- AES-128 (RFC 8216 §5.2)
 
   /** Decrypts an AES-128 segment; returns null (after recording why) when it can't. */
-  private byte[] decrypt(MediaSegment s, byte[] data, Context ctx) {
+  private byte[] decrypt(MediaSegment s, byte[] data, boolean complete, Context ctx) {
     Key key = s.key();
     String uri = s.resolvedUri().toString();
     URI keyUri = Uris.resolve(ctx.media.uri(), key.uri());
@@ -490,7 +503,7 @@ public final class SegmentChecker {
     if (k == null || k.length != 16) {
       return null;
     }
-    byte[] clear = decrypt(s, data, k);
+    byte[] clear = decrypt(s, data, k, complete);
     if (clear == null) {
       ctx.findings.add(finding(Severity.ERROR, "DECRYPTION_FAILED", "Could not decrypt the segment with its AES-128 key "
           + "and IV (wrong key, wrong IV or bad padding).", uri, null, "RFC 8216 §5.2"));
@@ -500,11 +513,16 @@ public final class SegmentChecker {
 
   /** Null when the key, the IV or the padding is wrong. */
   static byte[] decrypt(MediaSegment s, byte[] data, byte[] k) {
+    return decrypt(s, data, k, true);
+  }
+
+  /** @param complete whether all of the segment is there. The padding is at its end. */
+  private static byte[] decrypt(MediaSegment s, byte[] data, byte[] k, boolean complete) {
     Key key = s.key();
     try {
       Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
       cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(k, "AES"), new IvParameterSpec(iv(key, s.sequence())));
-      return cipher.doFinal(data);
+      return complete ? cipher.doFinal(data) : cipher.update(data);
     } catch (GeneralSecurityException | IllegalArgumentException e) {
       return null;
     }
@@ -763,7 +781,7 @@ public final class SegmentChecker {
     return new Finding(severity, code, message, source, line, reference);
   }
 
-  private static final Pattern OTHER_FORMAT = Pattern.compile("\\[(\\w[\\w,]*) @ [^\\]]*] Format not on whitelist");
+  private static final Pattern OTHER_FORMAT = Pattern.compile("\\[(\\w[\\w,]*)(?: @ [^\\]]*)?] Format not on whitelist");
 
   /** FFmpeg names the format when it isn't one of those that are allowed. */
   static String unsupported(String error) {

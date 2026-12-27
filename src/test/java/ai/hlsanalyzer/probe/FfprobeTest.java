@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class FfprobeTest {
@@ -532,6 +533,17 @@ class FfprobeTest {
       Ffprobe.ProbeException e = assertThrows(Ffprobe.ProbeException.class,
           () -> new Ffprobe(exe.toString(), Duration.ofSeconds(10)).probe(media()));
       assertEquals("ffprobe exited with 3: boom: invalid data", e.getMessage());
+    }
+
+    /** An address in memory is different each time. What else is behind an @ stays. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"[mov,mp4 @ 0x7f8a1c004b80] moov atom not found|[mov,mp4] moov atom not found",
+        "[mov,mp4 @ 000001F2a4c0de80] moov atom not found|[mov,mp4] moov atom not found", // Windows
+        "[in#0 @ 0x1] [h264 @ 0x2] no frame|[in#0] [h264] no frame", "boom: invalid data|boom: invalid data",
+        "a @ 0x1 b|a @ 0x1 b", "[a @ home] b|[a @ home] b", "[a @ 0x1|[a @ 0x1"})
+    void firstLineWithoutAddresses(String says, String shown) {
+      assertEquals(shown, Ffprobe.firstLine(says));
+      assertEquals(shown, Ffprobe.firstLine(says + "\n[aac @ 0x3] more"));
     }
 
     @Test

@@ -54,6 +54,11 @@ public record ProbeResult(String formatName, Double duration, Double startTime, 
     }
   }
 
+  /** The same when it is known better how long the media lasts, or when nobody knows (null). */
+  ProbeResult lasting(Double seconds) {
+    return new ProbeResult(formatName, seconds == null ? null : duration, startTime, streams, seconds, avOffset, keyFrames);
+  }
+
   public List<StreamInfo> ofType(String type) {
     return streams.stream().filter(s -> type.equals(s.type())).toList();
   }

@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /** Runs ffprobe on a local file and parses its JSON output. */
@@ -364,9 +365,12 @@ public final class Ffprobe {
     }
   }
 
-  private static String firstLine(String s) {
+  /** Where a part of FFmpeg is in memory, as in "[mov @ 0x7f8]". It is different each time, and the same problem must read the same. */
+  private static final Pattern ADDRESS = Pattern.compile(" @ (?:0x)?[0-9A-Fa-f]+(?=])");
+
+  static String firstLine(String s) {
     int nl = s.indexOf('\n');
-    return nl < 0 ? s : s.substring(0, nl);
+    return ADDRESS.matcher(nl < 0 ? s : s.substring(0, nl)).replaceAll("");
   }
 
   private static void deleteQuietly(Path p) {
