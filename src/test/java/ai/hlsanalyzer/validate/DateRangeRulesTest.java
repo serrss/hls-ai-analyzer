@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ai.hlsanalyzer.playlist.Playlist;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.Splices;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -440,7 +441,7 @@ class DateRangeRulesTest {
       Playlist a = vod(ranges);
       java.util.Arrays.setAll(ranges, i -> GOOD.replace("ad1", "ad-" + i));
       Playlist b = vod(ranges);
-      List<Finding> f = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
+      List<Finding> f = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(TimeLimit.seconds(10),
           () -> compare(a, a, b, b));
       assertEquals(1, f.size());
       assertTrue(f.get(0).message().contains("\"ad0\" is not in every one"), f.get(0).message());

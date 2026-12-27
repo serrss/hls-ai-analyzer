@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.RawServer;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -46,7 +47,7 @@ class JsonHttpTest {
       String message = failure(300, server.uri("/api/chat")).getMessage();
       long ms = (System.nanoTime() - start) / 1_000_000;
       assertTrue(message.startsWith("Ollama request timed out after "), message);
-      assertTrue(ms >= 300 && ms < 2000, ms + " ms");
+      assertTrue(ms >= 300 && ms < TimeLimit.millis(2000), ms + " ms");
       assertTrue(server.closedByClient(1), "the connection is still open");
     }
   }

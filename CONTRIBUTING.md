@@ -18,7 +18,7 @@ mvn -q install -DskipTests && mvn -q -f web package     # compiles the checks to
 node --test web/test/*.test.mjs site/tools/*.test.mjs   # compares them with Java, and tests the site
 ```
 
-Some tests have a strict time limit, to notice work that is done again and again. On a slow machine, `HLS_TEST_SLOWER=3` gives them three times as long.
+Some tests have a strict time limit, to notice work that is done again and again. The limits are for a fast laptop. On a slower machine, `HLS_TEST_SLOWER=3` gives them three times as long, as on GitHub.
 
 A new check needs:
 

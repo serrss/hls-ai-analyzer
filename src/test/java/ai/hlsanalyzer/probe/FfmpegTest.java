@@ -21,6 +21,7 @@ import ai.hlsanalyzer.testutil.FfmpegSupport;
 import ai.hlsanalyzer.testutil.FfprobeSupport;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.io.File;
@@ -95,7 +96,6 @@ class FfmpegTest {
     private Ffmpeg fake(String script, Duration limit) throws Exception {
       Path exe = FakeProgram.write(dir, "ffmpeg", "[ \"$1\" = -version ] && exit 0", "echo $$ > " + FakeProgram.quoted(dir.resolve("pid")),
           "printf '%s\\n' \"$@\" > " + FakeProgram.quoted(dir.resolve("arguments")), script);
-      assertTrue(new Ffmpeg(exe.toString(), limit).available()); // macOS checks a new script for a while when it first runs
       return new Ffmpeg(exe.toString(), limit);
     }
 
@@ -131,7 +131,7 @@ class FfmpegTest {
       long start = System.nanoTime();
       Ffprobe.ProbeException e = assertThrows(Ffprobe.ProbeException.class, () -> f.look(dir.resolve("a.ts"), media(VIDEO, AUDIO)));
       assertTrue(e.getMessage().startsWith("ffmpeg timed out after "), e.getMessage());
-      assertTrue(System.nanoTime() - start < 10_000_000_000L, "the limit is under a second");
+      assertTrue(System.nanoTime() - start < TimeLimit.seconds(10).toNanos(), "the limit is under a second");
       assertTrue(gone(started()), "ffmpeg still runs");
       assertFalse(Files.exists(work()), "temporary files are left");
     }

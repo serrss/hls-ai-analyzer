@@ -22,9 +22,9 @@ import ai.hlsanalyzer.testutil.DrmMedia;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.Fmp4;
 import ai.hlsanalyzer.testutil.MapFetcher;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.testutil.Transport;
 import java.lang.management.ManagementFactory;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
@@ -83,7 +83,7 @@ class DamagedMediaTest {
   @ParameterizedTest
   @MethodSource("clips")
   void randomDamage(Clip clip) {
-    assertTimeoutPreemptively(Duration.ofSeconds(30), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(30), () -> {
       Random random = new Random(140);
       Set<String> found = new TreeSet<>();
       for (int i = 0; i < clip.runs(); i++) {
@@ -158,7 +158,7 @@ class DamagedMediaTest {
   /** @param megabytes what it may allocate in all, on top of a few times its size */
   private static void bounded(int megabytes, byte[] init, byte[] data) {
     com.sun.management.ThreadMXBean threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-    assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(10), () -> {
       long before = threads.getThreadAllocatedBytes(Thread.currentThread().getId());
       check(init, data);
       long used = (threads.getThreadAllocatedBytes(Thread.currentThread().getId()) - before) / MEGABYTE;

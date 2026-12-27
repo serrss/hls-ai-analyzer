@@ -9,12 +9,12 @@ import ai.hlsanalyzer.analysis.AnalysisOptions.VariantMode;
 import ai.hlsanalyzer.probe.SegmentChecker;
 import ai.hlsanalyzer.testutil.Fixtures;
 import ai.hlsanalyzer.testutil.MapFetcher;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.CheckCatalog;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -239,7 +239,7 @@ class ScheduleLoaderTest {
   @ParameterizedTest
   @ValueSource(strings = {"1e999999999", "1e-999999999", "99999999999999999999999999", "0.00000000000000000000000001", "1E+400"})
   void strangeNumbers(String number) {
-    assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(10), () -> {
       schedule(ranges("\"ID\":" + number + ",\"X-SCHEDULE-OFFSET\":" + number + "," + BREAK, "\"ID\":\"b\",\"X-SCHEDULE-OFFSET\":0,\"PLANNED-DURATION\":" + number
           + "," + BREAK.replace("10", number)));
     });
@@ -253,7 +253,7 @@ class ScheduleLoaderTest {
 
   @Test
   void deepJson() {
-    assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(10), () -> {
       for (String part : List.of("[", "{\"DATERANGES\":", "{\"DATERANGES\":[{\"CLASS\":")) {
         assertEquals(List.of("SCHEDULE_INVALID"), Fixtures.codes(schedule(part.repeat(100_000))));
       }

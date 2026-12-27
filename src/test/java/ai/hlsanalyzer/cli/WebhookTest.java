@@ -11,6 +11,7 @@ import ai.hlsanalyzer.analysis.AnalysisReport.WatchEvent;
 import ai.hlsanalyzer.cli.Webhook.Kind;
 import ai.hlsanalyzer.testutil.RawServer;
 import ai.hlsanalyzer.testutil.TestServer;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Severity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -237,7 +238,7 @@ class WebhookTest {
   @Test
   void aReceiverThatHangs() {
     server.route(PATH, server.hang());
-    assertTimeoutPreemptively(Duration.ofSeconds(8), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(8), () -> {
       Webhook w = new Webhook(server.uri(PATH), Kind.JSON, problems::add, 1, Duration.ofMillis(300));
       for (int i = 0; i < 1000; i++) {
         w.of(null).event(error("x" + i)); // doesn't wait

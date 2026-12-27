@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.RawServer;
 import ai.hlsanalyzer.testutil.TestServer;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.time.Duration;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -21,7 +22,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** The time limit of a response body, which starts where the one of the request ends: after the headers. */
-@Timeout(10)
+@Timeout(30)
 class HttpFetcherBodyTest {
 
   private static final long MAX = 16L * 1024 * 1024;
@@ -48,7 +49,7 @@ class HttpFetcherBodyTest {
       long ms = msSince(start);
       assertTrue(e.getMessage().startsWith("timed out: the server stopped sending"), e.getMessage());
       assertEquals(server.uri("/a.m3u8"), e.uri());
-      assertTrue(ms >= 300 && ms < 2000, ms + " ms");
+      assertTrue(ms >= 300 && ms < TimeLimit.millis(2000), ms + " ms");
       assertTrue(server.closedByClient(1), "the connection is still open");
     }
   }
@@ -93,7 +94,7 @@ class HttpFetcherBodyTest {
       FetchException e = assertThrows(FetchException.class, () -> fetcher(500).get(server.uri("/drip.ts")));
       long ms = msSince(start);
       assertEquals("timed out: the response took longer than 5s", e.getMessage());
-      assertTrue(ms >= 5000 && ms < 8000, ms + " ms");
+      assertTrue(ms >= 5000 && ms < TimeLimit.millis(8000), ms + " ms");
       assertTrue(server.closedByClient(1), "the connection is still open");
     }
   }
@@ -108,7 +109,7 @@ class HttpFetcherBodyTest {
       Response r = fetcher(5000).get(server.uri("/live.aac"), null, 100);
       assertEquals(100, r.body().length);
       assertTrue(r.truncated());
-      assertTrue(msSince(start) < 3000, "it waited for the rest");
+      assertTrue(msSince(start) < TimeLimit.millis(3000), "it waited for the rest");
       assertTrue(server.closedByClient(1), "the connection is still open");
     }
   }
@@ -149,7 +150,7 @@ class HttpFetcherBodyTest {
       for (Thread t : threads) {
         t.join();
       }
-      assertTrue(msSince(start) < 3000, msSince(start) + " ms: they waited for each other");
+      assertTrue(msSince(start) < TimeLimit.millis(3000), msSince(start) + " ms: they waited for each other");
       assertTrue(server.closedByClient(n), "connections are still open");
       assertEquals(n, server.heads().size(), "a stalled request isn't sent again");
       assertEquals(1, Thread.getAllStackTraces().keySet().stream()

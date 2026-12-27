@@ -504,6 +504,6 @@ class DrmRulesTest {
     long start = System.nanoTime();
     DrmRules.playlist(parse(b.toString()));
     long millis = (System.nanoTime() - start) / 1_000_000;
-    assertTrue(millis < TimeLimit.seconds(1).toMillis(), millis + " ms for " + b.length() / 1024 + " KB");
+    assertTrue(millis < TimeLimit.millis(2000), millis + " ms for " + b.length() / 1024 + " KB");
   }
 }

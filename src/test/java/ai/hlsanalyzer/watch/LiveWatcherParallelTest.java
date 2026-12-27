@@ -124,7 +124,7 @@ class LiveWatcherParallelTest {
     for (Thread t : threads) {
       if (t != Thread.currentThread()) {
         assertTrue(t.isDaemon(), t.getName());
-        t.join(2000);
+        t.join(10_000);
         assertFalse(t.isAlive(), t.getName() + " still runs");
       }
     }

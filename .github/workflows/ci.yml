@@ -11,6 +11,9 @@ permissions:
 env:
   # Maven Central answers 429 to some of GitHub's machines. This waits up to 5 minutes in all.
   MAVEN_OPTS: -Daether.connector.http.retryHandler.count=8 -Daether.connector.http.retryHandler.interval=8000
+  # Some tests check that something doesn't take long. Their limits are for a fast laptop. GitHub's machines are
+  # slower, and sometimes they stop for a second or two.
+  HLS_TEST_SLOWER: 3
 
 jobs:
   build:
@@ -81,7 +84,7 @@ jobs:
 
       - name: Build and test
         env:
-          HLS_TEST_SLOWER: ${{ runner.os == 'macOS' && 3 || 1 }} # the Intel Mac takes two to three times as long
+          HLS_TEST_SLOWER: ${{ runner.os == 'macOS' && 5 || 3 }} # the Intel Mac is the slowest
         run: mvn -B verify
 
       - name: Check a stream

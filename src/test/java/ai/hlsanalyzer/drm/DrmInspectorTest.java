@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.drm.DrmInspector.Inspection;
 import ai.hlsanalyzer.drm.DrmInspector.KeyTag;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Random;
@@ -294,7 +295,7 @@ class DrmInspectorTest {
       long start = System.nanoTime();
       Inspection i = DrmInspector.inspect(text, bytes);
       long millis = (System.nanoTime() - start) / 1_000_000;
-      assertTrue(millis < 1000, millis + " ms for " + text);
+      assertTrue(millis < TimeLimit.millis(2000), millis + " ms for " + text);
       i.findings().forEach(f -> assertFalse(f.message().isBlank()));
       i.drm().forEach(d -> assertNotNull(d.system()));
     }

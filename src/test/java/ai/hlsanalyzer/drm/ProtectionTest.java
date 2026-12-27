@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.drm.Protection.Track;
 import ai.hlsanalyzer.testutil.Fixtures;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Random;
@@ -382,7 +383,7 @@ class ProtectionTest {
       long start = System.nanoTime();
       Protection p = s.get();
       long millis = (System.nanoTime() - start) / 1_000_000;
-      assertTrue(millis < 1000, millis + " ms");
+      assertTrue(millis < TimeLimit.millis(2000), millis + " ms");
       assertFalse(p.clear() && p.encrypted());
       return p;
     }

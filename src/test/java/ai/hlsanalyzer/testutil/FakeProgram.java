@@ -16,6 +16,8 @@ import java.util.stream.Stream;
 public final class FakeProgram {
 
   private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
+  private static final boolean MAC = System.getProperty("os.name").startsWith("Mac");
+  private static final String FIRST_RUN = "--first-run";
 
   private FakeProgram() {}
 
@@ -24,15 +26,27 @@ public final class FakeProgram {
    * @return what to start
    */
   public static Path write(Path dir, String name, String... lines) throws IOException {
-    String script = "#!/bin/sh\n" + String.join("\n", lines) + "\n";
+    String first = MAC ? "[ \"$1\" = " + FIRST_RUN + " ] && exit 0\n" : "";
+    String script = "#!/bin/sh\n" + first + String.join("\n", lines) + "\n";
     if (!WINDOWS) {
-      return executable(Files.writeString(dir.resolve(name), script));
+      Path program = executable(Files.writeString(dir.resolve(name), script));
+      return MAC ? runOnce(program) : program;
     }
     Path sh = shell();
     Files.writeString(dir.resolve(name + ".sh"), script);
     // The shell must neither expand the arguments as file names, nor rewrite those of the programs that it starts.
     return batch(dir, name, "set \"MSYS=noglob\"", "set \"MSYS2_ARG_CONV_EXCL=*\"", "set \"PATH=" + sh.getParent() + ";%PATH%\"",
         "\"" + sh + "\" \"%~dpn0.sh\" %*", "exit %ERRORLEVEL%");
+  }
+
+  /** macOS checks a new program when it first runs, sometimes for longer than a test lets it run. So that happens here. */
+  private static Path runOnce(Path script) throws IOException {
+    try {
+      new ProcessBuilder(script.toString(), FIRST_RUN).start().waitFor();
+      return script;
+    } catch (InterruptedException e) {
+      throw new IOException(e);
+    }
   }
 
   /** It never ends by itself (or not soon), and has no child that would survive it. */

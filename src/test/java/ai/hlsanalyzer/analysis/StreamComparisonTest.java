@@ -13,13 +13,13 @@ import ai.hlsanalyzer.analysis.StreamComparison.Mistake;
 import ai.hlsanalyzer.analysis.StreamComparison.Result;
 import ai.hlsanalyzer.analysis.TextAnalysis.Document;
 import ai.hlsanalyzer.playlist.Uris;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -833,7 +833,7 @@ class StreamComparisonTest {
     void thousandsOfQualitiesAndLanguages() {
       String many = IntStream.range(0, 3000).mapToObj(i -> quality("BANDWIDTH=" + (1_000_000 + i) + ",RESOLUTION=1280x720," + H264, i + ".m3u8")
           + ENGLISH.replace("English", "English " + i)).collect(Collectors.joining());
-      assertTimeout(Duration.ofSeconds(30), () -> compare(master(many), master(many.replace("avc1", "hvc1").replace("English", "Other"))));
+      assertTimeout(TimeLimit.seconds(30), () -> compare(master(many), master(many.replace("avc1", "hvc1").replace("English", "Other"))));
     }
   }
 

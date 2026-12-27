@@ -8,12 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertTimeout;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.Reports;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Nested;
@@ -267,7 +267,7 @@ class BaselineTest {
       Finding extra = f("TAB_CHARACTER", A, 1, "tab");
       now.add(extra);
       Baseline b = baseline(before.toArray(Finding[]::new));
-      assertEquals(List.of(extra), assertTimeout(Duration.ofSeconds(30), () -> b.newOnes(now)));
+      assertEquals(List.of(extra), assertTimeout(TimeLimit.seconds(30), () -> b.newOnes(now)));
     }
   }
 

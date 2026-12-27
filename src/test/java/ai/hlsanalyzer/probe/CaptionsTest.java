@@ -25,8 +25,8 @@ import ai.hlsanalyzer.testutil.CaptionMedia;
 import ai.hlsanalyzer.testutil.CaptionMedia.Sample;
 import ai.hlsanalyzer.testutil.DrmMedia;
 import ai.hlsanalyzer.testutil.Fixtures;
+import ai.hlsanalyzer.testutil.TimeLimit;
 import java.io.ByteArrayOutputStream;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -158,7 +158,7 @@ class CaptionsTest {
 
   @Test
   void filesThatAreCutOff() {
-    assertTimeoutPreemptively(Duration.ofSeconds(20), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(20), () -> {
       for (int n = 0; n < TS.length; n++) {
         Captions.ofTs(DrmMedia.cut(TS, n));
       }
@@ -174,7 +174,7 @@ class CaptionsTest {
   @Test
   void filesWithRandomDamage() {
     Random r = new Random(7);
-    assertTimeoutPreemptively(Duration.ofSeconds(40), () -> {
+    assertTimeoutPreemptively(TimeLimit.seconds(40), () -> {
       for (int i = 0; i < 20_000; i++) {
         Captions.ofTs(damaged(TS, r));
         Captions.ofMp4(i % 2 == 0 ? BOTH : damaged(BOTH, r), damaged(MP4, r));
@@ -202,7 +202,7 @@ class CaptionsTest {
   @Test
   void aMadeUpNumberOfSamples() {
     byte[] segment = join(box("moof", box("traf", box("tfhd", u32(0x020000), u32(1)), box("trun", u32(0), u32(0xFFFFFFFFL)))), new byte[100]);
-    assertTimeoutPreemptively(Duration.ofSeconds(10), () -> Captions.ofMp4(VIDEO, segment));
+    assertTimeoutPreemptively(TimeLimit.seconds(10), () -> Captions.ofMp4(VIDEO, segment));
   }
 
   /** Each of many samples says that it is the whole file. */
@@ -215,6 +215,6 @@ class CaptionsTest {
       all.writeBytes(box("trun", u32(0x000201), u32(1), u32(0), u32(size)));
     }
     byte[] segment = box("moof", box("traf", box("tfhd", u32(0x020000), u32(1)), all.toByteArray()));
-    assertTimeoutPreemptively(Duration.ofSeconds(10), () -> Captions.ofMp4(VIDEO, segment));
+    assertTimeoutPreemptively(TimeLimit.seconds(10), () -> Captions.ofMp4(VIDEO, segment));
   }
 }

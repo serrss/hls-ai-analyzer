@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import ai.hlsanalyzer.testutil.TimeLimit;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -261,7 +262,7 @@ class SecretsTest {
     void longLinesAreHandledInLinearTime(String piece) {
       for (String start : new String[] {"", "?token", "?token=", "/hdntl=exp=1~", "%3Ftoken%3D", "https://"}) {
         String line = start + piece.repeat(1_000_000 / piece.length());
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(TimeLimit.seconds(5),
             () -> Secrets.redact(line), start);
       }
     }
