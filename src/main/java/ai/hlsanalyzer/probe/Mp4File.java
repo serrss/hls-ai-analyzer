@@ -42,8 +42,10 @@ final class Mp4File {
    * @param isProtected   what its {@code tenc} says, false without one
    * @param nalLength     bytes before each NAL unit, or 0 when it isn't H.264 or HEVC
    * @param parameterSets whether it has the parameter sets that a decoder needs to start
+   * @param width         of the pictures, or 0 when it isn't video
+   * @param height        the same
    */
-  record Entry(String format, String scheme, int ivSize, boolean isProtected, int nalLength, boolean parameterSets) {}
+  record Entry(String format, String scheme, int ivSize, boolean isProtected, int nalLength, boolean parameterSets, int width, int height) {}
 
   /** One line of an edit list. */
   record Edit(long duration, long mediaTime, int rate) {}
@@ -449,7 +451,8 @@ final class Mp4File {
       }
     }
     broken = before;
-    return new Entry(format, scheme, iv, isProtected, nal, sets);
+    boolean sized = t.video() && e.length() >= 28;
+    return new Entry(format, scheme, iv, isProtected, nal, sets, sized ? u16(e.from() + 24) : 0, sized ? u16(e.from() + 26) : 0);
   }
 
   /** Whether an HEVC configuration has a sequence parameter set (NAL unit type 33). */

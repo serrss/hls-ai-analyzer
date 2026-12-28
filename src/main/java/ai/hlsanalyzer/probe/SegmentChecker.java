@@ -336,6 +336,11 @@ public final class SegmentChecker {
           Files.write(tmp, data);
         }
         probe = ffprobe.probe(tmp);
+        Mp4File.Entry dolbyVision = init == null ? null : Mp4File.init(init).tracks.stream().flatMap(t -> t.entries.stream())
+            .filter(e -> e.format().equals("dvh1") || e.format().equals("dvhe")).findFirst().orElse(null);
+        if (dolbyVision != null) {
+          probe = probe.dolbyVision(dolbyVision.width(), dolbyVision.height());
+        }
         if (!complete) {
           probe = probe.lasting(null);
         } else if (init != null && protection != null && !protection.clear()) {
@@ -344,7 +349,7 @@ public final class SegmentChecker {
           Double seconds = new Mp4File(data, header).seconds(header);
           probe = seconds == null ? probe : probe.lasting(seconds);
         }
-        compare(s, variant, probe, uri, findings);
+        compare(s, variant, probe, init, data, uri, findings);
         if (ctx.independent && !probe.ofType("video").isEmpty()
             && Boolean.FALSE.equals(startsWithKeyFrame(probe, protection, tmp))) {
           findings.add(finding(Severity.ERROR, "INDEPENDENT_SEGMENT_NO_KEYFRAME", "EXT-X-INDEPENDENT-SEGMENTS is "
@@ -685,7 +690,7 @@ public final class SegmentChecker {
     };
   }
 
-  private static void compare(MediaSegment s, Variant variant, ProbeResult probe, String uri, List<Finding> findings) {
+  private static void compare(MediaSegment s, Variant variant, ProbeResult probe, byte[] init, byte[] data, String uri, List<Finding> findings) {
     Double media = mediaDuration(s, probe);
     // The duration of a file with nothing but subtitles is the end of its last text.
     boolean plays = !probe.ofType("video").isEmpty() || !probe.ofType("audio").isEmpty();
@@ -722,7 +727,8 @@ public final class SegmentChecker {
       probe.ofType("video").stream()
           .filter(v -> v.width() != null && v.height() != null && v.width() > 0 && v.height() > 0)
           .findFirst().ifPresent(v -> {
-        if (v.width() != res[0] || v.height() != res[1]) {
+        if ((v.width() != res[0] || v.height() != res[1])
+            && !(Lcevc.enlarges(v.width(), v.height(), res[0], res[1]) && Lcevc.in(init, data))) {
           findings.add(finding(Severity.WARNING, "RESOLUTION_MISMATCH", "Variant declares RESOLUTION=" + res[0] + "x"
               + res[1] + " but the video is " + v.width() + "x" + v.height() + ".", uri, null, "RFC 8216 §4.3.4.2"));
         }

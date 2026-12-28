@@ -22,10 +22,16 @@ public record Captions(boolean present, List<String> channels) {
   private static final byte[] START = {(byte) 0xB5, 0x00, 0x31, 'G', 'A', '9', '4', 0x03};
 
   /** The bytes of one picture, or of a part of it. */
-  private record Picture(long time, byte[] data, int from, int to) {}
+  record Picture(long time, byte[] data, int from, int to) {}
 
   /** Looks into the video of an MPEG-TS segment. Null when there is none, or it is scrambled. */
   static Captions ofTs(byte[] ts) {
+    List<Picture> pictures = pictures(ts);
+    return pictures.isEmpty() ? null : read(pictures);
+  }
+
+  /** The pictures of an MPEG-TS segment, without those that are scrambled. */
+  static List<Picture> pictures(byte[] ts) {
     Map<Integer, ByteArrayOutputStream> open = new HashMap<>();
     Map<Integer, Long> times = new HashMap<>();
     List<Picture> pictures = new ArrayList<>();
@@ -53,7 +59,7 @@ public record Captions(boolean present, List<String> channels) {
       }
     }
     List.copyOf(open.keySet()).forEach(pid -> close(pid, open, times, pictures));
-    return pictures.isEmpty() ? null : read(pictures);
+    return pictures;
   }
 
   private static void close(int pid, Map<Integer, ByteArrayOutputStream> open, Map<Integer, Long> times, List<Picture> pictures) {
@@ -71,8 +77,7 @@ public record Captions(boolean present, List<String> channels) {
   /** Looks into the video of a fragmented MP4 segment. Null when there is none. */
   static Captions ofMp4(byte[] init, byte[] data) {
     Mp4Samples file = new Mp4Samples(init, data);
-    List<Picture> pictures = file.tracks().stream().filter(t -> t.handler().equals("vide")).flatMap(t -> file.of(t).stream())
-        .map(s -> new Picture(s.shown(), data, s.from(), s.to())).toList();
+    List<Picture> pictures = pictures(file, data);
     if (pictures.isEmpty()) {
       return null;
     }
@@ -85,6 +90,12 @@ public record Captions(boolean present, List<String> channels) {
     decoder.found.addAll(inside.channels());
     own.forEach(t -> file.of(t).forEach(s -> decoder.sample(data, s.from(), s.to())));
     return new Captions(true, List.copyOf(decoder.found));
+  }
+
+  /** The pictures of a fragmented MP4 segment. */
+  static List<Picture> pictures(Mp4Samples file, byte[] data) {
+    return file.tracks().stream().filter(t -> t.handler().equals("vide")).flatMap(t -> file.of(t).stream())
+        .map(s -> new Picture(s.shown(), data, s.from(), s.to())).toList();
   }
 
   private static Captions read(List<Picture> pictures) {

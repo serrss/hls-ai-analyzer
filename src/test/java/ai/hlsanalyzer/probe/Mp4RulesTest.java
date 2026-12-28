@@ -94,6 +94,20 @@ class Mp4RulesTest {
       invalid(init(video(1), video(1)), "two tracks have the same ID");
     }
 
+    private static void size(int width, int height, byte[] track) {
+      Mp4File.Entry e = Mp4File.init(init(track)).tracks.get(0).entries.get(0);
+      assertEquals(List.of(width, height), List.of(e.width(), e.height()));
+    }
+
+    @Test
+    void theSizeOfThePictures() {
+      size(1920, 1080, video(1, Fmp4.sized(Fmp4.avc("avc1", true), 1920, 1080)));
+      size(40_000, 720, video(1, Fmp4.sized(DrmMedia.encryptedVideo("cbcs", DrmMedia.KEY_A), 40_000, 720)));
+      size(0, 0, video(1));
+      size(0, 0, video(1, box("avc1", new byte[24], hex("0780 04")))); // cut off
+      size(0, 0, Fmp4.track(1, "soun", Fmp4.AUDIO, 0, Fmp4.put(DrmMedia.clearAudio(), 32, hex("BB80 0000")))); // the sampling rate
+    }
+
     /** {@code trex} may come before its track. */
     @Test
     void theOrderInsideMoov() {

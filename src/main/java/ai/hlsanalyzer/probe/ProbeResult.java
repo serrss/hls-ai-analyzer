@@ -59,6 +59,19 @@ public record ProbeResult(String formatName, Double duration, Double startTime, 
     return new ProbeResult(formatName, seconds == null ? null : duration, startTime, streams, seconds, avOffset, keyFrames);
   }
 
+  /**
+   * The same when ffprobe took encrypted Dolby Vision for DV, the format of camcorders, which has the name dvh1 as well. Then it also guesses
+   * the size from noise. HLS doesn't have DV.
+   *
+   * @param width  what the container says, or 0
+   * @param height the same
+   */
+  ProbeResult dolbyVision(int width, int height) {
+    return new ProbeResult(formatName, duration, startTime, streams.stream().map(s -> !"dvvideo".equals(s.codec()) ? s
+        : new StreamInfo(s.type(), "hevc", null, width > 0 ? (Integer) width : null, height > 0 ? (Integer) height : null, s.frameRate(), s.channels(),
+            s.sampleRate(), s.picturesPerSecond(), null, null)).toList(), mediaDuration, avOffset, keyFrames);
+  }
+
   public List<StreamInfo> ofType(String type) {
     return streams.stream().filter(s -> type.equals(s.type())).toList();
   }
