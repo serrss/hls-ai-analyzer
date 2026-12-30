@@ -23,6 +23,8 @@ import static ai.hlsanalyzer.testutil.Fmp4.sps;
 import static ai.hlsanalyzer.testutil.Fmp4.traf;
 import static ai.hlsanalyzer.testutil.Fmp4.video;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.testutil.DrmMedia;
@@ -90,6 +92,20 @@ class Mp4RulesTest {
       invalid(join(Fmp4.ftyp("iso6"), box("moov", Fmp4.mvhd(0), video(1))), "no 'mvex' box");
       invalid(join(Fmp4.ftyp("iso6"), box("moov", Fmp4.mvhd(0), video(1), box("mvex", DrmMedia.trex(2, 1)))), "track 1 has no 'trex' box");
       invalid(init(video(1), video(1)), "two tracks have the same ID");
+    }
+
+    private static void size(int width, int height, byte[] track) {
+      Mp4File.Entry e = Mp4File.init(init(track)).tracks.get(0).entries.get(0);
+      assertEquals(List.of(width, height), List.of(e.width(), e.height()));
+    }
+
+    @Test
+    void theSizeOfThePictures() {
+      size(1920, 1080, video(1, Fmp4.sized(Fmp4.avc("avc1", true), 1920, 1080)));
+      size(40_000, 720, video(1, Fmp4.sized(DrmMedia.encryptedVideo("cbcs", DrmMedia.KEY_A), 40_000, 720)));
+      size(0, 0, video(1));
+      size(0, 0, video(1, box("avc1", new byte[24], hex("0780 04")))); // cut off
+      size(0, 0, Fmp4.track(1, "soun", Fmp4.AUDIO, 0, Fmp4.put(DrmMedia.clearAudio(), 32, hex("BB80 0000")))); // the sampling rate
     }
 
     /** {@code trex} may come before its track. */
@@ -314,6 +330,69 @@ class Mp4RulesTest {
       Sample cue = new Sample(500, KEY, 0, box("vtte"));
       clean(media(init, fragment(traf(1, 0L, cue)), fragment(traf(1, 4000L, cue))));
       clean(media(init, fragment(traf(1, 0L))));
+    }
+  }
+
+  // ---------------------------------------------------------------- how long it lasts
+
+  /** {@link Mp4File#seconds}. {@link Fmp4#pictures()} and {@link Fmp4#sound()} last a tenth of a second. */
+  @Nested
+  class Seconds {
+
+    private static Double seconds(byte[] init, byte[]... segment) {
+      Mp4File header = Mp4File.init(init);
+      return new Mp4File(join(segment), header).seconds(header);
+    }
+
+    private static void lasts(double expected, byte[] init, byte[]... segment) {
+      Double found = seconds(init, segment);
+      assertNotNull(found);
+      assertEquals(expected, found, 1e-9);
+    }
+
+    @Test
+    void severalFragments() {
+      lasts(0.1, VIDEO, fragment(traf(1, 0L, pictures())));
+      lasts(0.2, VIDEO, fragment(traf(1, 900_000L, pictures())), fragment(traf(1, 909_000L, pictures())));
+      lasts(0.2, VIDEO, fragment(traf(1, 9000L, pictures())), fragment(traf(1, 0L, pictures())));
+      lasts(0.2, VIDEO, fragment(traf(1, 0L, pictures()), traf(1, 9000L, pictures())));
+      lasts(0.3, VIDEO, fragment(traf(1, 0L, pictures())), fragment(traf(1, 18_000L, pictures()))); // with a gap
+    }
+
+    /** Each track has its own units. Subtitles may last longer than what they belong to. */
+    @Test
+    void theLongestTrack() {
+      lasts(0.1, BOTH, fragment(traf(1, 0L, pictures()), traf(2, 0L, sound())));
+      lasts(0.2, BOTH, fragment(traf(1, 0L, pictures()), traf(2, 0L, sound())), fragment(traf(2, 4800L, sound())));
+      lasts(0.1, BOTH, fragment(traf(1, 0L, pictures()))); // the other one has nothing here
+      byte[] subtitles = init(video(1), Fmp4.track(2, "text", 1000, 0, DrmMedia.entry("text", "stpp")));
+      lasts(0.1, subtitles, fragment(traf(1, 0L, pictures()), traf(2, 0L, new Sample(60_000, KEY, 0, new byte[9]))));
+    }
+
+    /** Then the samples follow those before them. */
+    @Test
+    void withoutATime() {
+      lasts(0.2, VIDEO, fragment(traf(1, null, pictures())), fragment(traf(1, null, pictures())));
+      lasts(0.2, VIDEO, fragment(traf(1, 900_000L, pictures())), fragment(traf(1, null, pictures())));
+      assertNull(seconds(VIDEO, fragment(traf(1, null, pictures())), fragment(traf(1, 900_000L, pictures()))), "the first could begin anywhere");
+    }
+
+    @Test
+    void whenTheBoxesDoNotSayIt() {
+      byte[] good = fragment(traf(1, 0L, pictures()));
+      assertNull(seconds(VIDEO), "no fragment");
+      assertNull(seconds(VIDEO, box("mdat", new byte[20])), "no fragment");
+      assertNull(seconds(VIDEO, fragment(traf(7, 0L, pictures()))), "another track");
+      assertNull(seconds(VIDEO, good, fragment(traf(1, 9000L, key(idr()), new Sample(0, DELTA, 0, predicted())))), "a sample without a duration");
+      assertNull(seconds(VIDEO, Arrays.copyOf(good, good.length - 1)), "cut off in the media data");
+      assertNull(seconds(VIDEO, good, Arrays.copyOf(good, 40)), "cut off in the second fragment");
+    }
+
+    @Test
+    void withoutUnits() {
+      byte[] none = Fmp4.track(1, "vide", 0, 0, Fmp4.avc("avc1", true));
+      assertNull(seconds(init(none), fragment(traf(1, 0L, pictures()))));
+      lasts(0.1, init(none, Fmp4.audio(2)), fragment(traf(1, 0L, pictures()), traf(2, 0L, sound())));
     }
   }
 

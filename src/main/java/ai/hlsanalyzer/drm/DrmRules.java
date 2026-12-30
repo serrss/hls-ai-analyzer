@@ -157,6 +157,9 @@ public final class DrmRules {
 
   // ---------------------------------------------------------------- the media
 
+  /** Packagers write this when they leave the key to the playlist, and players then take the one from there. */
+  private static final String NO_KEY_ID = "00000000-0000-0000-0000-000000000000";
+
   /** Compares how a segment is encrypted with what its playlist says. */
   public static List<Finding> media(MediaSegment s, Protection media, String uri) {
     List<Finding> out = new ArrayList<>();
@@ -199,7 +202,7 @@ public final class DrmRules {
     keys.forEach(k -> known.addAll(ids(k)));
     boolean rotates = keys.stream().anyMatch(k -> k.data() != null && k.data().rotates());
     for (Protection.Track t : media.tracks()) {
-      if (!Boolean.FALSE.equals(t.encrypted()) && t.keyId() != null && !known.isEmpty() && !rotates && !known.contains(t.keyId())) {
+      if (!Boolean.FALSE.equals(t.encrypted()) && t.keyId() != null && !t.keyId().equals(NO_KEY_ID) && !known.isEmpty() && !rotates && !known.contains(t.keyId())) {
         out.add(new Finding(Severity.ERROR, "DRM_KEY_ID_MISMATCH", "The " + t.type() + " needs the key " + t.keyId() + ", but the "
             + "playlist names " + list(List.copyOf(known)) + ". Players ask for a key that doesn't fit.", uri, null, KEY));
       }

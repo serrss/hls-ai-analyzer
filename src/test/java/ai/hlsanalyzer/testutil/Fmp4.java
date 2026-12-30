@@ -98,6 +98,11 @@ public final class Fmp4 {
     return DrmMedia.entry("vide", format, box("hvcC", fixed, sets ? hex("A0 0001 0002 4001  A1 0001 0003 420101") : new byte[0]));
   }
 
+  /** The sample entry of a video track, with the size of its pictures. */
+  public static byte[] sized(byte[] entry, int width, int height) {
+    return put(entry, 32, join(u16(width), u16(height)));
+  }
+
   // ---------------------------------------------------------------- pictures
 
   /** A NAL unit with its length before it. */

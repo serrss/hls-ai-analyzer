@@ -442,6 +442,19 @@ class DrmRulesTest {
       only(media(video, GOOD[1], SEGMENT, widevineKey(AES, widevine("cbcs", KEY_B))), Severity.ERROR, "DRM_KEY_ID_MISMATCH", null);
     }
 
+    /** Packagers write zeros when they leave the key to the playlist. */
+    @Test
+    void aKeyIdOfOnlyZeros() {
+      String zeros = "00000000-0000-0000-0000-000000000000";
+      assertEquals(zeros, encrypted("cbcs", zeros, KEY_A).tracks().get(0).keyId());
+      clean(media(encrypted("cbcs", zeros, zeros), GOOD));
+      clean(media(encrypted("cbcs", KEY_A, zeros), GOOD));
+      says(only(media(encrypted("cbcs", zeros, KEY_B), GOOD), Severity.ERROR, "DRM_KEY_ID_MISMATCH", null), "The audio needs the key " + KEY_B);
+      says(only(media(encrypted("cbcs", KEY_B, zeros), GOOD), Severity.ERROR, "DRM_KEY_ID_MISMATCH", null), "The video needs the key " + KEY_B);
+      String almost = "00000000-0000-0000-0000-000000000001";
+      only(media(encrypted("cbcs", KEY_A, almost), GOOD), Severity.ERROR, "DRM_KEY_ID_MISMATCH", null);
+    }
+
     @Test
     void keyIdsThatFitOrAreNotKnown() {
       clean(media(encrypted("cbcs", KEY_A, KEY_B), widevineKey(AES, widevine("cbcs", KEY_A, KEY_B, KEY_C))));

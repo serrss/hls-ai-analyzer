@@ -42,8 +42,10 @@ final class Mp4File {
    * @param isProtected   what its {@code tenc} says, false without one
    * @param nalLength     bytes before each NAL unit, or 0 when it isn't H.264 or HEVC
    * @param parameterSets whether it has the parameter sets that a decoder needs to start
+   * @param width         of the pictures, or 0 when it isn't video
+   * @param height        the same
    */
-  record Entry(String format, String scheme, int ivSize, boolean isProtected, int nalLength, boolean parameterSets) {}
+  record Entry(String format, String scheme, int ivSize, boolean isProtected, int nalLength, boolean parameterSets, int width, int height) {}
 
   /** One line of an edit list. */
   record Edit(long duration, long mediaTime, int rate) {}
@@ -201,6 +203,37 @@ final class Mp4File {
   /** Whether it has more boxes than are read, so that what seems to be missing may be there. */
   boolean limited() {
     return limited;
+  }
+
+  /**
+   * How many seconds of sound or pictures this segment has, by its boxes alone: the longest track from its first sample to
+   * the end of its last one. Null when they don't say it.
+   */
+  Double seconds(Mp4File init) {
+    if (broken != null || limited) {
+      return null;
+    }
+    double longest = 0;
+    for (Track t : init.tracks) {
+      if (!t.audio() && !t.video() || t.timescale <= 0) {
+        continue;
+      }
+      Long start = null;
+      long end = 0;
+      boolean untimed = false; // then a time that comes later doesn't say how long it was until there
+      for (Part p : fragments.stream().flatMap(f -> f.parts.stream()).filter(p -> p.trackId == t.id).toList()) {
+        Long duration = p.duration();
+        if (duration == null || untimed && p.time != null) {
+          return null;
+        }
+        untimed |= p.time == null;
+        long time = p.time == null ? end : p.time;
+        start = start == null ? (Long) time : (Long) Math.min(start, time);
+        end = Math.max(end, time + duration);
+      }
+      longest = start == null ? longest : Math.max(longest, (end - start) / (double) t.timescale);
+    }
+    return longest > 0 ? longest : null;
   }
 
   Track track(long id) {
@@ -418,7 +451,8 @@ final class Mp4File {
       }
     }
     broken = before;
-    return new Entry(format, scheme, iv, isProtected, nal, sets);
+    boolean sized = t.video() && e.length() >= 28;
+    return new Entry(format, scheme, iv, isProtected, nal, sets, sized ? u16(e.from() + 24) : 0, sized ? u16(e.from() + 26) : 0);
   }
 
   /** Whether an HEVC configuration has a sequence parameter set (NAL unit type 33). */

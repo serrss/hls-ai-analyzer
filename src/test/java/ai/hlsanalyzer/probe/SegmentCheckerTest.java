@@ -27,6 +27,7 @@ import ai.hlsanalyzer.testutil.DrmMedia;
 import ai.hlsanalyzer.testutil.FakeProgram;
 import ai.hlsanalyzer.testutil.FfprobeSupport;
 import ai.hlsanalyzer.testutil.Fixtures;
+import ai.hlsanalyzer.testutil.Fmp4;
 import ai.hlsanalyzer.testutil.MapFetcher;
 import ai.hlsanalyzer.validate.Finding;
 import ai.hlsanalyzer.validate.Severity;
@@ -90,6 +91,35 @@ class SegmentCheckerTest {
 
   private static SegmentChecker.Result check(MapFetcher f, Playlist p, Variant v, int count) {
     return new SegmentChecker(f, null).check(p, v, count);
+  }
+
+  /**
+   * An ffprobe that finds one packet and can't decode any frame.
+   *
+   * @param codec   null when it doesn't name one
+   * @param seconds how long the packet and the file last
+   */
+  private static Ffprobe onePacket(Path dir, String type, String codec, int seconds, String flags) throws Exception {
+    return onePacket(dir, type, codec, seconds, flags, "");
+  }
+
+  /** The same for video with a size, such as 640x360. */
+  private static Ffprobe onePicture(Path dir, String codec, String size) throws Exception {
+    String[] s = size.split("x");
+    return onePacket(dir, "video", codec, 6, "K__", ",\"width\":" + s[0] + ",\"height\":" + s[1]);
+  }
+
+  private static Ffprobe onePacket(Path dir, String type, String codec, int seconds, String flags, String more) throws Exception {
+    Path json = Files.writeString(dir.resolve("out.json"), "{\"format\":{\"duration\":\"" + seconds + "\"},\"streams\":[{\"index\":0,"
+        + (codec == null ? "" : "\"codec_name\":\"" + codec + "\",") + "\"codec_type\":\"" + type + "\"" + more + "}],\"packets\":[{\"stream_index\":0,"
+        + "\"dts_time\":\"0\",\"duration_time\":\"" + seconds + "\",\"flags\":\"" + flags + "\"}]}");
+    Path exe = FakeProgram.write(dir, "ffprobe", "case \"$*\" in *key_frame*) echo '{\"frames\":[]}';; *) cat " + FakeProgram.quoted(json) + ";; esac");
+    return new Ffprobe(exe.toString(), Duration.ofSeconds(10));
+  }
+
+  /** Answers with this body, as if there was more of it when {@code truncated}. */
+  private static MapFetcher answer(MapFetcher f, String name, byte[] body, boolean truncated) {
+    return f.respond(DIR + name, c -> new Response(c.uri(), c.uri(), 200, body, null, 1, truncated));
   }
 
   // ------------------------------------------------------------------ sampling
@@ -275,6 +305,68 @@ class SegmentCheckerTest {
       MapFetcher g = new MapFetcher().respond(DIR + "a.bin",
           c -> new Response(c.uri(), c.uri(), 206, fill(150_000), null, 1, false));
       assertTrue(check(g, ranged, variant("BANDWIDTH=100000"), 1).findings().isEmpty());
+    }
+  }
+
+  // ------------------------------------------------------------------ very large segments
+
+  /** Only the beginning of a segment of more than 64 MB is loaded. What isn't there must not look like a mistake. */
+  @Nested
+  class OnlyTheBeginning {
+
+    private final Playlist six = parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", "#EXTINF:6,", "a.ts");
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void itsLengthIsNotKnown(boolean truncated, @TempDir Path dir) throws Exception {
+      SegmentChecker checker = new SegmentChecker(answer(new MapFetcher(), "a.ts", SEG0, truncated), onePacket(dir, "video", "h264", 2, "K__"));
+      SegmentChecker.Result r = checker.check(six, null, 1);
+      assertEquals(truncated ? List.of() : List.of("SEGMENT_DURATION_MISMATCH"), codes(r.findings()), describe(r.findings()));
+      SegmentReport s = r.segments().get(0);
+      assertEquals(truncated ? null : (Double) 2.0, s.probe().mediaDuration());
+      assertEquals(truncated ? null : (Double) 2.0, s.probe().duration());
+      assertEquals(truncated ? null : (Double) (SEG0.length * 8 / 6.0 / 1000), s.bitrateKbps());
+      assertEquals(SEG0.length, s.bytes());
+      assertEquals("h264", s.probe().streams().get(0).codec(), "the rest of what ffprobe says stays");
+    }
+
+    /** It can only be more than that, so the finding is right. */
+    @Test
+    void theBeginningIsAlreadyTooMuch() {
+      Playlist ten = parse("#EXTM3U", "#EXT-X-TARGETDURATION:10", "#EXTINF:10,", "a.bin");
+      SegmentChecker.Result r = check(answer(new MapFetcher(), "a.bin", fill(150_000), true), ten, variant("BANDWIDTH=100000"), 1);
+      assertTrue(single(r.findings(), "BANDWIDTH_EXCEEDED").message().contains("120 kbit/s"), describe(r.findings()));
+      assertNull(r.segments().get(0).bitrateKbps());
+    }
+
+    /** The padding that shows whether an AES-128 key fits is at the end. */
+    @Test
+    void aes128WithoutItsEnd() throws Exception {
+      byte[] sealed = aes(KEY, new byte[16], SDT_FIRST);
+      for (int length : new int[] {sealed.length / 32 * 16, sealed.length / 32 * 16 + 7}) {
+        SegmentChecker.Result r = aes128(Arrays.copyOf(sealed, length), KEY, true);
+        assertEquals(List.of("TS_PAT_NOT_FIRST"), codes(r.findings()), "its beginning is checked: " + describe(r.findings()));
+        assertNull(r.segments().get(0).error());
+        assertEquals(length, r.segments().get(0).bytes());
+      }
+    }
+
+    @Test
+    void aes128WithTheWrongKey() throws Exception {
+      byte[] sealed = aes(KEY, new byte[16], SEG0);
+      byte[] wrong = Fixtures.bytes("media/key-wrong.bin");
+      assertEquals(List.of("DECRYPTION_FAILED"), codes(aes128(sealed, wrong, false).findings()));
+      assertEquals(List.of("DECRYPTION_FAILED"), codes(aes128(Arrays.copyOf(sealed, sealed.length - 16), KEY, false).findings()),
+          "a complete answer without its last block");
+      assertEquals(List.of("TS_SYNC_LOST"), codes(aes128(Arrays.copyOf(sealed, sealed.length - 16), wrong, true).findings()),
+          "noise is still found");
+    }
+
+    private SegmentChecker.Result aes128(byte[] body, byte[] key, boolean truncated) {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", "#EXT-X-KEY:METHOD=AES-128,URI=\"k.bin?t=1\"", "#EXTINF:6,", "a.ts");
+      MapFetcher f = new MapFetcher().respond(DIR + "k.bin?t=1", c -> new Response(c.uri(), c.uri(), 200, key, null, 1, false,
+          Map.of("cache-control", List.of("no-store")), null));
+      return check(answer(f, "a.ts", body, truncated), p, null, 1);
     }
   }
 
@@ -828,11 +920,7 @@ class SegmentCheckerTest {
 
     /** Says what the packets are, and that no frame can be decoded. */
     private Ffprobe cannotDecode(Path dir, String flags) throws Exception {
-      Path json = Files.writeString(dir.resolve("out.json"), "{\"format\":{},\"streams\":[{\"index\":0,\"codec_type\":\"video\","
-          + "\"codec_name\":\"h264\"}],\"packets\":[{\"stream_index\":0,\"dts_time\":\"0\",\"duration_time\":\"6\",\"flags\":\""
-          + flags + "\"}]}");
-      Path exe = FakeProgram.write(dir, "ffprobe", "case \"$*\" in *key_frame*) echo '{\"frames\":[]}';; *) cat " + FakeProgram.quoted(json) + ";; esac");
-      return new Ffprobe(exe.toString(), Duration.ofSeconds(10));
+      return onePacket(dir, "video", "h264", 6, flags);
     }
 
     /** Encrypted frames can't be decoded, so the container has to say which are key frames. */
@@ -844,6 +932,35 @@ class SegmentCheckerTest {
       SegmentChecker.Result r = new SegmentChecker(f, cannotDecode(dir, flags)).check(two(WIDEVINE + "\n" + MAP, ""), null, 1, true);
       assertFound(r, codes.split(" "));
       assertNotNull(r.segments().get(0).probe());
+    }
+
+    /** Three sounds of two seconds each, of which ffprobe finds only the first when they are encrypted. */
+    private SegmentChecker.Result sound(Path dir, byte[] entry, String extinf, long lastDuration) throws Exception {
+      byte[] header = Fmp4.init(Fmp4.track(1, "soun", Fmp4.AUDIO, 0, entry));
+      Fmp4.Sample two = new Fmp4.Sample(2 * Fmp4.AUDIO, Fmp4.KEY, 0, new byte[40]);
+      byte[] segment = Fmp4.fragment(Fmp4.traf(1, 0L, two, two, new Fmp4.Sample(lastDuration, Fmp4.KEY, 0, new byte[40])));
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:10", WIDEVINE, MAP, "#EXTINF:" + extinf + ",", "a.m4s");
+      return new SegmentChecker(net(header, segment, segment), onePacket(dir, "audio", "ac3", 2, "K__")).check(p, null, 1);
+    }
+
+    /** ffprobe looks for frames in the encrypted sound and loses some, but the container has the length of all samples. */
+    @ParameterizedTest
+    @CsvSource({"6, SEGMENT_ENCRYPTED", "10, SEGMENT_ENCRYPTED SEGMENT_DURATION_MISMATCH", "2, SEGMENT_ENCRYPTED SEGMENT_DURATION_MISMATCH"})
+    void theLengthOfEncryptedSound(String extinf, String codes, @TempDir Path dir) throws Exception {
+      SegmentChecker.Result r = sound(dir, DrmMedia.encryptedAudio("cbcs", DrmMedia.KEY_A), extinf, 2 * Fmp4.AUDIO);
+      assertFound(r, codes.split(" "));
+      assertEquals(6.0, r.segments().get(0).probe().mediaDuration());
+    }
+
+    /** Without encryption, or when the container doesn't say it, the length is what ffprobe finds. */
+    @Test
+    void theLengthByFfprobe(@TempDir Path dir) throws Exception {
+      SegmentChecker.Result clear = sound(dir, DrmMedia.clearAudio(), "6", 2 * Fmp4.AUDIO);
+      assertFound(clear, "DRM_MEDIA_NOT_ENCRYPTED", "SEGMENT_DURATION_MISMATCH");
+      assertEquals(2.0, clear.segments().get(0).probe().mediaDuration());
+      SegmentChecker.Result unknown = sound(dir, DrmMedia.encryptedAudio("cbcs", DrmMedia.KEY_A), "2", 0);
+      assertEquals(2.0, unknown.segments().get(0).probe().mediaDuration());
+      assertEquals(List.of(), withCode(unknown.findings(), "SEGMENT_DURATION_MISMATCH"), describe(unknown.findings()));
     }
 
     /** Real media whose sample entries say that it is encrypted: size, time and codecs are checked as usual. */
@@ -860,6 +977,60 @@ class SegmentCheckerTest {
       assertEquals(List.of("h264", "aac"), r.segments().get(0).probe().streams().stream().map(ProbeResult.StreamInfo::codec).toList());
       assertEquals(2.0, r.segments().get(0).probe().mediaDuration(), 0.05);
       assertTrue(r.segments().get(0).protection().encrypted());
+    }
+
+    /** Encrypted video whose container has this format and size. */
+    private byte[] sealed(String format, int width, int height) {
+      byte[] entry = DrmMedia.entry("vide", "encv", DrmMedia.sinf(format, "cbcs", DrmMedia.tenc(DrmMedia.KEY_A, 0x19)));
+      return Fmp4.init(Fmp4.video(1, Fmp4.sized(entry, width, height)));
+    }
+
+    private SegmentChecker.Result dolbyVision(byte[] header, Ffprobe ffprobe, String resolution) {
+      byte[] segment = Fmp4.fragment(Fmp4.traf(1, 0L, new Fmp4.Sample(6 * Fmp4.VIDEO, Fmp4.KEY, 0, Fmp4.nal("26 01", 60))));
+      return new SegmentChecker(net(header, segment, segment), ffprobe).check(two(WIDEVINE + "\n" + MAP, ""),
+          variant("BANDWIDTH=9000000,CODECS=\"dvh1.05.06\",RESOLUTION=" + resolution), 1);
+    }
+
+    /** ffprobe takes it for DV and guesses a size. The container has the real one, or none, which is no mismatch. */
+    @ParameterizedTest
+    @CsvSource({"dvh1, 1920, 1080, SEGMENT_ENCRYPTED", "dvhe, 1920, 1080, SEGMENT_ENCRYPTED", "dvh1, 0, 0, SEGMENT_ENCRYPTED",
+        "dvh1, 1280, 720, SEGMENT_ENCRYPTED RESOLUTION_MISMATCH", "hvc1, 1920, 1080, SEGMENT_ENCRYPTED RESOLUTION_MISMATCH"})
+    void encryptedDolbyVision(String format, int width, int height, String codes, @TempDir Path dir) throws Exception {
+      SegmentChecker.Result r = dolbyVision(sealed(format, width, height), onePicture(dir, "dvvideo", "720x576"), "1920x1080");
+      assertFound(r, codes.split(" "));
+      ProbeResult.StreamInfo video = r.segments().get(0).probe().streams().get(0);
+      boolean other = format.equals("hvc1");
+      assertEquals(other ? "dvvideo" : "hevc", video.codec());
+      assertEquals(other ? (Integer) 720 : width == 0 ? null : (Integer) width, video.width());
+      assertEquals(other ? (Integer) 576 : height == 0 ? null : (Integer) height, video.height());
+    }
+
+    /** The size that ffprobe finds counts when it knows the codec. */
+    @Test
+    void clearDolbyVision(@TempDir Path dir) throws Exception {
+      byte[] header = Fmp4.init(Fmp4.video(1, Fmp4.sized(Fmp4.hevc("dvh1", true), 1280, 720)));
+      SegmentChecker.Result r = dolbyVision(header, onePicture(dir, "hevc", "1920x1080"), "1920x1080");
+      assertFound(r, "DRM_MEDIA_NOT_ENCRYPTED");
+      assertEquals(1920, r.segments().get(0).probe().streams().get(0).width());
+    }
+
+    @Test
+    void whatTheRealFfprobeSaysAboutDolbyVision() throws Exception {
+      assumeFfprobe();
+      SegmentChecker.Result r = dolbyVision(sealed("dvh1", 1920, 1080), FfprobeSupport.ffprobe(), "1920x1080");
+      assertFound(r, "SEGMENT_ENCRYPTED");
+      assertEquals("hevc", r.segments().get(0).probe().streams().get(0).codec());
+    }
+
+    @Test
+    void onlyTheStreamThatIsNotDvChanges() {
+      ProbeResult.StreamInfo sound = new ProbeResult.StreamInfo("audio", "eac3", null, null, null, null, 6, 48_000);
+      ProbeResult.StreamInfo hevc = new ProbeResult.StreamInfo("video", "hevc", "Main 10", 640, 360, "25/1", null, null, 25.0, "smpte2084", "progressive");
+      ProbeResult.StreamInfo dv = new ProbeResult.StreamInfo("video", "dvvideo", "DV", 720, 576, "25/1", null, null, 25.0, "bt709", "tt");
+      ProbeResult.StreamInfo fixed = new ProbeResult.StreamInfo("video", "hevc", null, 1920, 1080, "25/1", null, null, 25.0, null, null);
+      ProbeResult.KeyFrames keys = new ProbeResult.KeyFrames(true, 2.0);
+      assertEquals(new ProbeResult("mov", 6.0, 1.0, List.of(sound, hevc, fixed), 5.0, 0.5, keys),
+          new ProbeResult("mov", 6.0, 1.0, List.of(sound, hevc, dv), 5.0, 0.5, keys).dolbyVision(1920, 1080));
     }
 
     /** The container is only readable after AES-128 is decrypted. METHOD says nothing about samples then. */
@@ -946,6 +1117,31 @@ class SegmentCheckerTest {
       assertFalse(new SegmentChecker(new MapFetcher(), null).canProbe());
     }
 
+    /** Two segments that ffprobe can't read. What it says has another address each time, the number of its process. */
+    private List<Finding> unreadable(Path dir, String says) throws Exception {
+      Path exe = FakeProgram.write(dir, "ffprobe", "echo \"" + says + "\" >&2", "exit 1");
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:2", "#EXTINF:2,", "a.ts", "#EXTINF:2,", "b.ts");
+      MapFetcher f = new MapFetcher().ok(DIR + "a.ts", SEG0, null).ok(DIR + "b.ts", SEG0, null);
+      List<Finding> found = new SegmentChecker(f, new Ffprobe(exe.toString(), Duration.ofSeconds(10))).check(p, null, 2).findings();
+      assertEquals(List.of("PROBE_FAILED", "PROBE_FAILED"), codes(found), describe(found));
+      return found;
+    }
+
+    @Test
+    void theSameProblemReadsTheSame(@TempDir Path dir) throws Exception {
+      List<Finding> found = unreadable(dir, "[mov,mp4 @ 0x7f$$] moov atom not found");
+      assertEquals("ffprobe could not read the segment: ffprobe exited with 1: [mov,mp4] moov atom not found.", found.get(0).message());
+      assertEquals(found.get(0).message(), found.get(1).message());
+    }
+
+    /** The name of the format is found in what ffprobe really says, and not only in a text that a test makes up. */
+    @Test
+    void aFormatThatHlsDoesNotHave(@TempDir Path dir) throws Exception {
+      for (Finding f : unreadable(dir, "[flv @ 0x7f$$] Format not on whitelist 'mpegts,mov,aac'")) {
+        assertTrue(f.message().startsWith("The segment looks like FLV to FFmpeg."), f.message());
+      }
+    }
+
     private SegmentChecker.Result realCheck(String playlist, Variant v) throws Exception {
       HttpFetcher files = new HttpFetcher(Duration.ofSeconds(5), "test", true);
       return new SegmentChecker(files, FfprobeSupport.ffprobe()).check(disk(playlist), v, 1);
@@ -998,6 +1194,33 @@ class SegmentCheckerTest {
       assertTrue(second.startTime() > 1.5, "fragment 2 starts around 2s: " + second.startTime());
       assertTrue(second.duration() > 3.5, "ffprobe reports the fragment end time: " + second.duration());
       assertEquals(2.0, SegmentChecker.mediaDuration(p.segments().get(1), second), 0.1);
+    }
+
+    /** ffprobe can't decode a format that it doesn't know, such as Dolby Vision without a base layer. The container says which are key frames. */
+    @ParameterizedTest
+    @CsvSource({"unknown, K__, false", "unknown, ___, true", "none, K__, false", ", K__, false", ", ___, true", "h264, K__, true"})
+    void keyFramesOfAnUnknownFormat(String codec, String flags, boolean found, @TempDir Path dir) throws Exception {
+      Playlist p = parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", "#EXTINF:6,", "a.ts");
+      SegmentChecker.Result r = new SegmentChecker(new MapFetcher().ok(DIR + "a.ts", SEG0, null), onePacket(dir, "video", codec, 6, flags))
+          .check(p, null, 1, true);
+      assertEquals(found ? List.of("INDEPENDENT_SEGMENT_NO_KEYFRAME") : List.of(), codes(r.findings()), describe(r.findings()));
+      assertEquals(codec, r.segments().get(0).probe().streams().get(0).codec());
+    }
+
+    /** With LCEVC, ffprobe only sees the smaller pictures. It takes both, the data and a size that fits. */
+    @ParameterizedTest
+    @CsvSource({"960x400, 1920x800, true, false", "428x356, 856x356, true, false", "960x400, 1920x800, false, true", "640x360, 1920x1080, true, true",
+        "416x240, 340x192, true, true", "1920x540, 1920x1080, true, true", "1920x800, 1920x800, true, false"})
+    void picturesThatLcevcMakesLarger(String size, String declared, boolean lcevc, boolean found, @TempDir Path dir) throws Exception {
+      String message = lcevc ? LcevcTest.MESSAGE : "06 05 02 5A5A";
+      MapFetcher f = new MapFetcher().ok(DIR + "a.ts", LcevcTest.inTs(message), null).ok(DIR + "init.mp4", Fmp4.init(Fmp4.video(1)), null)
+          .ok(DIR + "a.m4s", LcevcTest.inMp4(message), null);
+      SegmentChecker checker = new SegmentChecker(f, onePicture(dir, "h264", size));
+      Variant v = variant("BANDWIDTH=9000000,CODECS=\"avc1.42c00d\",RESOLUTION=" + declared);
+      for (String segment : List.of("#EXTINF:6,\na.ts", "#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:6,\na.m4s")) {
+        List<Finding> all = checker.check(parse("#EXTM3U", "#EXT-X-TARGETDURATION:6", segment), v, 1).findings();
+        assertEquals(found ? List.of("RESOLUTION_MISMATCH") : List.of(), codes(all), segment + describe(all));
+      }
     }
 
     @Test

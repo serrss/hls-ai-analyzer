@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+Six false alarms, found with public test streams of Dolby, Apple, Microsoft and the demos of players:
+- **Segments of more than 64 MB**: only their beginning is loaded, and `SEGMENT_DURATION_MISMATCH` said that the rest was missing. With AES-128, `DECRYPTION_FAILED` said that the key was wrong. The report no longer has a bitrate for them, because it was too low.
+- **Dolby Vision without a base layer** (`dav1`, for example), which FFmpeg can't decode: `INDEPENDENT_SEGMENT_NO_KEYFRAME` said that no segment begins with a key frame. The container says which ones do.
+- **Encrypted Dolby Digital sound**: `SEGMENT_DURATION_MISMATCH` reported segments as too short, because ffprobe can't count encrypted frames. Their length now comes from the container.
+- **A key ID of only zeros** in the media means that the playlist names the key, and is no `DRM_KEY_ID_MISMATCH`.
+- **LCEVC** (MPEG-5 part 2): `RESOLUTION_MISMATCH` compared `RESOLUTION` with the smaller pictures inside, and not with those that LCEVC makes from them.
+- **Encrypted Dolby Vision** (`dvh1`), which ffprobe takes for the DV of camcorders: `RESOLUTION_MISMATCH` reported a size that ffprobe had guessed, and `--players` said that no documentation mentions `dvvideo`. The size now comes from the container.
+
+When ffprobe can't read several segments for the same reason, `PROBE_FAILED` is there once, and no longer once for each segment.
+
 ## 1.6.0 (2026-12-26)
 
 The analyzer says what viewers get on their own device: whether it plays there at all, how loud the ads are, and what the subtitles say.
