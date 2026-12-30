@@ -1,5 +1,6 @@
 package ai.hlsanalyzer.drm;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 /** Reads numbers, identifiers and text from bytes, with the limits of a {@code byte[]}. */
@@ -22,13 +23,15 @@ final class Bytes {
     return u16le(b, at) | (long) u16le(b, at + 2) << 16;
   }
 
+  /** Four letters, such as the type of a box. A question mark stands for a byte that is no letter. */
   static String fourCc(byte[] b, int at) {
-    StringBuilder s = new StringBuilder();
+    String s = new String(b, at, 4, StandardCharsets.ISO_8859_1); // a file can have millions of them
     for (int i = 0; i < 4; i++) {
-      int c = b[at + i] & 0xFF;
-      s.append(c >= 0x20 && c < 0x7F ? (char) c : '?');
+      if (s.charAt(i) < 0x20 || s.charAt(i) >= 0x7F) {
+        s = s.replace(s.charAt(i), '?');
+      }
     }
-    return s.toString();
+    return s;
   }
 
   static String hex(byte[] b, int from, int to) {

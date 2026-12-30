@@ -22,7 +22,7 @@ Then ask in your own words:
 ## The tools
 
 - `analyze_stream` checks a stream and returns the report.
-- `explain_check` describes the check with this `code`.
+- `explain_check` describes the check with this `code`, and says what to change in each packager.
 - `list_checks` lists the codes of all checks, or only those with the text of `contains` in their code or description.
 
 The assistant chooses the arguments of `analyze_stream` from what you ask for:
@@ -36,6 +36,7 @@ The assistant chooses the arguments of `analyze_stream` from what you ask for:
 | `compare_with` | Another playlist. The report then lists what is different, [more](compare-and-correct.md). |
 | `content` | Decodes the segments and looks for black, frozen, silent or broken parts, [more](segments.md#look-at-picture-and-sound). |
 | `quality` | Compares how the qualities look, [more](segments.md#compare-the-qualities). |
+| `packager` | Whose settings the report shows for what it found: `ffmpeg`, `shaka-packager`, `bento4` or `mediaconvert`. Without it, those of the program that the stream names, [more](packagers.md). |
 | `players` | Says in which players the stream plays: `all`, or some of them such as `hls.js,tizen:2019`, [more](players.md). |
 | `origin` | Asks the servers whether a web page at this address may load the stream, [more](players.md#on-a-web-page). |
 | `subtitles` | Reads all subtitles and looks for the wrong language, missing parts and broken text, [more](subtitles.md). |

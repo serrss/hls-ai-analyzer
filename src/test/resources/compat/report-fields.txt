@@ -26,6 +26,7 @@ AnalysisReport.findings array of Finding
 AnalysisReport.fixes array of AnalysisReportCorrected
 AnalysisReport.loudness Loudness
 AnalysisReport.notes array of string
+AnalysisReport.packagers array of PackagerReport
 AnalysisReport.players array of PlayerReport
 AnalysisReport.playlistType string
 AnalysisReport.playlists array of PlaylistReport
@@ -137,6 +138,12 @@ OverviewTotals.notLoaded integer
 OverviewTotals.ok integer
 OverviewTotals.streams integer
 OverviewTotals.warn integer
+PackagerReport.documentation string
+PackagerReport.id string
+PackagerReport.name string
+PackagerReport.namedIn string
+PackagerReport.settings array of Setting
+PackagerReport.version string
 PictureQuality.metric string?
 PictureQuality.variants array? of PictureQualityStep
 PictureQualityStep.best boolean
@@ -240,6 +247,8 @@ SegmentReport.protection Protection
 SegmentReport.redirectedTo string
 SegmentReport.sequence integer
 SegmentReport.uri string
+Setting.codes array of string
+Setting.text string
 Simulation.connections array of Playback
 Simulation.first string
 Simulation.qualities array of SimulationQuality

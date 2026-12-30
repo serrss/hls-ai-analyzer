@@ -99,7 +99,7 @@ class TextWrappingTest {
     List<PlayerReport> players = List.of(player("Google Cast", "HEVC needs a Chromecast Ultra, a Chromecast with Google TV or a Google TV Streamer.",
         "The app has to say what the sound is packed in."), player("Shaka Player", "x".repeat(100)), player("Android"));
     r = new AnalysisReport(r.tool(), r.version(), r.url(), r.playlistType(), r.startedAt(), r.durationMs(), r.status(), r.counts(), r.playlists(), r.findings(),
-        r.watch(), r.ai(), r.fixes(), r.comparison(), r.simulation(), r.accessibility(), r.quality(), r.loudness(), r.subtitles(), players, r.notes(), r.excerpts());
+        r.watch(), r.ai(), r.fixes(), r.comparison(), r.simulation(), r.accessibility(), r.quality(), r.loudness(), r.subtitles(), players, r.packagers(), r.notes(), r.excerpts());
     String column = " ".repeat(25);
     List<String> lines = plain(new TextRenderer(true).render(r)).lines().dropWhile(l -> !l.equals("Where it plays")).skip(1).limit(6).toList();
     assertEquals(List.of("  Google Cast    maybe   HEVC needs a Chromecast Ultra, a Chromecast with Google TV or a", column + "  Google TV Streamer.",

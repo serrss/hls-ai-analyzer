@@ -26,6 +26,7 @@
 --no-ai
 --origin
 --output
+--packager
 --players
 --profile
 --quality

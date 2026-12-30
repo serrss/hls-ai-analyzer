@@ -20,12 +20,20 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param container what it is packed in, or null when nothing was checked
  * @param textFormat of its track with subtitles in fMP4, {@code stpp} for IMSC and {@code wvtt} for WebVTT, also when this segment has no text or a
  *                   broken one, or null
+ * @param maker the name of the program that wrote it, when it has one, or null
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record SegmentReport(long sequence, String uri, Integer httpStatus, Long bytes, Double extinf,
                             Double bitrateKbps, boolean encrypted, ProbeResult probe, String error, String contentType,
                             String redirectedTo, WebVtt.Cues cues, Protection protection, Content content,
-                            Captions captions, Container container, @JsonIgnore String textFormat) {
+                            Captions captions, Container container, @JsonIgnore String textFormat, @JsonIgnore Maker maker) {
+
+  public SegmentReport(long sequence, String uri, Integer httpStatus, Long bytes, Double extinf, Double bitrateKbps,
+                       boolean encrypted, ProbeResult probe, String error, String contentType, String redirectedTo,
+                       WebVtt.Cues cues, Protection protection, Content content, Captions captions, Container container, String textFormat) {
+    this(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error, contentType, redirectedTo, cues,
+        protection, content, captions, container, textFormat, null);
+  }
 
   public SegmentReport(long sequence, String uri, Integer httpStatus, Long bytes, Double extinf, Double bitrateKbps,
                        boolean encrypted, ProbeResult probe, String error, String contentType, String redirectedTo,
@@ -62,42 +70,47 @@ public record SegmentReport(long sequence, String uri, Integer httpStatus, Long 
   /** The same report with how the server delivered the segment. */
   SegmentReport servedBy(Response r) {
     return r == null ? this : new SegmentReport(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error,
-        r.contentType(), r.finalUri().equals(r.requested()) ? null : r.finalUri().toString(), cues, protection, content, captions, container, textFormat);
+        r.contentType(), r.finalUri().equals(r.requested()) ? null : r.finalUri().toString(), cues, protection, content, captions, container, textFormat, maker);
   }
 
   SegmentReport withText(String format, WebVtt.Cues found) {
     return new SegmentReport(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error, contentType,
-        redirectedTo, found, protection, content, captions, container, format);
+        redirectedTo, found, protection, content, captions, container, format, maker);
   }
 
   SegmentReport with(WebVtt.Cues found) {
     return new SegmentReport(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error, contentType,
-        redirectedTo, found, protection, content, captions, container, textFormat);
+        redirectedTo, found, protection, content, captions, container, textFormat, maker);
   }
 
   SegmentReport with(Protection found) {
     return new SegmentReport(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error, contentType,
-        redirectedTo, cues, found, content, captions, container, textFormat);
+        redirectedTo, cues, found, content, captions, container, textFormat, maker);
   }
 
   SegmentReport with(Content found) {
     return new SegmentReport(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error, contentType,
-        redirectedTo, cues, protection, found, captions, container, textFormat);
+        redirectedTo, cues, protection, found, captions, container, textFormat, maker);
   }
 
   SegmentReport with(Container found) {
     return new SegmentReport(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error, contentType,
-        redirectedTo, cues, protection, content, captions, found, textFormat);
+        redirectedTo, cues, protection, content, captions, found, textFormat, maker);
+  }
+
+  SegmentReport with(Maker found) {
+    return new SegmentReport(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error, contentType,
+        redirectedTo, cues, protection, content, captions, container, textFormat, found);
   }
 
   SegmentReport with(Captions found) {
     return new SegmentReport(sequence, uri, httpStatus, bytes, extinf, bitrateKbps, encrypted, probe, error, contentType,
-        redirectedTo, cues, protection, content, found, container, textFormat);
+        redirectedTo, cues, protection, content, found, container, textFormat, maker);
   }
 
   /** The same report with the credentials in its URLs hidden. */
   public SegmentReport redacted() {
     return new SegmentReport(sequence, Secrets.redact(uri), httpStatus, bytes, extinf, bitrateKbps, encrypted, probe,
-        Secrets.redact(error), contentType, Secrets.redact(redirectedTo), cues, protection == null ? null : protection.redacted(), content, captions, container, textFormat);
+        Secrets.redact(error), contentType, Secrets.redact(redirectedTo), cues, protection == null ? null : protection.redacted(), content, captions, container, textFormat, maker);
   }
 }

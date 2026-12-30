@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import ai.hlsanalyzer.ai.AiSummary;
+import ai.hlsanalyzer.packager.PackagerReport;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.Reports;
 import ai.hlsanalyzer.validate.Baseline;
@@ -148,7 +149,7 @@ class AnalysisReportTest {
 
   /** Each of these makes a copy, and what isn't named there would be lost. */
   @Test
-  void everyCopyKeepsTheComparisonAndTheCorrections(@TempDir Path dir) throws IOException {
+  void everyCopyKeepsWhatWasAddedBefore(@TempDir Path dir) throws IOException {
     StreamComparison.Result comparison = new StreamComparison.Result("https://example.com/a.m3u8", 1, List.of(
         new StreamComparison.Difference(StreamComparison.Change.ADDED, "quality", List.of("640x360"), false, null, null, null, null)),
         List.of(), List.of());
@@ -157,15 +158,19 @@ class AnalysisReportTest {
     AnalysisReport plain = Reports.report(error, f(Severity.INFO, "b", 2));
     assertNull(plain.comparison());
 
-    AnalysisReport r = plain.withComparison(comparison).withFixes(fixes, "a note");
+    List<PackagerReport> packagers = List.of(new PackagerReport("ffmpeg", "FFmpeg", null, null, "https://example.com", null));
+    AnalysisReport r = plain.withComparison(comparison).withPackagers(packagers).withFixes(fixes, "a note");
     assertEquals(plain.findings(), r.findings());
     assertEquals(plain.status(), r.status(), "differences are no mistakes");
-    List<AnalysisReport> copies = List.of(r, plain.withFixes(fixes, "a note").withComparison(comparison), r.withExtra(List.of(
+    List<AnalysisReport> copies = List.of(r, plain.withPackagers(packagers).withFixes(fixes, "a note").withComparison(comparison), r.withExtra(List.of(
         f(Severity.WARNING, "c", 3)), List.of("n"), null), r.limitedTo(1), r.without(IgnoreRules.parse(List.of("EXTINF_INVALID"))),
-        r.without(baseline(dir, error)), r.withAi(Reports.ai("s"), List.of("n")), r.redacted());
+        r.without(baseline(dir, error)), r.withAi(Reports.ai("s"), List.of("n")), r.redacted(), r.withAccessibility(null),
+        r.withQuality(null), r.withLoudness(null), r.withSubtitles(null), r.withPlayers(null), r.withSimulation(null),
+        plain.withFixes(fixes, "a note").withComparison(comparison).withPackagers(packagers));
     for (AnalysisReport copy : copies) {
       assertEquals(comparison, copy.comparison());
       assertEquals(fixes, copy.fixes());
+      assertEquals(packagers, copy.packagers());
     }
   }
 

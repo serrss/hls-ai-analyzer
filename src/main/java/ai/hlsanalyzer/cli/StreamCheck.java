@@ -12,6 +12,7 @@ import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.fetch.RequestHeaders;
+import ai.hlsanalyzer.packager.Packagers;
 import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.probe.Ffmpeg;
 import ai.hlsanalyzer.probe.Ffprobe;
@@ -44,10 +45,11 @@ import java.util.function.Consumer;
  * @param networks for {@code --simulate}, empty without it
  * @param requests how many segments the simulation asks about at the same time
  * @param more     the checks with an option of their own
+ * @param packagers whose settings the report shows for what was found
  */
 record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sample sample, Ffprobe ffprobe, Ffmpeg decoder,
                    QualityMeter meter, Duration watchFor, List<Network> networks, int requests, MoreChecks more, IgnoreRules ignored,
-                   Path workingDir) {
+                   Packagers.Wanted packagers, Path workingDir) {
 
   /**
    * One stream.
@@ -128,7 +130,7 @@ record StreamCheck(Duration timeout, AnalysisOptions options, SegmentChecker.Sam
           + "host: " + String.join(", ", t.headers().names()) + " (--header)."), null);
     }
     report = report.without(ignored);
-    return t.known() == null ? report : report.without(t.known());
+    return Packagers.describe(t.known() == null ? report : report.without(t.known()), analyzer.documents(), packagers);
   }
 
   /**

@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import ai.hlsanalyzer.ai.AiSummary;
 import ai.hlsanalyzer.drm.DrmData;
 import ai.hlsanalyzer.drm.Protection;
+import ai.hlsanalyzer.packager.PackagerReport;
+import ai.hlsanalyzer.packager.Setting;
 import ai.hlsanalyzer.probe.SegmentReport;
 import ai.hlsanalyzer.report.ReportRenderer;
 import ai.hlsanalyzer.testutil.Reports;
@@ -41,7 +43,8 @@ class RedactedReportTest {
         List.of(new AiSummary.Issue("warning", "T " + url, "E " + url, "R " + url)), 42);
     return new AnalysisReport("hls-analyzer", "test", url, "media", Reports.STARTED, 1500, AnalysisReport.Status.WARN,
         new AnalysisReport.Counts(0, 1, 0), List.of(p), List.of(f), watch, review, List.of("note " + url),
-        Map.of(url, "#EXTM3U\n" + url)).withComparison(comparison(url));
+        Map.of(url, "#EXTM3U\n" + url)).withComparison(comparison(url)).withPackagers(List.of(new PackagerReport("bento4", "Bento4", "1.2.0r639",
+            "a comment in the playlist", "https://example.com/docs", List.of(new Setting(List.of("C"), "`--token=x`")))));
   }
 
   private static StreamComparison.Result comparison(String url) {
@@ -85,6 +88,7 @@ class RedactedReportTest {
     assertNull(r.ai());
     assertNull(r.fixes());
     assertNull(r.comparison());
+    assertNull(r.packagers());
     assertNull(r.playlists().get(0).segments());
     assertNull(r.playlists().get(0).label());
     assertNull(r.playlists().get(0).error());
