@@ -52,6 +52,8 @@ https://hls-ai-analyzer.com/checks/MEDIA_DEFAULT_WITHOUT_AUTOSELECT
 
 Each finding has a severity (`ERROR`, `WARNING`, `INFO`), a stable code such as `EXTINF_EXCEEDS_TARGET`, the playlist and line it's about, and the section of the specification. [docs/CHECKS.md](docs/CHECKS.md) lists all 430.
 
+The report also says what to change in the program that made the stream: [the settings](docs/packagers.md) of FFmpeg, Shaka Packager, Bento4 and AWS Elemental MediaConvert.
+
 ## Installation
 
 | | |
@@ -93,8 +95,13 @@ Findings
   WARNING  TS_PAT_NOT_FIRST  url_0/url_462/193039199_mp4_h264_aac_hd_7.ts
            The first TS packet is PID 0x0011 (SDT), not the PAT; the first two packets should be the PAT
            and PMT so the segment can be decoded on its own. Also seen in 4 other place(s). (RFC 8216 §3.2)
+  WARNING  FRAME_RATE_MISSING  url_0/url_462/193039199_mp4_h264_aac_hd_7.ts
+           The video has 60 pictures per second, but the variant has no FRAME-RATE. Above 30 it should
+           be there, because not every device can play that many. Also seen in 2 other place(s).
+           (RFC 8216 §4.3.4.2)
+  ...
 
-Result: WARN — 0 error(s), 1 warning(s), 1 info
+Result: WARN — 0 error(s), 2 warning(s), 2 info
 ```
 
 Local files work too, including their segments: `hls-analyzer ./out/master.m3u8`. More than that takes one more option:
@@ -105,6 +112,7 @@ Local files work too, including their segments: `hls-analyzer ./out/master.m3u8`
 | see whether all qualities show the same picture and sound as loud | `--content` | [Picture and sound](docs/segments.md#look-at-picture-and-sound) |
 | find qualities that need more bandwidth and look no better | `--quality` | [Compare the qualities](docs/segments.md#compare-the-qualities) |
 | get corrected copies of playlists | `--fix corrected` | [Correct what is obvious](docs/compare-and-correct.md#correct-what-is-obvious) |
+| see what to change in a packager that the stream doesn't name | `--packager mediaconvert` | [What to change in the packager](docs/packagers.md) |
 | compare staging with production | `--compare <other url>` | [Compare two streams](docs/compare-and-correct.md) |
 | know on which players and TVs it plays | `--players all` | [Where a stream plays](docs/players.md) |
 | find out why it doesn't play on a web page | `--origin https://www.example.com` | [On a web page](docs/players.md#on-a-web-page) |

@@ -13,6 +13,7 @@ import ai.hlsanalyzer.fetch.Fetcher;
 import ai.hlsanalyzer.fetch.HttpFetcher;
 import ai.hlsanalyzer.fetch.NetworkPolicy;
 import ai.hlsanalyzer.mcp.McpServer.ToolException;
+import ai.hlsanalyzer.packager.Packagers;
 import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.playlist.Uris;
@@ -108,6 +109,8 @@ public final class AnalyzerTools implements McpServer.Tools {
         + "bandwidth and look no better. Slower. Use it with 3 or more segments.");
     property(p, "simulate", "string", "Also simulate how it plays on these connections, separated by commas: 3g, 4g, wifi, train, elevator, "
         + "or a speed such as 5mbps or 5mbps*30s+0*10s.");
+    property(p, "packager", "string", "Whose settings the report shows for what it found: ffmpeg, shaka-packager, bento4 or mediaconvert, or several, "
+        + "separated by commas. By default, those of the program that the stream names.");
     property(p, "players", "string", "Also say in which players the stream plays, by their documentation: all, or some of "
         + String.join(", ", Players.names()) + ", separated by commas. A TV can have its oldest model year, such as tizen:2019.");
     property(p, "origin", "string", "Also check whether a player on a web page may load the stream (CORS): the address of the page, such as "
@@ -118,7 +121,7 @@ public final class AnalyzerTools implements McpServer.Tools {
         + "and up to 5 ad breaks.");
     property(p, "stream", "string", "Only for a .har recording with several streams: a part of the URL of the one to check.");
     property(tool(out, "explain_check", "Explain a check", "Describes one check by its code: what it means, how severe it is "
-        + "and which section of the specification it comes from.", false, "code"), "code", "string",
+        + "and which section of the specification it comes from. Also which setting of FFmpeg, Shaka Packager, Bento4 or MediaConvert corrects it.", false, "code"), "code", "string",
         "The code of a finding, such as EXTINF_EXCEEDS_TARGET.");
     property(tool(out, "list_checks", "List checks", "Lists the codes of the checks, by topic.", false), "contains", "string",
         "Only checks with this text in the code or the description, for example 'bandwidth'.");
@@ -176,6 +179,7 @@ public final class AnalyzerTools implements McpServer.Tools {
     }
     List<Network> networks = networks(text(arguments, "simulate", false));
     List<Players.Wanted> players = players(text(arguments, "players", false));
+    Packagers.Wanted packagers = packagers(text(arguments, "packager", false));
     String page = page(text(arguments, "origin", false));
     boolean loudness = flag(arguments, "loudness");
     boolean subtitles = flag(arguments, "subtitles");
@@ -242,7 +246,7 @@ public final class AnalyzerTools implements McpServer.Tools {
       AnalysisReport full = har ? recorded.check(report) : watch > 0
           ? new LiveWatcher(fetcher, redacted).watch(report, Duration.ofSeconds(watch)) : report;
       return ReportRenderer.of(ReportRenderer.Format.MARKDOWN, false, workingDir, Severity.ERROR)
-          .render(full.redacted().limitedTo(MAX_FINDINGS));
+          .render(Packagers.describe(full, analyzer.documents(), packagers).redacted().limitedTo(MAX_FINDINGS));
     } catch (FetchException e) {
       throw new ToolException("Could not analyze it: " + Sanitize.text(Secrets.redact(e.getMessage())));
     } catch (IOException e) {
@@ -271,6 +275,14 @@ public final class AnalyzerTools implements McpServer.Tools {
       return names == null ? null : Players.wanted(names);
     } catch (IllegalArgumentException e) {
       throw new ToolException("\"players\": " + Sanitize.text(e.getMessage()) + ".");
+    }
+  }
+
+  private static Packagers.Wanted packagers(String names) throws ToolException {
+    try {
+      return names == null ? Packagers.AUTO : Packagers.wanted(names);
+    } catch (IllegalArgumentException e) {
+      throw new ToolException("\"packager\": " + Sanitize.text(e.getMessage()) + ".");
     }
   }
 
@@ -348,6 +360,8 @@ public final class AnalyzerTools implements McpServer.Tools {
         () -> new ToolException("No check has this code. list_checks shows them all."));
     return c.code() + " (" + c.severity() + (c.reference() == null ? "" : ", " + c.reference()) + ")\n" + c.description() + "\n"
         + Examples.of(c.code()).map(e -> "\nExample. Lines with - are wrong, lines with + replace them:\n" + e + "\n\n").orElse("")
+        + Packagers.settings(c.code()).entrySet().stream().map(e -> "- " + e.getKey() + ": " + e.getValue() + "\n")
+            .collect(Collectors.collectingAndThen(Collectors.joining(), list -> list.isEmpty() ? "" : "What to change:\n" + list + "\n"))
         + c.url();
   }
 

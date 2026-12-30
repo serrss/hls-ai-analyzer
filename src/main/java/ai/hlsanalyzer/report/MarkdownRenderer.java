@@ -6,6 +6,7 @@ import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.analysis.Table;
+import ai.hlsanalyzer.packager.Packagers;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.analysis.PictureQuality;
 import ai.hlsanalyzer.play.Simulation;
@@ -23,8 +24,9 @@ public final class MarkdownRenderer implements ReportRenderer {
     md.append("# HLS analysis: ").append(r.status()).append("\n\n");
     md.append("`").append(code(r.url())).append("`\n\n");
     var c = r.counts();
+    String program = Packagers.madeWith(r);
     md.append(TextRenderer.overview(r)).append(" **").append(c.errors()).append("** error(s), **")
-        .append(c.warnings()).append("** warning(s), ").append(c.info()).append(" info.\n\n");
+        .append(c.warnings()).append("** warning(s), ").append(c.info()).append(" info.").append(program == null ? "" : " " + inline(program)).append("\n\n");
 
     if (r.playlists().size() > 1) {
       md.append("## Playlists\n\n| Role | Playlist | Details |\n|---|---|---|\n");

@@ -91,11 +91,12 @@
         <finalName>hls-analyzer</finalName>
         <resources>
             <resource>
-                <!-- The list of checks and their examples, for explain, ignore and SARIF -->
+                <!-- The list of checks, their examples and what to change, for explain, ignore, SARIF and the reports -->
                 <directory>docs</directory>
                 <includes>
                     <include>CHECKS.md</include>
                     <include>EXAMPLES.md</include>
+                    <include>packagers.md</include>
                 </includes>
                 <targetPath>ai/hlsanalyzer/validate</targetPath>
             </resource>

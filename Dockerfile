@@ -12,7 +12,8 @@ ENV MAVEN_OPTS="-Daether.connector.http.retryHandler.count=8 -Daether.connector.
 COPY pom.xml .
 RUN mvn -B -q dependency:go-offline
 COPY src ./src
-COPY docs/CHECKS.md docs/EXAMPLES.md ./docs/
+# The program reads some of the guides from the jar
+COPY docs/*.md ./docs/
 RUN mvn -B -q -DskipTests package
 
 FROM eclipse-temurin:17-jre

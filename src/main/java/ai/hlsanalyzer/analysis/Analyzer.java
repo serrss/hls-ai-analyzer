@@ -158,7 +158,7 @@ public final class Analyzer {
     }
 
     if (options.segmentsPerPlaylist() > 0 && !segments.canProbe()) {
-      notes.add("ffprobe was not found, so segments were downloaded but not probed (install FFmpeg to enable "
+      notes.add("ffprobe was not found or didn't start, so segments were downloaded but not probed (install FFmpeg to enable "
           + "duration, codec and resolution checks).");
     }
 

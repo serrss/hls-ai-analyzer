@@ -59,12 +59,12 @@ public final class Ffprobe {
     this.maxOutputBytes = maxOutputBytes;
   }
 
-  /** True when {@code executable -version} runs successfully. */
+  /** True when {@code executable -version} runs successfully. The first time can take long: macOS checks a program before it runs. */
   public boolean available() {
     try {
       Process p = new ProcessBuilder(executable, "-version").redirectErrorStream(true)
           .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-      if (!p.waitFor(10, TimeUnit.SECONDS)) {
+      if (!p.waitFor(30, TimeUnit.SECONDS)) {
         p.destroyForcibly();
         return false;
       }

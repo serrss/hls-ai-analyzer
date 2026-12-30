@@ -14,6 +14,14 @@ const repo = join(site, "..");
 const read = (...p) => readFileSync(join(...p), "utf8");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** A browser would break --profile after its hyphens. */
+// Short code stays in one piece: a browser would break --no-ai after its hyphens. Longer code breaks between its words and its choices. A long word begins
+// a new line when that is enough for it, and only the longest ones break inside.
+const inCode = (html) => {
+  const size = (t) => t.replace(/&#\d+;/g, "x").length, broken = (w, at) => w.replace(at, "$&<wbr>");
+  if (size(html) <= 32) return `<code class="nb">${html}</code>`;
+  return `<code>${html.split(" ").map((w) => w.includes("|") ? broken(w, /\|/g) : size(w) <= 32 ? `<span class="nb">${w}</span>` : size(w) <= 44 ? `<span class="long">${w}</span>`
+    : broken(w, w.includes(",") ? /,/g : /(?<!&#\d+)[;:.]/g)).join(" ")}</code>`;
+};
 const whole = (html) => html.replace(/--[a-z]+(?:-[a-z]+)*/g, '<span class="nb">$&</span>');
 const fail = (why) => { console.error(`site: ${why}`); process.exit(1); };
 
@@ -424,6 +432,21 @@ if (swappedFound.map((f) => f.code).join() !== "SUBTITLES_LANGUAGE_DIFFERS,SUBTI
 const trackRows = tracks.map(([name, code, found]) => `
         <div><dt>${esc(name)}</dt><dd${swappedFound.some((f) => f.at.startsWith(`${code}/`)) ? ' class="wrong"' : ""}>${esc(found)}</dd></div>`).join("");
 
+// ---- what to change in the packager
+// What to change in a packager so that a check finds nothing: the rows of the tables in docs/packagers.md, by the name of the program above them.
+const settings = new Map();
+for (const part of read(repo, "docs", "packagers.md").split(/^## /m).slice(1)) for (const [, codes, text] of part.matchAll(/^\| ((?:`[A-Z\d]+(?:_[A-Z\d]+)+`(?:, )?)+) \| (.+) \|$/gm)) for (const [, code] of codes.matchAll(/`(\w+)`/g)) {
+  if (!known.has(code)) fail(`docs/packagers.md says what to change for the unknown check ${code}`);
+  settings.set(code, [...settings.get(code) ?? [], { program: part.split("\n")[0], text }]);
+}
+const withCode = (text) => text.split("`").map((t, i) => i % 2 ? inCode(esc(t)) : esc(t)).join("");
+// A film from FFmpeg, as a terminal shows it in docs/packagers.md: with long texts in several lines.
+const [, packedBy, packedText] = read(repo, "docs", "packagers.md").match(/```text\nMade with (.+?) \(.*\n\n(Findings\n[^]*?)\n\nWhat to change in FFmpeg\n/) ?? fail("docs/packagers.md doesn't show a report");
+const packedFound = foundIn(packedText.split(/\n(?= {2}\S)/).map((f) => f.replace(/\n +/g, (_, i) => i === f.indexOf("\n") ? "\n           " : " ")).join("\n"));
+if (packedFound.map((f) => f.code).join() !== "FMP4_SDTP_EMPTY,CODECS_MISSING") fail("docs/packagers.md shows another film than /features");
+const packedRows = packedFound.map((f) => `
+        <div><dt>${f.code}</dt><dd>${withCode(settings.get(f.code).find((x) => x.program === "FFmpeg").text)}</dd></div>`).join("");
+
 // ---- where the film of docs/players.md plays, asked for each model year of a TV like on /players
 const { SAYS, later, verdict, years } = await import(pathToFileURL(join(site, "src", "players-words.js")));
 const filmOf = (url) => ({ url, text: read(site, "samples", "film", url.slice(url.lastIndexOf("/") + 1)) }), filmTop = filmOf("https://example.com/master.m3u8");
@@ -539,13 +562,19 @@ const rulePage = (c, group) => {
   const needs = NEEDS[group.name] ?? (example ? null : ["", "The analyzer needs the stream for it, because a playlist alone doesn't show it."]);
   const side = (n, name) => n ? `<a href="/checks/${n.code}">${name}<b>${wrap(n.code)}</b></a>` : "<span></span>";
   return {
-    code: c.code, title: wrap(c.code), text: esc(c.text), lede: whole(esc(c.text)), section: esc(group.name), group: slug(group.name), example: shown, robots: example ? "" : '\n<meta name="robots" content="noindex, follow">',
+    code: c.code, title: wrap(c.code), text: esc(c.text), lede: whole(esc(c.text)), section: esc(group.name), group: slug(group.name), example: shown, robots: example || settings.has(c.code) ? "" : '\n<meta name="robots" content="noindex, follow">',
     facts: `<li class="sev ${level(c.severity)}">${word(c.severity)}</li>${c.reference ? `<li>${specLink(c.reference)}</li>` : ""}`,
     explains: example ? "Prints this explanation and the example." : "Prints this explanation.",
     fixes: fixable.has(c.code) ? `
       <div><dt><code>--fix corrected/</code></dt><dd>Writes a corrected playlist into this folder, when only one correction makes sense.</dd></div>` : "",
     needs: needs ? `
       <div><dt><code>${whole(`java -jar hls-analyzer.jar --no-ai ${needs[0] === "session.har" ? "session.har" : `${needs[0] ? `${needs[0]} ` : ""}https://example.com/master.m3u8`}`)}</code></dt><dd>${needs[1]}</dd></div>` : "",
+    settings: settings.has(c.code) ? `<section class="r-use">
+    <h2>What to change</h2>
+    <dl>${settings.get(c.code).map(({ program, text }) => `
+      <div><dt><a href="/docs/packagers#${anchor(program)}">${esc(program)}</a></dt><dd>${withCode(text)}</dd></div>`).join("")}
+    </dl>
+  </section>` : "",
     reading: reading(c.code, group), neighbours: side(group.checks[i - 1], "Previous") + side(group.checks[i + 1], "Next"),
   };
 };
@@ -574,8 +603,7 @@ const markdown = (file) => {
   const text = read(repo, file);
   try {
     const page = render(text, { link: linker(file), check: (w) => known.has(w) });
-    // Short code stays in one piece: a browser would break --no-ai after its hyphens. Longer code breaks between its choices.
-    return { ...page, html: page.html.replace(/(?<!<pre>)<code>([^<]+)<\/code>/g, (_, c) => c.length > 32 ? `<code>${c.replaceAll("|", "|<wbr>")}</code>` : `<code class="w">${c}</code>`), source: text };
+    return { ...page, html: page.html.replace(/(?<!<pre>)<code>([^<]+)<\/code>/g, (_, c) => inCode(c)), source: text };
   } catch (e) { return fail(`${file}: ${e.message}`); }
 };
 
@@ -624,7 +652,7 @@ const values = {
   security: groups.find((g) => g.name === "Security")?.checks.length ?? fail("no Security section"),
   apple: groups.find((g) => g.name === "Apple devices")?.checks.length ?? fail("no Apple devices section"),
   sampleVersion: [...versions][0], sampleTabs: tabs(SINGLE), samplePanels, securitySample, sessionRows, sessionFindings, offers, captionFinding, captionSummary: summary(HEARD.counts), sessionSeconds, sessionSummary: summary(SESSION.counts), lanes, streamTabs, streamPanels, streamSeconds: length, streamSummary: summary(stream.counts), scenes, demoVersion: demo.version,
-  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame, sheet, runs, where, loudPlot, loudSay, loudParts, loudFinding: shownFinding(LOUD), trackRows, trackFinding: shownFinding(swappedFound[0]),
+  streamCount: WORDS[stream.findings.length], rounds, roundCount: ROUNDS.length, tally, tallySay: about("EXTINF_EXCEEDS_TARGET"), checkRows, fixable: fixable.size, fixRows, fixSummary, compareRows, compareSame, sheet, runs, where, loudPlot, loudSay, loudParts, loudFinding: shownFinding(LOUD), trackRows, trackFinding: shownFinding(swappedFound[0]), packedBy, packedRows, packedFound: packedFound.map(shownFinding).join(""),
   groupButtons: groups.map((g) => `<button type="button" data-g="${slug(g.name)}" aria-pressed="false">${esc(g.name)}</button>`).join(""),
 };
 
@@ -646,7 +674,7 @@ const parts = { head: read(site, "src", "_head.html"), top: read(site, "src", "_
 for (const f of readdirSync(dist)) {
   if (f.startsWith("_") && f.endsWith(".html")) { rmSync(join(dist, f)); continue; }
   if (f === "player.js") writeFileSync(join(dist, f), read(dist, f).replace(/{{(\w+)}}/g, (_, k) => values[k] ?? fail(`${f} uses unknown value ${k}`)));
-  if (f === "sitemap.xml") writeFileSync(join(dist, f), read(dist, f).replace("</urlset>", `${checks.filter((c) => examples.has(c.code)).map((c) => `  <url><loc>https://hls-ai-analyzer.com/checks/${c.code}</loc></url>\n`).concat(docs.map((d) => `  <url><loc>https://hls-ai-analyzer.com${d.href}</loc></url>\n`), articles.map((a) => `  <url><loc>https://hls-ai-analyzer.com/articles/${a.slug}</loc><lastmod>${a.date}</lastmod></url>\n`)).join("")}</urlset>`));
+  if (f === "sitemap.xml") writeFileSync(join(dist, f), read(dist, f).replace("</urlset>", `${checks.filter((c) => examples.has(c.code) || settings.has(c.code)).map((c) => `  <url><loc>https://hls-ai-analyzer.com/checks/${c.code}</loc></url>\n`).concat(docs.map((d) => `  <url><loc>https://hls-ai-analyzer.com${d.href}</loc></url>\n`), articles.map((a) => `  <url><loc>https://hls-ai-analyzer.com/articles/${a.slug}</loc><lastmod>${a.date}</lastmod></url>\n`)).join("")}</urlset>`));
   if (f === "tested.css") writeFileSync(join(dist, f), `${read(dist, f)}${[...new Set(brokenRows.concat(values.brokenBar).match(/(?<= g)\d+(?=")/g))].map((n) => `i.g${n}{flex-grow:${n}}`).join("")}\n`);
   if (f === "style.css") writeFileSync(join(dist, f), `${read(dist, f)}${drawn}\n`);
   if (!f.endsWith(".html")) continue;

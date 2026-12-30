@@ -3,7 +3,7 @@
 <head>
 {{head}}
 <title>More than the rules · HLS AI Analyzer</title>
-<meta name="description" content="See where a stream plays, look at the picture and into the segments, find loud ads, swapped subtitles, lost captions and wasted bitrate, simulate slow connections, compare two streams and correct playlists, with real results of the analyzer.">
+<meta name="description" content="See where a stream plays, look at the picture and into the segments, find loud ads, swapped subtitles, lost captions and wasted bitrate, simulate slow connections, compare two streams, correct playlists and find the setting to change, with real results of the analyzer.">
 <link rel="canonical" href="https://hls-ai-analyzer.com/features">
 <link rel="stylesheet" href="/players.css">
 <meta property="og:title" content="More than the rules">
@@ -151,6 +151,21 @@
       <p class="bar"><span class="name">broken.m3u8</span><span>{{fixSummary}}</span></p>
       <ol class="pl" tabindex="0" aria-label="The corrected playlist, with the lines it replaces crossed out">{{fixRows}}</ol>
     </figure>
+  </div>
+</section>
+
+<section class="sec" id="packager">
+  <div class="wrap split">
+    <figure class="window session">
+      <p class="bar"><span class="name">master.m3u8</span><span>Made with {{packedBy}}</span></p>
+      <ul class="found">{{packedFound}}</ul>
+      <p class="bar sub"><span>What to change in FFmpeg</span></p>
+      <dl class="change">{{packedRows}}
+      </dl>
+    </figure>
+    <div class="title"><h2>For the rest, it names the setting</h2><p>This film plays in Chrome, and Safari doesn't open it. Knowing why is half of the work. The other half is finding the right option among the hundreds that a packager has.</p>
+      <p>Most programs leave their name in the stream. The analyzer recognizes FFmpeg, Shaka Packager and Bento4 by it, and says what to change there for each finding. It knows the settings of AWS Elemental MediaConvert, too.</p>
+      <p><a href="/docs/packagers">All settings, and one FFmpeg command without mistakes</a></p></div>
   </div>
 </section>
 

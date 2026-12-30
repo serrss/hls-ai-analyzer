@@ -13,6 +13,7 @@ HLS AI Analyzer checks an HTTP Live Streaming (HLS) stream against the specifica
 
 - [Segments and CMAF](segments.md): What is checked inside the media, and how to look at picture and sound.
 - [Compare and correct](compare-and-correct.md): Staging against production, and corrected copies of playlists.
+- [What to change in the packager](packagers.md): Which setting of FFmpeg, Shaka Packager, Bento4 or MediaConvert corrects a finding.
 - [Where a stream plays](players.md): Eight players and their documentation, compared with what the stream needs.
 - [Slow connections](playback.md): How a stream plays on 3G or in a train, without going there.
 - [Recordings of a player](recordings.md): Find out later what a viewer really got.

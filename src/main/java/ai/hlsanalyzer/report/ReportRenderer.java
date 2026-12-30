@@ -3,6 +3,7 @@ package ai.hlsanalyzer.report;
 import ai.hlsanalyzer.analysis.AnalysisReport;
 import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.Table;
+import ai.hlsanalyzer.packager.Packagers;
 import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.validate.Severity;
 import java.nio.file.Path;
@@ -46,8 +47,8 @@ public interface ReportRenderer {
 
   /** The parts of a report that are a table. */
   static List<Table> tables(AnalysisReport r) {
-    return Stream.of(r.loudness() == null ? null : r.loudness().table(), r.subtitles() == null ? null : r.subtitles().table(),
-        r.players() == null ? null : new Table("Where it plays", PLAYERS, List.of("Player", "Plays", "What to know"), Players.rows(r.players())))
+    return Stream.concat(Packagers.tables(r).stream(), Stream.of(r.loudness() == null ? null : r.loudness().table(), r.subtitles() == null ? null : r.subtitles().table(),
+        r.players() == null ? null : new Table("Where it plays", PLAYERS, List.of("Player", "Plays", "What to know"), Players.rows(r.players()))))
         .filter(Objects::nonNull).toList();
   }
 

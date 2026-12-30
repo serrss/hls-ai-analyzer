@@ -28,7 +28,7 @@
 .a-text > ul li::marker, .a-text > ol li::marker { color: var(--faint); }
 .a-text > ul li + li, .a-text > ol li + li { margin-top: 12px; }
 .a-text p code, .a-text li code, .a-text td code { white-space: normal; overflow-wrap: anywhere; color: var(--text); }
-.a-text code.w { white-space: nowrap; }
+.a-text .nb { white-space: nowrap; }
 .a-text .window { margin: 26px 0 30px; }
 .a-text .code pre { padding: 18px 22px 20px; font-size: 13px; line-height: 1.8; }
 .a-text .code:has(.copy)::after { content: ""; position: absolute; top: 0; right: 0; width: 112px; height: 41px; background: linear-gradient(90deg, transparent, var(--panel) 36%); pointer-events: none; }
@@ -54,6 +54,6 @@
   .d-table tr:not(:has(> :nth-child(3), > .n)) { display: block; padding: 11px 0 12px; border-bottom: 1px solid var(--line); }
   .d-table tr:not(:has(> :nth-child(3), > .n)) > * { display: block; padding: 0; border: 0; }
   .d-table thead tr:not(:has(> :nth-child(3), > .n)) { display: none; }
-  .d-table tr:has(> :nth-child(3), > .n) code.w { white-space: normal; }
+  .d-table tr:has(> :nth-child(3), > .n) .nb { white-space: normal; }
 }
 @media (max-width: 640px) { .a-text { font-size: 17px; } .a-text .code pre { padding: 16px 16px 18px; } .a-text .copy + pre { padding: 50px 16px 18px; } }

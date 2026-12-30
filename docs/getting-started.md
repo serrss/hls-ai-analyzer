@@ -39,8 +39,13 @@ Findings
   WARNING  TS_PAT_NOT_FIRST  url_0/url_462/193039199_mp4_h264_aac_hd_7.ts
            The first TS packet is PID 0x0011 (SDT), not the PAT; the first two packets should be the PAT
            and PMT so the segment can be decoded on its own. Also seen in 4 other place(s). (RFC 8216 §3.2)
+  WARNING  FRAME_RATE_MISSING  url_0/url_462/193039199_mp4_h264_aac_hd_7.ts
+           The video has 60 pictures per second, but the variant has no FRAME-RATE. Above 30 it should
+           be there, because not every device can play that many. Also seen in 2 other place(s).
+           (RFC 8216 §4.3.4.2)
+  ...
 
-Result: WARN — 0 error(s), 1 warning(s), 1 info
+Result: WARN — 0 error(s), 2 warning(s), 2 info
 ```
 
 Local files work the same way: `hls-analyzer --no-ai ./out/master.m3u8` also checks the segments next to it. With Docker, share the folder first:
@@ -89,6 +94,7 @@ The website has [the same for all checks](https://hls-ai-analyzer.com/checks).
 | look at more than one segment of each playlist | `--segments 3 --sample spread`, see [Segments and CMAF](segments.md) |
 | see whether all qualities show the same picture | `--content`, see [Segments and CMAF](segments.md#look-at-picture-and-sound) |
 | get corrected copies of the playlists | `--fix DIR`, see [Compare and correct](compare-and-correct.md) |
+| know what to change in FFmpeg or another packager | nothing, or `--packager NAME` when it isn't recognized, see [What to change in the packager](packagers.md) |
 | know on which players and TVs it plays | `--players all`, see [Where a stream plays](players.md) |
 | know how it plays on a slow connection | `--simulate 3g,4g,train`, see [Slow connections](playback.md) |
 | check a live stream for some minutes | `--watch 5m`, see [Live streams](live.md) |

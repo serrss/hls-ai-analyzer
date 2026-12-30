@@ -23,6 +23,7 @@ hls-analyzer [options] <URL, file or recording>
 | `--compare URL` | Also list what is different from this stream, [more](compare-and-correct.md). |
 | `--quality` | Also compare the picture of each quality with the best one, [more](segments.md#compare-the-qualities). Needs `ffmpeg`. |
 | `--content` | Also decode the checked segments and look at picture and sound, [more](segments.md#look-at-picture-and-sound). Needs `ffmpeg`. |
+| `--packager NAMES` | Whose settings the report shows for what it found: `ffmpeg`, `shaka-packager`, `bento4` or `mediaconvert`, or several, separated by commas. `auto` takes the program that the stream names, `none` shows nothing, [more](packagers.md) (default `auto`). |
 | `--players NAMES` | Also say in which players the stream plays: `all`, or some of them such as `hls.js,apple,tizen:2019`, [more](players.md). It is an error when a player named here can't play it. |
 | `--origin URL` | Also ask the servers whether a web page at this address may load the stream (CORS), [more](players.md#on-a-web-page). |
 | `--loudness` | Also measure how loud the ads are, compared with the program, [more](loudness.md). Needs `ffmpeg`. |
@@ -31,7 +32,7 @@ hls-analyzer [options] <URL, file or recording>
 | `-H, --header 'NAME: VALUE'` | Send a header, such as `Authorization` or `Cookie`, to the host of the URL. Other hosts in the playlist don't get it. Repeatable. The environment variable `HLS_HEADERS` (one header per line) does the same without showing the value in the process list. |
 | `--mcp` | Run as a server for [AI assistants](assistants.md). Takes no URL. |
 | `--list-checks` | List every check and exit. |
-| `--explain CODE` | Describe one check, with an example if it has one, and exit. |
+| `--explain CODE` | Describe one check, with an example if it has one and what to change in each packager, and exit. |
 | `--redact` | Replace tokens, signatures and passwords in URLs with `REDACTED` in every report. They are recognized by their names and formats, so a token that is just a part of the path stays. |
 | `--no-ai` | Skip the AI review; deterministic checks only. |
 | `--ai-provider NAME` | Who does the AI review: `openai`, `anthropic` (Claude), `gemini` or `ollama` (local). Default: the first with an API key. |

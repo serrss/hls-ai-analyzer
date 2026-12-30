@@ -38,7 +38,7 @@ For the streams that you have, nothing has to be encoded again. Players skip a b
 perl -pi -e 's/sdtp/free/g' init.mp4
 ```
 
-That changes four bytes, and only the initialization sections have to be uploaded again. [An article](articles/twelve-bytes-that-keep-hevc-off-apple-devices.md) shows what the players say, which encoders are affected, and how to repair a whole folder.
+That changes four bytes, and only the initialization sections have to be uploaded again. [An article](articles/twelve-bytes-that-keep-hevc-off-apple-devices.md) shows what the players say, which encoders are affected, and how to repair a whole folder. [What to change in the packager](packagers.md#ffmpeg) has more settings of FFmpeg, and one command with all of them.
 
 ## I think a finding is wrong
 
@@ -46,7 +46,7 @@ That can happen, and it is a bug. Please [report it](https://github.com/serrss/h
 
 ## Segments aren't checked
 
-- `ffprobe was not found`: install FFmpeg, or name the program with `--ffprobe /path/to/ffprobe`. Without it, durations, codecs and picture sizes aren't compared.
+- `ffprobe was not found or didn't start`: install FFmpeg, or name the program with `--ffprobe /path/to/ffprobe`. When `ffprobe -version` works, run the check once more: it had no answer within 30 seconds. Without ffprobe, durations, codecs and picture sizes aren't compared.
 - Only the first segment of each playlist is downloaded unless you ask for more: `--segments 3 --sample spread`.
 - With DRM, the picture itself can't be decoded, so `--content` and `--quality` leave those segments out.
 - `--quality` without VMAF: the FFmpeg of Debian, Ubuntu and the Docker image is built without it. The one from Homebrew has it.

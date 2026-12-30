@@ -17,6 +17,7 @@ Tests compare each build with a list of what 1.0.0 had, and fail when something 
 - **New fields and new values** in the JSON report. Ignore those that you don't know.
 - **The words** of messages, and the text, HTML and Markdown reports. Read the JSON report in scripts, not these.
 - **What `--players` says.** It follows the documentation of the players. When their makers change it, an answer can change, too.
+- **The settings for packagers**, and which programs are recognized. They follow the packagers and their new versions.
 - **The AI review.** It is written by a model and can be different each time.
 - **The Java classes.** They are the inside of the program and no library.
 
