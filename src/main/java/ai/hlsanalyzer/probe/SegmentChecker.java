@@ -383,7 +383,8 @@ public final class SegmentChecker {
       }
     }
     SegmentReport report = new SegmentReport(s.sequence(), uri, resp.status(), (long) resp.body().length, s.duration(),
-        bitrateKbps, s.encrypted(), probe, error).with(content).with(captions(init, data, protection, samples)).with(container);
+        bitrateKbps, s.encrypted(), probe, error).with(content).with(captions(init, data, protection, samples)).with(container)
+        .with(init != null ? Maker.ofMp4(init) : Maker.ofTs(data));
     Set<String> formats = protection == null ? Set.of() : Mp4Samples.formats(init);
     if (formats.contains("stpp")) {
       report = report.withText("stpp", samples ? null : Imsc.check(init, data, uri, findings));

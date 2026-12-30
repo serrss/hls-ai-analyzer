@@ -38,7 +38,7 @@ For the streams that you have, nothing has to be encoded again. Players skip a b
 perl -pi -e 's/sdtp/free/g' init.mp4
 ```
 
-That changes four bytes, and only the initialization sections have to be uploaded again. [An article](articles/twelve-bytes-that-keep-hevc-off-apple-devices.md) shows what the players say, which encoders are affected, and how to repair a whole folder.
+That changes four bytes, and only the initialization sections have to be uploaded again. [An article](articles/twelve-bytes-that-keep-hevc-off-apple-devices.md) shows what the players say, which encoders are affected, and how to repair a whole folder. [What to change in the packager](packagers.md#ffmpeg) has more settings of FFmpeg, and one command with all of them.
 
 ## I think a finding is wrong
 

@@ -42,6 +42,7 @@ table { width: 100%; border-collapse: collapse; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .small { color: var(--faint); font-size: 14px; line-height: 1.55; }
 .nb { white-space: nowrap; }
+.long { display: inline-block; max-width: 100%; }
 .error { --sev: var(--err); --sev-text: var(--err-text); }
 .warning { --sev: var(--warn); --sev-text: var(--warn); }
 .info { --sev: var(--info); --sev-text: var(--info); }
@@ -260,6 +261,14 @@ table { width: 100%; border-collapse: collapse; }
 .offers dt { color: var(--muted); }
 .offers dd { margin: 0; text-align: right; }
 .offers .wrong { color: var(--amber); }
+.bar + .found { border-top: 0; }
+.bar.sub { border-top: 1px solid var(--line); }
+.change { margin: 0; padding: 2px 20px 8px; }
+.change div { padding: 13px 0 14px; }
+.change div + div { border-top: 1px solid var(--line); }
+.change dt { font: 400 13px/1.6 var(--mono); font-stretch: 87.5%; }
+.change dd { margin: 3px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.change dd code { color: var(--text); font: 400 13px/1.6 var(--mono); font-stretch: 87.5%; overflow-wrap: anywhere; }
 
 /* how loud the program and its ads are, one after the other */
 .loud { padding: 24px 20px 18px; }

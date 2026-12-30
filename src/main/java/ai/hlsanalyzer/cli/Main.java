@@ -17,6 +17,7 @@ import ai.hlsanalyzer.fetch.FetchException;
 import ai.hlsanalyzer.fetch.RequestHeaders;
 import ai.hlsanalyzer.mcp.AnalyzerTools;
 import ai.hlsanalyzer.mcp.McpServer;
+import ai.hlsanalyzer.packager.Packagers;
 import ai.hlsanalyzer.play.Network;
 import ai.hlsanalyzer.players.Players;
 import ai.hlsanalyzer.playlist.Uris;
@@ -264,6 +265,11 @@ public final class Main implements Callable<Integer> {
       + "tizen:2019. It is an error when a player named here can't play the stream.")
   String players;
 
+  @Option(names = "--packager", paramLabel = "NAMES", defaultValue = "auto", description = "Whose settings the report shows for what it found: ffmpeg, "
+      + "shaka-packager, bento4 or mediaconvert, or several, separated by commas. auto looks for the name in the stream, none shows no settings "
+      + "(default: ${DEFAULT-VALUE})")
+  String packager;
+
   @Option(names = "--ffmpeg", defaultValue = "ffmpeg", paramLabel = "PATH",
       description = "ffmpeg executable for --content, --quality and --loudness (default: ${DEFAULT-VALUE}).")
   String ffmpegPath;
@@ -480,12 +486,19 @@ public final class Main implements Callable<Integer> {
         return EXIT_USAGE;
       }
     }
+    Packagers.Wanted programs;
+    try {
+      programs = Packagers.wanted(packager);
+    } catch (IllegalArgumentException e) {
+      err.println("hls-analyzer: --packager: " + Sanitize.text(e.getMessage()));
+      return EXIT_USAGE;
+    }
     Consumer<String> progress = quiet ? s -> { } : s -> err.println("· " + Sanitize.text(clean(s)));
     // In a list, the streams are what runs in parallel.
     int parallel = streams == null ? jobs : Math.min(jobs, 2);
     StreamCheck check = new StreamCheck(timeout, new AnalysisOptions(variants, segments, parallel, interstitials, profile), sample,
         probe ? ffprobe : null, decoder, meter, watchFor, networks, streams == null ? Math.max(jobs, 8) : 4,
-        new MoreChecks(page, ear, subtitles, interstitials, wanted, parallel), ignored, workingDir);
+        new MoreChecks(page, ear, subtitles, interstitials, wanted, parallel), ignored, programs, workingDir);
     if (monitored != null) {
       String option = null;
       try {
@@ -768,6 +781,12 @@ public final class Main implements Callable<Integer> {
       }
       out.println();
     });
+    Map<String, String> settings = Packagers.settings(c.code());
+    if (!settings.isEmpty()) {
+      out.println("What to change");
+      settings.forEach((program, text) -> out.println("  " + program + ": " + text.replace("`", "")));
+      out.println();
+    }
     out.println(c.url());
     return EXIT_OK;
   }

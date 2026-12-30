@@ -193,6 +193,12 @@
             "$ref" : "#/$defs/PlayerReport"
           }
         },
+        "packagers" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/PackagerReport"
+          }
+        },
         "notes" : {
           "type" : "array",
           "items" : {
@@ -648,6 +654,33 @@
         }
       }
     },
+    "PackagerReport" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "id" : {
+          "type" : "string"
+        },
+        "name" : {
+          "type" : "string"
+        },
+        "version" : {
+          "type" : "string"
+        },
+        "namedIn" : {
+          "type" : "string"
+        },
+        "documentation" : {
+          "type" : "string"
+        },
+        "settings" : {
+          "type" : "array",
+          "items" : {
+            "$ref" : "#/$defs/Setting"
+          }
+        }
+      }
+    },
     "PictureQuality" : {
       "type" : "object",
       "required" : [ ],
@@ -1079,6 +1112,21 @@
         },
         "container" : {
           "$ref" : "#/$defs/Container"
+        }
+      }
+    },
+    "Setting" : {
+      "type" : "object",
+      "required" : [ ],
+      "properties" : {
+        "codes" : {
+          "type" : "array",
+          "items" : {
+            "type" : "string"
+          }
+        },
+        "text" : {
+          "type" : "string"
         }
       }
     },

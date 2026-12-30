@@ -7,6 +7,7 @@ import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.analysis.Table;
 import ai.hlsanalyzer.drm.Protection;
+import ai.hlsanalyzer.packager.Packagers;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.analysis.PictureQuality;
 import ai.hlsanalyzer.play.Simulation;
@@ -44,7 +45,9 @@ public final class TextRenderer implements ReportRenderer {
     StringBuilder out = new StringBuilder();
     String nl = System.lineSeparator();
     out.append(c(BOLD, "hls-analyzer " + r.version())).append("  ").append(Sanitize.text(r.url())).append(nl);
-    out.append(lines(overview(r), "", null)).append(nl).append(nl);
+    out.append(lines(overview(r), "", null)).append(nl);
+    String program = Packagers.madeWith(r);
+    out.append(program == null ? "" : lines(Sanitize.text(program), "", null) + nl).append(nl);
 
     if (r.playlists().size() > 1 || hasSegments(r)) {
       out.append(c(BOLD, "Playlists")).append(nl);
@@ -354,7 +357,8 @@ public final class TextRenderer implements ReportRenderer {
   private void table(Table t, StringBuilder out) {
     String nl = System.lineSeparator();
     out.append(nl).append(c(BOLD, t.title())).append(nl);
-    List<List<List<String>>> rows = t.rows().stream().map(r -> r.stream().map(ReportRenderer::lines).map(cell -> cell.stream().map(Sanitize::text).toList()).toList()).toList();
+    List<List<List<String>>> rows = t.rows().stream().map(r -> r.stream().map(cell -> t.marked() ? cell.replace("`", "") : cell).map(ReportRenderer::lines)
+        .map(cell -> cell.stream().map(Sanitize::text).toList()).toList()).toList();
     List<Integer> widths = new ArrayList<>();
     for (int i = 0; i < t.header().size(); i++) {
       int column = i;

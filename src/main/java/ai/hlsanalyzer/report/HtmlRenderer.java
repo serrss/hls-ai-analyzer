@@ -6,6 +6,7 @@ import ai.hlsanalyzer.analysis.Overview;
 import ai.hlsanalyzer.analysis.PlaylistReport;
 import ai.hlsanalyzer.analysis.StreamComparison;
 import ai.hlsanalyzer.analysis.Table;
+import ai.hlsanalyzer.packager.Packagers;
 import ai.hlsanalyzer.play.Playback;
 import ai.hlsanalyzer.analysis.PictureQuality;
 import ai.hlsanalyzer.play.Simulation;
@@ -119,9 +120,10 @@ public final class HtmlRenderer implements ReportRenderer {
 
   /** Everything about one stream. */
   private static void contents(StringBuilder h, AnalysisReport r) {
+    String program = Packagers.madeWith(r);
     h.append("<p><code>").append(esc(r.url())).append("</code></p>\n<p class=\"muted\">")
         .append(esc(TextRenderer.overview(r))).append(' ').append(r.counts().errors()).append(" error(s), ")
-        .append(r.counts().warnings()).append(" warning(s), ").append(r.counts().info()).append(" info.</p>\n");
+        .append(r.counts().warnings()).append(" warning(s), ").append(r.counts().info()).append(" info.").append(program == null ? "" : " " + esc(program)).append("</p>\n");
 
     if (r.ai() != null) {
       review(h, r.ai());
@@ -161,7 +163,8 @@ public final class HtmlRenderer implements ReportRenderer {
       h.append("</tr>\n");
       for (List<String> row : t.rows()) {
         h.append("<tr>");
-        row.forEach(c -> h.append("<td>").append(c.startsWith("  ") ? "&emsp;" : "").append(ReportRenderer.lines(c.strip()).stream().map(HtmlRenderer::esc).collect(Collectors.joining("<br>")))
+        row.forEach(c -> h.append("<td>").append(c.startsWith("  ") ? "&emsp;" : "").append(ReportRenderer.lines(c.strip()).stream()
+            .map(line -> t.marked() ? marked(line) : esc(line)).collect(Collectors.joining("<br>")))
             .append("</td>"));
         h.append("</tr>\n");
       }
@@ -177,6 +180,16 @@ public final class HtmlRenderer implements ReportRenderer {
       r.notes().forEach(n -> h.append("<li>").append(esc(n)).append("</li>\n"));
       h.append("</ul>\n");
     }
+  }
+
+  /** A text of the program, with what is between backticks as code. */
+  private static String marked(String text) {
+    String[] parts = text.split("`", -1);
+    StringBuilder out = new StringBuilder(esc(parts[0]));
+    for (int i = 1; i < parts.length; i++) {
+      out.append(i % 2 == 0 ? esc(parts[i]) : "<code>" + esc(parts[i]) + "</code>");
+    }
+    return out.toString();
   }
 
   private static void review(StringBuilder h, AiSummary ai) {

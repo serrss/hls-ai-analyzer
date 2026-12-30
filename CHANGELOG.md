@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### New
+- **What to change in the packager**: the report recognizes the program that made a stream, and says which setting corrects what was found. It knows FFmpeg, Shaka Packager and Bento4 by the names that they leave in playlists and media, without one more request. `--packager mediaconvert` shows the settings of AWS Elemental MediaConvert, which has no name in its playlists. There is advice for 73 checks, also with `--explain`, in the JSON report (`packagers`), for assistants, and on the pages of the checks. [The guide](docs/packagers.md) lists all of it, says what was tried and what comes from documentation, and has one FFmpeg command that leaves nothing to find. (#85)
+
 ### Fixed
 Six false alarms, found with public test streams of Dolby, Apple, Microsoft and the demos of players:
 - **Segments of more than 64 MB**: only their beginning is loaded, and `SEGMENT_DURATION_MISMATCH` said that the rest was missing. With AES-128, `DECRYPTION_FAILED` said that the key was wrong. The report no longer has a bitrate for them, because it was too low.
